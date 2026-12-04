@@ -4,6 +4,21 @@ import 'daily_quest.dart';
 import 'workout_note.dart';
 import 'workout_session.dart';
 
+/// Поэлементный tolerant-парсинг: одна битая запись (кривый импорт,
+/// повреждённый документ) не должна ронять загрузку всего состояния —
+/// её пропускаем и логируем.
+List<T> _parseList<T>(dynamic raw, T Function(Map<String, dynamic>) parse, String what) {
+  final result = <T>[];
+  for (final e in ((raw as List?) ?? const [])) {
+    try {
+      result.add(parse(Map<String, dynamic>.from(e as Map)));
+    } catch (err) {
+      debugPrint('Пропущена некорректная запись $what: $err');
+    }
+  }
+  return result;
+}
+
 class StreakState {
   final int streakCount;
   final int maxStreak;
@@ -196,25 +211,31 @@ class StreakState {
       hasXpBoost: data['has_xp_boost'] as bool? ?? false,
       reminderTimes: reminderTimes,
       questDate: (data['quest_date'] as String?) ?? '',
-      dailyQuests: ((data['daily_quests'] as List?) ?? [])
-          .map((e) => DailyQuest.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
+      dailyQuests: _parseList(data['daily_quests'], DailyQuest.fromJson, 'квеста'),
       selectedWorkoutType: (data['selected_workout_type'] as String?) ?? 'Силовая',
       customCircuit: () {
-        final list = ((data['custom_circuit'] as List?) ?? [])
-            .map((e) => CustomInterval.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
+        final list = _parseList(
+            data['custom_circuit'], CustomInterval.fromJson, 'интервала');
         return list.isEmpty ? CustomInterval.defaults : list;
       }(),
       customLaps: ((data['custom_laps'] as num?)?.toInt() ?? 1).clamp(1, 20),
-      sessions: ((data['sessions'] as List?) ?? [])
-          .map((e) => WorkoutSession.fromJson(Map<String, dynamic>.from(e)))
+      sessions: _parseList(data['sessions'], WorkoutSession.fromJson, 'сессии'),
+      notes: _parseList(data['notes'], WorkoutNote.fromJson, 'заметки')
+          .take(WorkoutNote.maxNotes)
           .toList(),
-      notes: ((data['notes'] as List?) ?? [])
-          .map((e) => WorkoutNote.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
-      plannedWorkouts: ((data['planned_workouts'] as Map?) ?? {})
-          .map((k, v) => MapEntry(int.parse(k.toString()), v.toString())),
+      plannedWorkouts: () {
+        // Пропускаем записи с нечисловыми ключами вместо падения всего fromJson
+        final out = <int, String>{};
+        for (final entry in ((data['planned_workouts'] as Map?) ?? {}).entries) {
+          final k = int.tryParse(entry.key.toString());
+          if (k == null) {
+            debugPrint('Пропущен план с некорректным днём: ${entry.key}');
+            continue;
+          }
+          out[k] = entry.value.toString();
+        }
+        return out;
+      }(),
       customWorkoutTypes: ((data['custom_workout_types'] as List?) ?? [])
           .map((e) => e.toString())
           .toSet(),

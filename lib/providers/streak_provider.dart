@@ -40,6 +40,12 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _loadFailed = false;
   bool get loadFailed => _loadFailed;
 
+  /// Первая успешная синхронизация с облаком (чтение/разбор документа)
+  /// выполнена. Пока флаг не поднят, в облако НЕ пишем: иначе вход офлайн
+  /// (doc.get() падает, а owner_uid уже записан) приведёт к тому, что пустое
+  /// дефолтное состояние перезапишет весь облачный прогресс (set без merge).
+  bool _cloudReady = false;
+
   // Завершается, когда первичная загрузка из Hive закончилась (успешно или нет)
   final Completer<void> _ready = Completer<void>();
   Future<void> get ready => _ready.future;
@@ -97,6 +103,20 @@ class StreakNotifier extends Notifier<StreakState> {
     if (level <= 10) return level * 100;
     if (level <= 20) return 1000 + (level - 10) * 500;
     return 6000 + (level - 20) * 1000;
+  }
+
+  /// Публичный геттер уровня: вычисляет levelInfo один раз и кэширует его
+  /// до следующего изменения xp (раньше каждый из четырёх геттеров
+  /// перезапускал цикл пересчёта уровня).
+  ({int level, int currentXp, int requiredXp})? _levelCache;
+  int _levelCacheXp = -1;
+
+  ({int level, int currentXp, int requiredXp}) get cachedLevelInfo {
+    if (_levelCache == null || _levelCacheXp != state.xp) {
+      _levelCacheXp = state.xp;
+      _levelCache = levelInfo;
+    }
+    return _levelCache!;
   }
 
   ({int level, int currentXp, int requiredXp}) get levelInfo {
@@ -203,6 +223,9 @@ class StreakNotifier extends Notifier<StreakState> {
 
     final box = await Hive.openBox('fitstreak_box');
     await box.put('fitstreak_data', state.toJson());
+    // Метка локального сохранения в UTC — для корректного LWW-сравнения
+    // между устройствами в разных таймзонах.
+    await box.put('local_updated_at', DateTime.now().toUtc().toIso8601String());
 
     if (!cloud) return;
     _cloudTimer?.cancel();
@@ -221,6 +244,9 @@ class StreakNotifier extends Notifier<StreakState> {
 
   Future<void> _pushToCloud() async {
     if (_loadFailed) return;
+    // Ещё ни разу успешно не прочитали облако — любое действие, вызвавшее
+    // saveAll, может отправить устаревшее/пустое состояние и затереть прогресс.
+    if (!_cloudReady) return;
     if (Firebase.apps.isEmpty) return;
 
     final user = FirebaseAuth.instance.currentUser;
@@ -234,12 +260,14 @@ class StreakNotifier extends Notifier<StreakState> {
       debugPrint('saveAll: локальные данные другого аккаунта, облако пропущено');
       return;
     }
-    if (owner == null) await box.put(_ownerKey, user.uid);
 
     final data = state.toJson();
     try {
       // Без merge: личный документ целиком принадлежит владельцу, иначе удалённые
       // ключи вложенных словарей (planned_workouts) остаются в облаке.
+      // updated_at — серверная метка для корректного LWW-разрешения конфликтов
+      // (не зависит от часов/таймзоны устройства).
+      data['updated_at'] = FieldValue.serverTimestamp();
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
@@ -275,8 +303,18 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       final box = await Hive.openBox('fitstreak_box');
       final owner = box.get(_ownerKey) as String?;
+
+      // Читаем облако ДО записи владельца и ДО любых изменений состояния:
+      // если get() упадёт (офлайн), ничего не трогаем — _cloudReady не поднят,
+      // _pushToCloud блокирован, облачный прогресс в безопасности.
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get(const GetOptions(source: Source.server));
+
       if (owner != null && owner != user.uid) {
         // Вход под другим аккаунтом: не переносим чужой прогресс.
+        // Владелец меняется только здесь — после успешного чтения облака.
         await box.put('fitstreak_data_prev_owner', box.get('fitstreak_data'));
         state = const StreakState();
         await box.put(_ownerKey, user.uid);
@@ -285,10 +323,7 @@ class StreakNotifier extends Notifier<StreakState> {
         await box.put(_ownerKey, user.uid); // первый вход: локальный прогресс остаётся
       }
 
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
+      _cloudReady = true; // чтение прошло успешно — можно писать в облако
 
       if (!doc.exists || doc.data() == null) {
         await saveAll();
@@ -298,22 +333,38 @@ class StreakNotifier extends Notifier<StreakState> {
       final cloudData = doc.data()!;
       final cloudState = StreakState.fromJson(cloudData);
 
-      // Определяем, откуда брать данные:
-      // 1) Больше общий XP
-      // 2) Больше стрик
-      // 3) Свежее дата последней тренировки
-      final localXp = state.xp;
-      final localStreak = state.streakCount;
-      final localLastCompletion = state.lastCompletionDate;
-      final cloudXp = cloudState.xp;
-      final cloudStreak = cloudState.streakCount;
-      final cloudLastCompletion = cloudState.lastCompletionDate;
+      // Разрешение конфликта: сначала — last-write-wins по серверной метке
+      // updated_at (FieldValue.serverTimestamp, не зависит от таймзон устройств).
+      final cloudUpdatedAt =
+          (cloudData['updated_at'] as Timestamp?)?.toDate();
+      final localUpdatedAt = box.get('local_updated_at') as String?;
+      final localUpdatedDt =
+          localUpdatedAt == null ? null : DateTime.tryParse(localUpdatedAt);
 
-      final useCloud = (cloudXp > localXp) ||
-          (cloudStreak > localStreak) ||
-          (cloudLastCompletion != null &&
-              (localLastCompletion == null ||
-                  cloudLastCompletion.isAfter(localLastCompletion)));
+      bool useCloud;
+      if (switchedAccount) {
+        // Новый аккаунт на устройстве — всегда берём облако.
+        useCloud = true;
+      } else if (cloudUpdatedAt != null && localUpdatedDt != null) {
+        useCloud = !cloudUpdatedAt.isBefore(localUpdatedDt);
+      } else {
+        // Метки нет (первая синхронизация или старый документ) — эвристика:
+        // больше XP / стрик / свежее дата последней тренировки.
+        // NOTE: корректное решение — слияние по полям (счётчики max,
+        // sessions union по id) или транзакция; требует миграции данных.
+        final localXp = state.xp;
+        final localStreak = state.streakCount;
+        final localLastCompletion = state.lastCompletionDate;
+        final cloudXp = cloudState.xp;
+        final cloudStreak = cloudState.streakCount;
+        final cloudLastCompletion = cloudState.lastCompletionDate;
+
+        useCloud = (cloudXp > localXp) ||
+            (cloudStreak > localStreak) ||
+            (cloudLastCompletion != null &&
+                (localLastCompletion == null ||
+                    cloudLastCompletion.isAfter(localLastCompletion)));
+      }
 
       if (useCloud) {
         state = cloudState;
@@ -324,6 +375,8 @@ class StreakNotifier extends Notifier<StreakState> {
       debugPrint(
           'Синхронизация завершена. Источник: ${useCloud ? 'облако' : 'локально'}');
     } catch (e) {
+      // Офлайн/ошибка сети: состояние и owner НЕ меняли, в облако не пишем,
+      // пока не выполним хотя бы одно успешное чтение.
       debugPrint('Ошибка загрузки из облака: $e');
     }
     return switchedAccount;
@@ -334,7 +387,16 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void processGapIfNeeded() {
-    if (state.lastCompletionDate == null) return;
+    // Инвариант: streakCount > 0 требует даты последней тренировки.
+    // Импортированный/битый стейт без даты не может «гореть» корректно —
+    // обнуляем стрик, иначе он навсегда останется живым.
+    if (state.lastCompletionDate == null) {
+      if (state.streakCount > 0) {
+        state = state.copyWith(streakCount: 0);
+        saveAll();
+      }
+      return;
+    }
 
     DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
     final today = dateOnly(DateTime.now());
@@ -483,18 +545,16 @@ class StreakNotifier extends Notifier<StreakState> {
       }
 
       if (completed) {
-        quest.isCompleted = true;
         final rand = Random().nextDouble();
-        if (rand < 0.05) {
-          quest.chestRarity = ChestRarity.legendary;
-        } else if (rand < 0.20) {
-          quest.chestRarity = ChestRarity.epic;
-        } else if (rand < 0.50) {
-          quest.chestRarity = ChestRarity.rare;
-        } else {
-          quest.chestRarity = ChestRarity.common;
-        }
+        final rarity = rand < 0.05
+            ? ChestRarity.legendary
+            : rand < 0.20
+                ? ChestRarity.epic
+                : rand < 0.50
+                    ? ChestRarity.rare
+                    : ChestRarity.common;
         changed = true;
+        return quest.copyWith(isCompleted: true, chestRarity: rarity);
       }
       return quest;
     }).toList();
@@ -511,6 +571,11 @@ class StreakNotifier extends Notifier<StreakState> {
 
   Future<({bool leveledUp, List<Achievement> newAchievements, bool boostApplied})>
       finishWorkout(int seconds, String note, {required String type}) async {
+    // Смена дня/недели при незакрытом через полночь приложении:
+    // иначе XP попадёт в старую неделю, а квесты зачтут «вчерашние» сессии.
+    _checkWeekReset();
+    generateDailyQuests();
+
     seconds = seconds.clamp(0, maxWorkoutSeconds);
     final oldLevel = level;
     final now = DateTime.now();
@@ -597,16 +662,24 @@ class StreakNotifier extends Notifier<StreakState> {
   // СУНДУКИ И МАГАЗИН
   // ============================================================
 
-  Future<int> openChest(DailyQuest quest) async {
-    if (quest.chestRarity == null || quest.isRewardClaimed) return 0;
+  /// Открывает сундук квеста. Ищем квест в состоянии по id (а не мутируем
+  /// переданный из UI экземпляр): после reloadState в state лежат новые
+  /// объекты, и клейм «отсоединённого» квеста приводил к повторной награде.
+  Future<int> openChest(String questId) async {
+    final i = state.dailyQuests.indexWhere((q) => q.id == questId);
+    if (i < 0) return 0;
+    final q = state.dailyQuests[i];
+    if (q.chestRarity == null || q.isRewardClaimed) return 0;
 
-    final gems = _rollGems(quest.chestRarity!);
+    final gems = _rollGems(q.chestRarity!);
 
-    quest.isRewardClaimed = true;
+    final quests = [...state.dailyQuests];
+    quests[i] = q.copyWith(isRewardClaimed: true);
     state = state.copyWith(
+        dailyQuests: quests,
         crystals: state.crystals + gems,
-        xp: state.xp + quest.xpReward,
-        weeklyXp: state.weeklyXp + quest.xpReward);
+        xp: state.xp + q.xpReward,
+        weeklyXp: state.weeklyXp + q.xpReward);
     await saveAll();
     return gems;
   }
@@ -637,7 +710,14 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void setReminderTimes(List<TimeOfDay> times) {
-    state = state.copyWith(reminderTimes: times);
+    // Дедупликация: два одинаковых времени = одно напоминание.
+    final seen = <String>{};
+    final deduped = <TimeOfDay>[];
+    for (final t in times) {
+      final key = '${t.hour}:${t.minute}';
+      if (seen.add(key)) deduped.add(t);
+    }
+    state = state.copyWith(reminderTimes: deduped);
     saveAll();
   }
 
@@ -713,6 +793,8 @@ class StreakNotifier extends Notifier<StreakState> {
     state = imported;
     _setLoadFailed(false); // импорт — осознанное восстановление, разблокируем сохранение
     _checkWeekReset();
+    processGapIfNeeded();    // пропуски/сгоревший стрик должны примениться сразу,
+    generateDailyQuests();   // а не «догоняться» на следующем resume
     await saveAll();
   }
 }
