@@ -1,8 +1,10 @@
 class WorkoutNote {
+  static const int maxNotes = 500; // лимит: notes росли бесконечно и замедляли saveAll
+
   final String type;
   final String text;
   final DateTime date;
-  
+
   const WorkoutNote({
     required this.type,
     required this.text,
@@ -12,12 +14,20 @@ class WorkoutNote {
   Map<String, dynamic> toJson() => {
         'type': type,
         'text': text,
-        'date': date.toIso8601String(),
+        'date': date.toUtc().toIso8601String(), // UTC — корректно между таймзонами
       };
 
-  factory WorkoutNote.fromJson(Map<String, dynamic> j) => WorkoutNote(
-        type: j['type'] as String,
-        text: j['text'] as String,
-        date: DateTime.parse(j['date'] as String),
-      );
+  /// Бросает FormatException на битых данных — вызывающий код парсит
+  /// списки поэлементно и пропускает некорректные записи.
+  factory WorkoutNote.fromJson(Map<String, dynamic> j) {
+    final date = DateTime.tryParse(j['date'] as String? ?? '');
+    if (date == null) {
+      throw FormatException('WorkoutNote: некорректная дата', j);
+    }
+    return WorkoutNote(
+      type: j['type'] as String? ?? '',
+      text: j['text'] as String? ?? '',
+      date: date.toLocal(),
+    );
+  }
 }
