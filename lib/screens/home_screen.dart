@@ -1,12 +1,9 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:home_widget/home_widget.dart';
-import 'package:vibration/vibration.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../logic/streak_logic.dart' as logic;
 import '../models/achievement.dart';
@@ -18,6 +15,7 @@ import '../providers/streak_provider.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
+import '../widgets/active_workout_panel.dart';
 import '../widgets/workout_heatmap.dart';
 import '../widgets/widget_ui.dart';
 import 'profile_screen.dart';
@@ -55,24 +53,11 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
 class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     with WidgetsBindingObserver {
   bool _isWorkoutActive = false;
-  bool _isPreparing = false;
-  int _prepareCountdown = 5;
-  DateTime? _workoutStartTime;
-  Timer? _workoutTimer;
-
   String _workoutMode = 'Классический';
   int _intervalWorkTime = 30;
   int _intervalRestTime = 15;
   int _intervalRounds = 8;
-  int _totalSecondsSpentInSession = 0;
-  int _phaseTimeLeft = 0;
-  bool _isResting = false;
-  int _currentRound = 1;
-  List<IntervalPhase> _phases = const [];
-  int _phaseIdx = 0;
-  int _totalRounds = 1;
-  int _scheduledSeconds = 0;
-  String _phaseLabel = '';
+  List<IntervalPhase> _activePhases = const [];
 
   final List<String> _weekDays = const ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
@@ -120,11 +105,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _workoutTimer?.cancel();
     VoiceService.instance.stop();
-    try {
-      WakelockPlus.disable();
-    } catch (_) {}
     super.dispose();
   }
 
@@ -164,219 +145,49 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     }
   }
 
-  // Конец текущей фазы интервальной тренировки. Фазы считаем по реальному
-  // времени, а не по тикам таймера: при блокировке экрана тики пропускаются.
-  DateTime? _phaseEndTime;
-
-  int get _scheduledIntervalSeconds => _scheduledSeconds;
-
-  /// Строит список фаз для выбранного режима.
-  void _buildPhases() {
-    final List<IntervalPhase> phases;
+  List<IntervalPhase> _buildPhasesForMode() {
+    if (_workoutMode == 'Классический') return const [];
     if (_workoutMode == 'Свои раунды') {
       final st = ref.read(streakProvider);
-      phases = IntervalPhase.build(st.customCircuit, st.customLaps);
-    } else {
-      phases = IntervalPhase.build(
-        List.generate(
-            _intervalRounds,
-            (_) => CustomInterval(
-                name: '',
-                workSeconds: _intervalWorkTime,
-                restSeconds: _intervalRestTime)),
-        1,
-      );
+      return IntervalPhase.build(st.customCircuit, st.customLaps);
     }
-    _phases = phases;
-    _totalRounds = phases.isEmpty ? 1 : phases.last.round;
-    _scheduledSeconds = phases.fold(0, (sum, p) => sum + p.seconds);
-    _phaseIdx = 0;
-    _applyPhase();
+    return IntervalPhase.build(
+      List.generate(
+        _intervalRounds,
+        (_) => CustomInterval(
+          name: '',
+          workSeconds: _intervalWorkTime,
+          restSeconds: _intervalRestTime,
+        ),
+      ),
+      1,
+    );
   }
 
-  void _applyPhase() {
-    if (_phases.isEmpty) return;
-    final p = _phases[_phaseIdx];
-    _isResting = p.isRest;
-    _currentRound = p.round;
-    _phaseLabel = p.label;
-  }
-
-  int get _firstPhaseSeconds => _phases.isEmpty ? 0 : _phases.first.seconds;
-
-  /// Название следующего упражнения (для подсказки во время отдыха).
-  String? get _nextExerciseLabel {
-    for (var i = _phaseIdx + 1; i < _phases.length; i++) {
-      if (!_phases[i].isRest) return _phases[i].label;
-    }
-    return null;
-  }
-
-  /// Небольшая пауза, чтобы голос не перекрывал звуковой сигнал.
-  void _speakAfterBeep(String text) {
-    Future.delayed(const Duration(milliseconds: 700), () {
-      if (!mounted || !_isWorkoutActive) return;
-      VoiceService.instance.speak(text);
-    });
-  }
-
-  void _speakCurrentPhase() {
-    if (_phases.isEmpty) return;
-    final p = _phases[_phaseIdx];
-    if (p.isRest) {
-      final next = _nextExerciseLabel;
-      _speakAfterBeep(next != null && next.isNotEmpty
-          ? 'Отдых. Далее: $next'
-          : 'Отдых');
-    } else {
-      _speakAfterBeep(p.label.isNotEmpty ? p.label : 'Раунд ${p.round}');
-    }
-  }
-
-  Future<void> _signalPhaseChange() async {
-    playSound('beep');
-    if (!kIsWeb) {
-      try {
-        final hasVibrator = await Vibration.hasVibrator();
-        if (hasVibrator == true) {
-          Vibration.vibrate(pattern: [0, 500, 200, 500]);
-        }
-      } catch (_) {}
-    }
-  }
-
-  /// Переключает фазы, если время текущей истекло. Возвращает true, если
-  /// тренировка завершена (последний рабочий интервал закончился).
-  bool _advanceIntervalPhases() {
-    final now = DateTime.now();
-    var changed = false;
-
-    while (_phaseEndTime != null && !now.isBefore(_phaseEndTime!)) {
-      changed = true;
-      if (_phaseIdx >= _phases.length - 1) {
-        // Последняя рабочая фаза закончена: лишний отдых в конце не нужен
-        _phaseEndTime = null;
-        _phaseTimeLeft = 0;
-        _signalPhaseChange();
-        _speakAfterBeep('Тренировка завершена');
-        return true;
-      }
-      _phaseIdx++;
-      _applyPhase();
-      _phaseEndTime =
-          _phaseEndTime!.add(Duration(seconds: _phases[_phaseIdx].seconds));
-    }
-
-    if (changed) {
-      _signalPhaseChange();
-      _speakCurrentPhase();
-    }
-
-    if (_phaseEndTime != null) {
-      final msLeft = _phaseEndTime!.difference(now).inMilliseconds;
-      _phaseTimeLeft = (msLeft / 1000).ceil().clamp(0, 3600);
-    }
-    return false;
-  }
-
-  void _startWorkoutTimer() {
-    playSound('countdown');
-    _totalSecondsSpentInSession = 0;
-    _currentRound = 1;
-    _isResting = false;
-    _workoutStartTime = null;
-    _phaseEndTime = null;
-
-    if (_workoutMode != 'Классический') {
-      _buildPhases();
-      _phaseTimeLeft = _firstPhaseSeconds;
-    }
-
-    // Не даём экрану погаснуть во время тренировки
-    try {
-      WakelockPlus.enable();
-    } catch (e) {
-      debugPrint('wakelock enable error: $e');
-    }
-
+  void _startWorkout() {
     setState(() {
+      _activePhases = _buildPhasesForMode();
       _isWorkoutActive = true;
-      _isPreparing = true;
-      _prepareCountdown = 5;
-    });
-
-    _workoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) return;
-
-      // --- 5-СЕКУНДНАЯ ПОДГОТОВКА ---
-      if (_isPreparing) {
-        setState(() {
-          _prepareCountdown--;
-          if (_prepareCountdown <= 0) {
-            _isPreparing = false;
-            _workoutStartTime = DateTime.now();
-            if (_workoutMode != 'Классический') {
-              _phaseEndTime = _workoutStartTime!
-                  .add(Duration(seconds: _firstPhaseSeconds));
-              _phaseTimeLeft = _firstPhaseSeconds;
-              _speakCurrentPhase();
-            }
-          }
-        });
-        return;
-      }
-      // --------------------------------
-
-      // --- ОСНОВНАЯ ТРЕНИРОВКА ---
-      var finished = false;
-      setState(() {
-        if (_workoutStartTime != null) {
-          _totalSecondsSpentInSession =
-              DateTime.now().difference(_workoutStartTime!).inSeconds;
-        }
-
-        if (_workoutMode != 'Классический') {
-          finished = _advanceIntervalPhases();
-          if (finished) {
-            // Засчитываем запланированную длительность, а не время «простоя»
-            _totalSecondsSpentInSession = _scheduledIntervalSeconds;
-          }
-        }
-      });
-      if (finished) _finishWorkout();
     });
   }
 
-  Future<void> _finishWorkout() async {
-    _workoutTimer?.cancel();
-    VoiceService.instance.stop();
-    try {
-      WakelockPlus.disable();
-    } catch (_) {}
-    playSound('finish');
-
-    final sessionSeconds = _totalSecondsSpentInSession;
+  Future<void> _onWorkoutFinished(int sessionSeconds) async {
     final wasCapped = sessionSeconds > StreakNotifier.maxWorkoutSeconds;
+
+    if (mounted) {
+      setState(() {
+        _isWorkoutActive = false;
+      });
+    }
 
     if (sessionSeconds < 10) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content:
-                Text('Тренировка слишком короткая (менее 10 сек), не засчитана.')));
+            content: Text(
+                'Тренировка слишком короткая (менее 10 сек), не засчитана.')));
       }
-      setState(() {
-        _isWorkoutActive = false;
-        _isPreparing = false;
-        _workoutStartTime = null;
-      });
       return;
     }
-
-    setState(() {
-      _isWorkoutActive = false;
-      _isPreparing = false;
-      _workoutStartTime = null;
-    });
 
     final note = await _showNoteInputDialog();
     if (!mounted) return;
@@ -572,7 +383,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                     child: ElevatedButton.icon(
                       onPressed: () {
                         Navigator.pop(sheetCtx);
-                        _startWorkoutTimer();
+                        _startWorkout();
                       },
                       icon: const Icon(Icons.play_arrow),
                       label: const Text('Поехали!'),
@@ -866,86 +677,12 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
             const SizedBox(height: 20),
 
             if (_isWorkoutActive) ...[
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
-                decoration: BoxDecoration(
-                  color: _isPreparing
-                      ? Colors.orange.withValues(alpha: 0.2)
-                      : (_workoutMode != 'Классический' && _isResting
-                          ? Colors.blueAccent.withValues(alpha: 0.2)
-                          : widget.currentTheme.primary.withValues(alpha: 0.2)),
-                  border: Border.all(
-                      color: _isPreparing
-                          ? Colors.orange
-                          : (_workoutMode != 'Классический' && _isResting
-                              ? Colors.blueAccent
-                              : widget.currentTheme.primary)),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(children: [
-                  if (_isPreparing) ...[
-                    const Text('ПРИГОТОВЬТЕСЬ',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.orange,
-                            letterSpacing: 2)),
-                    const SizedBox(height: 8),
-                    Text('$_prepareCountdown',
-                        style: const TextStyle(
-                            fontSize: 64,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white)),
-                  ] else ...[
-                    if (_workoutMode != 'Классический') ...[
-                      Text(_isResting ? 'ОТДЫХ' : 'РАБОТА',
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: _isResting
-                                  ? Colors.blueAccent
-                                  : widget.currentTheme.primary,
-                              letterSpacing: 2)),
-                      if (_phaseLabel.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(_phaseLabel,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
-                        ),
-                      Text('Раунд $_currentRound из $_totalRounds',
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white54)),
-                      if (_isResting && _nextExerciseLabel != null &&
-                          _nextExerciseLabel!.isNotEmpty)
-                        Text('Далее: $_nextExerciseLabel',
-                            style: const TextStyle(
-                                fontSize: 13, color: Colors.white70)),
-                      const SizedBox(height: 8),
-                    ],
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.timer,
-                          color: _isResting
-                              ? Colors.blueAccent
-                              : widget.currentTheme.primary,
-                          size: 32),
-                      const SizedBox(width: 12),
-                      Text(
-                          _workoutMode == 'Классический'
-                              ? _formatTime(_totalSecondsSpentInSession)
-                              : _formatTime(_phaseTimeLeft),
-                          style: const TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              letterSpacing: 2)),
-                    ]),
-                  ],
-                ]),
+              ActiveWorkoutPanel(
+                workoutType: state.selectedWorkoutType,
+                workoutMode: _workoutMode,
+                phases: _activePhases,
+                primaryColor: widget.currentTheme.primary,
+                onFinish: _onWorkoutFinished,
               ),
               const SizedBox(height: 20),
             ],
@@ -1088,25 +825,21 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                   .fadeIn(duration: 400.ms, curve: Curves.easeOut)
                   .slideX(begin: 0.2, curve: Curves.easeOutBack);
             }),
-            const SizedBox(height: 32),
-            Text(
-              _isWorkoutActive
-                  ? '⚡ Идёт тренировка «${state.selectedWorkoutType}»...'
-                  : (_isSameDay(state.lastCompletionDate, DateTime.now())
-                      ? '🎉 Тренировка «${state.selectedWorkoutType}» засчитана!'
-                      : '💪 Готовы к тренировке?'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 16,
-                  color: _isWorkoutActive
-                      ? widget.currentTheme.primary
-                      : (_isSameDay(state.lastCompletionDate, DateTime.now())
-                          ? Colors.greenAccent
-                          : Colors.white70),
-                  fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 20),
-            if (!_isWorkoutActive)
+            if (!_isWorkoutActive) ...[
+              const SizedBox(height: 32),
+              Text(
+                _isSameDay(state.lastCompletionDate, DateTime.now())
+                    ? '🎉 Тренировка «${state.selectedWorkoutType}» засчитана!'
+                    : '💪 Готовы к тренировке?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 16,
+                    color: _isSameDay(state.lastCompletionDate, DateTime.now())
+                        ? Colors.greenAccent
+                        : Colors.white70,
+                    fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: _showStartWorkoutSheet,
                 icon: const Icon(Icons.play_arrow),
@@ -1123,22 +856,8 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                         fontSize: 18, fontWeight: FontWeight.bold),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16))),
-              ).animate().shimmer(duration: 2000.ms, color: Colors.white24)
-            else
-              ElevatedButton.icon(
-                onPressed: _finishWorkout,
-                icon: const Icon(Icons.stop),
-                label: const Text('Завершить тренировку'),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.redAccent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 32, vertical: 16),
-                    textStyle: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16))),
-              ),
+              ).animate().shimmer(duration: 2000.ms, color: Colors.white24),
+            ],
           ]),
         ),
       ),

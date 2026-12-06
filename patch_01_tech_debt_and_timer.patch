@@ -1,0 +1,1562 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# flutter_application_1
++# FitStreak
+ 
+ A new Flutter project.
+ 
+diff --git a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -1,17 +1,23 @@
+ import 'package:flutter/foundation.dart' show kIsWeb;
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+-import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:hive_flutter/hive_flutter.dart';
+ import 'package:firebase_core/firebase_core.dart';
+ 
+ import 'models/app_theme.dart';
+ import 'screens/home_screen.dart';
+ import 'services/notification_service.dart';
++import 'services/storage_service.dart';
++import 'sound/sound_player.dart';
+ 
+ void main() async {
+   WidgetsFlutterBinding.ensureInitialized();
+   await Hive.initFlutter();
++  try {
++    await StorageService.open();
++  } catch (e) {
++    debugPrint('Hive open failed: $e');
++  }
+ 
+   if (!kIsWeb) {
+     try {
+@@ -24,6 +30,7 @@
+     } catch (e) {
+       debugPrint('Notifications init failed: $e');
+     }
++    preloadSounds();
+   }
+ 
+   runApp(const ProviderScope(child: FitStreakApp()));
+@@ -37,6 +44,7 @@
+ }
+ 
+ class _FitStreakAppState extends State<FitStreakApp> {
++  static const String _themeKey = 'theme_index';
+   int _selectedThemeIndex = 0;
+ 
+   final List<AppThemeData> _themes = const [
+@@ -67,18 +75,27 @@
+   }
+ 
+   Future<void> _loadThemeIndex() async {
+-    final prefs = await SharedPreferences.getInstance();
+-    if (!mounted) return;
+-    setState(() {
+-      final saved = prefs.getInt('theme_index') ?? 0;
+-      _selectedThemeIndex = saved.clamp(0, _themes.length - 1);
+-    });
++    try {
++      final box = await StorageService.open();
++      if (!mounted) return;
++      final saved = (box.get(_themeKey) as int?) ?? 0;
++      setState(() {
++        _selectedThemeIndex = saved.clamp(0, _themes.length - 1);
++      });
++    } catch (e) {
++      debugPrint('theme load error: $e');
++    }
+   }
+ 
+   Future<void> _changeTheme(int index) async {
+-    setState(() => _selectedThemeIndex = index);
+-    final prefs = await SharedPreferences.getInstance();
+-    await prefs.setInt('theme_index', index);
++    final clamped = index.clamp(0, _themes.length - 1);
++    setState(() => _selectedThemeIndex = clamped);
++    try {
++      final box = await StorageService.open();
++      await box.put(_themeKey, clamped);
++    } catch (e) {
++      debugPrint('theme save error: $e');
++    }
+   }
+ 
+   @override
+@@ -102,4 +119,4 @@
+       ),
+     );
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -3,7 +3,6 @@
+ import 'dart:math';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+-import 'package:hive_flutter/hive_flutter.dart';
+ import 'package:cloud_firestore/cloud_firestore.dart';
+ import 'package:firebase_auth/firebase_auth.dart';
+ import 'package:firebase_core/firebase_core.dart';
+@@ -15,6 +14,7 @@
+ import '../models/streak_state.dart';
+ import '../models/workout_note.dart';
+ import '../models/workout_session.dart';
++import '../services/storage_service.dart';
+ 
+ final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
+ 
+@@ -90,10 +90,6 @@
+   // УРОВНИ И ОПЫТ
+   // ============================================================
+ 
+-  int _getXpRequirement(int level) {
+-    return logic.xpRequirement(level);
+-  }
+-
+   ({int level, int currentXp, int requiredXp}) get levelInfo {
+     return logic.levelFromXp(state.xp);
+   }
+@@ -119,7 +115,7 @@
+   }
+ 
+   Future<void> _loadDataImpl() async {
+-    final box = await Hive.openBox('fitstreak_box');
++    final box = await StorageService.open();
+     final raw = box.get('fitstreak_data');
+ 
+     if (raw == null) {
+@@ -155,7 +151,7 @@
+       return;
+     }
+ 
+-    final box = await Hive.openBox('fitstreak_box');
++    final box = await StorageService.open();
+     final raw = box.get('fitstreak_data');
+     if (raw == null) return;
+ 
+@@ -186,7 +182,7 @@
+       return;
+     }
+ 
+-    final box = await Hive.openBox('fitstreak_box');
++    final box = await StorageService.open();
+     await box.put('fitstreak_data', state.toJson());
+ 
+     if (!cloud) return;
+@@ -211,7 +207,7 @@
+     final user = FirebaseAuth.instance.currentUser;
+     if (user == null) return;
+ 
+-    final box = await Hive.openBox('fitstreak_box');
++    final box = await StorageService.open();
+     // Локальные данные принадлежат другому аккаунту — в облако не пишем,
+     // пока loadFromCloud не разберётся со сменой аккаунта.
+     final owner = box.get(_ownerKey) as String?;
+@@ -258,7 +254,7 @@
+ 
+     bool switchedAccount = false;
+     try {
+-      final box = await Hive.openBox('fitstreak_box');
++      final box = await StorageService.open();
+       final owner = box.get(_ownerKey) as String?;
+       if (owner != null && owner != user.uid) {
+         // Вход под другим аккаунтом: не переносим чужой прогресс.
+@@ -696,7 +692,7 @@
+   /// Сырые данные, сохранённые при ошибке загрузки (или null)
+   Future<String?> readBackupJson() async {
+     try {
+-      final box = await Hive.openBox('fitstreak_box');
++      final box = await StorageService.open();
+       final raw = box.get('fitstreak_data_backup');
+       if (raw == null) return null;
+       return const JsonEncoder.withIndent('  ').convert(raw);
+diff --git a/lib/screens/home_screen.dart b/lib/screens/home_screen.dart
+--- a/lib/screens/home_screen.dart
++++ b/lib/screens/home_screen.dart
+@@ -1,12 +1,9 @@
+-import 'dart:async';
+ import 'package:flutter/material.dart';
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter/services.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:flutter_animate/flutter_animate.dart';
+ import 'package:home_widget/home_widget.dart';
+-import 'package:vibration/vibration.dart';
+-import 'package:wakelock_plus/wakelock_plus.dart';
+ 
+ import '../logic/streak_logic.dart' as logic;
+ import '../models/achievement.dart';
+@@ -18,6 +15,7 @@
+ import '../services/notification_service.dart';
+ import '../services/voice_service.dart';
+ import '../sound/sound_player.dart';
++import '../widgets/active_workout_panel.dart';
+ import '../widgets/workout_heatmap.dart';
+ import '../widgets/widget_ui.dart';
+ import 'profile_screen.dart';
+@@ -55,24 +53,11 @@
+ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
+     with WidgetsBindingObserver {
+   bool _isWorkoutActive = false;
+-  bool _isPreparing = false;
+-  int _prepareCountdown = 5;
+-  DateTime? _workoutStartTime;
+-  Timer? _workoutTimer;
+-
+   String _workoutMode = 'Классический';
+   int _intervalWorkTime = 30;
+   int _intervalRestTime = 15;
+   int _intervalRounds = 8;
+-  int _totalSecondsSpentInSession = 0;
+-  int _phaseTimeLeft = 0;
+-  bool _isResting = false;
+-  int _currentRound = 1;
+-  List<IntervalPhase> _phases = const [];
+-  int _phaseIdx = 0;
+-  int _totalRounds = 1;
+-  int _scheduledSeconds = 0;
+-  String _phaseLabel = '';
++  List<IntervalPhase> _activePhases = const [];
+ 
+   final List<String> _weekDays = const ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+ 
+@@ -120,11 +105,7 @@
+   @override
+   void dispose() {
+     WidgetsBinding.instance.removeObserver(this);
+-    _workoutTimer?.cancel();
+     VoiceService.instance.stop();
+-    try {
+-      WakelockPlus.disable();
+-    } catch (_) {}
+     super.dispose();
+   }
+ 
+@@ -164,220 +145,50 @@
+     }
+   }
+ 
+-  // Конец текущей фазы интервальной тренировки. Фазы считаем по реальному
+-  // времени, а не по тикам таймера: при блокировке экрана тики пропускаются.
+-  DateTime? _phaseEndTime;
+-
+-  int get _scheduledIntervalSeconds => _scheduledSeconds;
+-
+-  /// Строит список фаз для выбранного режима.
+-  void _buildPhases() {
+-    final List<IntervalPhase> phases;
++  List<IntervalPhase> _buildPhasesForMode() {
++    if (_workoutMode == 'Классический') return const [];
+     if (_workoutMode == 'Свои раунды') {
+       final st = ref.read(streakProvider);
+-      phases = IntervalPhase.build(st.customCircuit, st.customLaps);
+-    } else {
+-      phases = IntervalPhase.build(
+-        List.generate(
+-            _intervalRounds,
+-            (_) => CustomInterval(
+-                name: '',
+-                workSeconds: _intervalWorkTime,
+-                restSeconds: _intervalRestTime)),
+-        1,
+-      );
+-    }
+-    _phases = phases;
+-    _totalRounds = phases.isEmpty ? 1 : phases.last.round;
+-    _scheduledSeconds = phases.fold(0, (sum, p) => sum + p.seconds);
+-    _phaseIdx = 0;
+-    _applyPhase();
+-  }
+-
+-  void _applyPhase() {
+-    if (_phases.isEmpty) return;
+-    final p = _phases[_phaseIdx];
+-    _isResting = p.isRest;
+-    _currentRound = p.round;
+-    _phaseLabel = p.label;
+-  }
+-
+-  int get _firstPhaseSeconds => _phases.isEmpty ? 0 : _phases.first.seconds;
+-
+-  /// Название следующего упражнения (для подсказки во время отдыха).
+-  String? get _nextExerciseLabel {
+-    for (var i = _phaseIdx + 1; i < _phases.length; i++) {
+-      if (!_phases[i].isRest) return _phases[i].label;
+-    }
+-    return null;
+-  }
+-
+-  /// Небольшая пауза, чтобы голос не перекрывал звуковой сигнал.
+-  void _speakAfterBeep(String text) {
+-    Future.delayed(const Duration(milliseconds: 700), () {
+-      if (!mounted || !_isWorkoutActive) return;
+-      VoiceService.instance.speak(text);
+-    });
+-  }
+-
+-  void _speakCurrentPhase() {
+-    if (_phases.isEmpty) return;
+-    final p = _phases[_phaseIdx];
+-    if (p.isRest) {
+-      final next = _nextExerciseLabel;
+-      _speakAfterBeep(next != null && next.isNotEmpty
+-          ? 'Отдых. Далее: $next'
+-          : 'Отдых');
+-    } else {
+-      _speakAfterBeep(p.label.isNotEmpty ? p.label : 'Раунд ${p.round}');
++      return IntervalPhase.build(st.customCircuit, st.customLaps);
+     }
++    return IntervalPhase.build(
++      List.generate(
++        _intervalRounds,
++        (_) => CustomInterval(
++          name: '',
++          workSeconds: _intervalWorkTime,
++          restSeconds: _intervalRestTime,
++        ),
++      ),
++      1,
++    );
+   }
+ 
+-  Future<void> _signalPhaseChange() async {
+-    playSound('beep');
+-    if (!kIsWeb) {
+-      try {
+-        final hasVibrator = await Vibration.hasVibrator();
+-        if (hasVibrator == true) {
+-          Vibration.vibrate(pattern: [0, 500, 200, 500]);
+-        }
+-      } catch (_) {}
+-    }
+-  }
+-
+-  /// Переключает фазы, если время текущей истекло. Возвращает true, если
+-  /// тренировка завершена (последний рабочий интервал закончился).
+-  bool _advanceIntervalPhases() {
+-    final now = DateTime.now();
+-    var changed = false;
+-
+-    while (_phaseEndTime != null && !now.isBefore(_phaseEndTime!)) {
+-      changed = true;
+-      if (_phaseIdx >= _phases.length - 1) {
+-        // Последняя рабочая фаза закончена: лишний отдых в конце не нужен
+-        _phaseEndTime = null;
+-        _phaseTimeLeft = 0;
+-        _signalPhaseChange();
+-        _speakAfterBeep('Тренировка завершена');
+-        return true;
+-      }
+-      _phaseIdx++;
+-      _applyPhase();
+-      _phaseEndTime =
+-          _phaseEndTime!.add(Duration(seconds: _phases[_phaseIdx].seconds));
+-    }
+-
+-    if (changed) {
+-      _signalPhaseChange();
+-      _speakCurrentPhase();
+-    }
+-
+-    if (_phaseEndTime != null) {
+-      final msLeft = _phaseEndTime!.difference(now).inMilliseconds;
+-      _phaseTimeLeft = (msLeft / 1000).ceil().clamp(0, 3600);
+-    }
+-    return false;
+-  }
+-
+-  void _startWorkoutTimer() {
+-    playSound('countdown');
+-    _totalSecondsSpentInSession = 0;
+-    _currentRound = 1;
+-    _isResting = false;
+-    _workoutStartTime = null;
+-    _phaseEndTime = null;
+-
+-    if (_workoutMode != 'Классический') {
+-      _buildPhases();
+-      _phaseTimeLeft = _firstPhaseSeconds;
+-    }
+-
+-    // Не даём экрану погаснуть во время тренировки
+-    try {
+-      WakelockPlus.enable();
+-    } catch (e) {
+-      debugPrint('wakelock enable error: $e');
+-    }
+-
++  void _startWorkout() {
+     setState(() {
++      _activePhases = _buildPhasesForMode();
+       _isWorkoutActive = true;
+-      _isPreparing = true;
+-      _prepareCountdown = 5;
+     });
++  }
+ 
+-    _workoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+-      if (!mounted) return;
+-
+-      // --- 5-СЕКУНДНАЯ ПОДГОТОВКА ---
+-      if (_isPreparing) {
+-        setState(() {
+-          _prepareCountdown--;
+-          if (_prepareCountdown <= 0) {
+-            _isPreparing = false;
+-            _workoutStartTime = DateTime.now();
+-            if (_workoutMode != 'Классический') {
+-              _phaseEndTime = _workoutStartTime!
+-                  .add(Duration(seconds: _firstPhaseSeconds));
+-              _phaseTimeLeft = _firstPhaseSeconds;
+-              _speakCurrentPhase();
+-            }
+-          }
+-        });
+-        return;
+-      }
+-      // --------------------------------
++  Future<void> _onWorkoutFinished(int sessionSeconds) async {
++    final wasCapped = sessionSeconds > StreakNotifier.maxWorkoutSeconds;
+ 
+-      // --- ОСНОВНАЯ ТРЕНИРОВКА ---
+-      var finished = false;
++    if (mounted) {
+       setState(() {
+-        if (_workoutStartTime != null) {
+-          _totalSecondsSpentInSession =
+-              DateTime.now().difference(_workoutStartTime!).inSeconds;
+-        }
+-
+-        if (_workoutMode != 'Классический') {
+-          finished = _advanceIntervalPhases();
+-          if (finished) {
+-            // Засчитываем запланированную длительность, а не время «простоя»
+-            _totalSecondsSpentInSession = _scheduledIntervalSeconds;
+-          }
+-        }
++        _isWorkoutActive = false;
+       });
+-      if (finished) _finishWorkout();
+-    });
+-  }
+-
+-  Future<void> _finishWorkout() async {
+-    _workoutTimer?.cancel();
+-    VoiceService.instance.stop();
+-    try {
+-      WakelockPlus.disable();
+-    } catch (_) {}
+-    playSound('finish');
+-
+-    final sessionSeconds = _totalSecondsSpentInSession;
+-    final wasCapped = sessionSeconds > StreakNotifier.maxWorkoutSeconds;
++    }
+ 
+     if (sessionSeconds < 10) {
+       if (mounted) {
+         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+-            content:
+-                Text('Тренировка слишком короткая (менее 10 сек), не засчитана.')));
++            content: Text(
++                'Тренировка слишком короткая (менее 10 сек), не засчитана.')));
+       }
+-      setState(() {
+-        _isWorkoutActive = false;
+-        _isPreparing = false;
+-        _workoutStartTime = null;
+-      });
+       return;
+     }
+ 
+-    setState(() {
+-      _isWorkoutActive = false;
+-      _isPreparing = false;
+-      _workoutStartTime = null;
+-    });
+-
+     final note = await _showNoteInputDialog();
+     if (!mounted) return;
+ 
+@@ -572,7 +383,7 @@
+                     child: ElevatedButton.icon(
+                       onPressed: () {
+                         Navigator.pop(sheetCtx);
+-                        _startWorkoutTimer();
++                        _startWorkout();
+                       },
+                       icon: const Icon(Icons.play_arrow),
+                       label: const Text('Поехали!'),
+@@ -866,86 +677,12 @@
+             const SizedBox(height: 20),
+ 
+             if (_isWorkoutActive) ...[
+-              Container(
+-                padding:
+-                    const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+-                decoration: BoxDecoration(
+-                  color: _isPreparing
+-                      ? Colors.orange.withValues(alpha: 0.2)
+-                      : (_workoutMode != 'Классический' && _isResting
+-                          ? Colors.blueAccent.withValues(alpha: 0.2)
+-                          : widget.currentTheme.primary.withValues(alpha: 0.2)),
+-                  border: Border.all(
+-                      color: _isPreparing
+-                          ? Colors.orange
+-                          : (_workoutMode != 'Классический' && _isResting
+-                              ? Colors.blueAccent
+-                              : widget.currentTheme.primary)),
+-                  borderRadius: BorderRadius.circular(16),
+-                ),
+-                child: Column(children: [
+-                  if (_isPreparing) ...[
+-                    const Text('ПРИГОТОВЬТЕСЬ',
+-                        style: TextStyle(
+-                            fontSize: 18,
+-                            fontWeight: FontWeight.bold,
+-                            color: Colors.orange,
+-                            letterSpacing: 2)),
+-                    const SizedBox(height: 8),
+-                    Text('$_prepareCountdown',
+-                        style: const TextStyle(
+-                            fontSize: 64,
+-                            fontWeight: FontWeight.bold,
+-                            color: Colors.white)),
+-                  ] else ...[
+-                    if (_workoutMode != 'Классический') ...[
+-                      Text(_isResting ? 'ОТДЫХ' : 'РАБОТА',
+-                          style: TextStyle(
+-                              fontSize: 18,
+-                              fontWeight: FontWeight.bold,
+-                              color: _isResting
+-                                  ? Colors.blueAccent
+-                                  : widget.currentTheme.primary,
+-                              letterSpacing: 2)),
+-                      if (_phaseLabel.isNotEmpty)
+-                        Padding(
+-                          padding: const EdgeInsets.only(top: 4),
+-                          child: Text(_phaseLabel,
+-                              textAlign: TextAlign.center,
+-                              style: const TextStyle(
+-                                  fontSize: 22,
+-                                  fontWeight: FontWeight.bold,
+-                                  color: Colors.white)),
+-                        ),
+-                      Text('Раунд $_currentRound из $_totalRounds',
+-                          style: const TextStyle(
+-                              fontSize: 12, color: Colors.white54)),
+-                      if (_isResting && _nextExerciseLabel != null &&
+-                          _nextExerciseLabel!.isNotEmpty)
+-                        Text('Далее: $_nextExerciseLabel',
+-                            style: const TextStyle(
+-                                fontSize: 13, color: Colors.white70)),
+-                      const SizedBox(height: 8),
+-                    ],
+-                    Row(mainAxisSize: MainAxisSize.min, children: [
+-                      Icon(Icons.timer,
+-                          color: _isResting
+-                              ? Colors.blueAccent
+-                              : widget.currentTheme.primary,
+-                          size: 32),
+-                      const SizedBox(width: 12),
+-                      Text(
+-                          _workoutMode == 'Классический'
+-                              ? _formatTime(_totalSecondsSpentInSession)
+-                              : _formatTime(_phaseTimeLeft),
+-                          style: const TextStyle(
+-                              fontSize: 36,
+-                              fontWeight: FontWeight.bold,
+-                              color: Colors.white,
+-                              letterSpacing: 2)),
+-                    ]),
+-                  ],
+-                ]),
++              ActiveWorkoutPanel(
++                workoutType: state.selectedWorkoutType,
++                workoutMode: _workoutMode,
++                phases: _activePhases,
++                primaryColor: widget.currentTheme.primary,
++                onFinish: _onWorkoutFinished,
+               ),
+               const SizedBox(height: 20),
+             ],
+@@ -1088,25 +825,21 @@
+                   .fadeIn(duration: 400.ms, curve: Curves.easeOut)
+                   .slideX(begin: 0.2, curve: Curves.easeOutBack);
+             }),
+-            const SizedBox(height: 32),
+-            Text(
+-              _isWorkoutActive
+-                  ? '⚡ Идёт тренировка «${state.selectedWorkoutType}»...'
+-                  : (_isSameDay(state.lastCompletionDate, DateTime.now())
+-                      ? '🎉 Тренировка «${state.selectedWorkoutType}» засчитана!'
+-                      : '💪 Готовы к тренировке?'),
+-              textAlign: TextAlign.center,
+-              style: TextStyle(
+-                  fontSize: 16,
+-                  color: _isWorkoutActive
+-                      ? widget.currentTheme.primary
+-                      : (_isSameDay(state.lastCompletionDate, DateTime.now())
+-                          ? Colors.greenAccent
+-                          : Colors.white70),
+-                  fontWeight: FontWeight.w500),
+-            ),
+-            const SizedBox(height: 20),
+-            if (!_isWorkoutActive)
++            if (!_isWorkoutActive) ...[
++              const SizedBox(height: 32),
++              Text(
++                _isSameDay(state.lastCompletionDate, DateTime.now())
++                    ? '🎉 Тренировка «${state.selectedWorkoutType}» засчитана!'
++                    : '💪 Готовы к тренировке?',
++                textAlign: TextAlign.center,
++                style: TextStyle(
++                    fontSize: 16,
++                    color: _isSameDay(state.lastCompletionDate, DateTime.now())
++                        ? Colors.greenAccent
++                        : Colors.white70,
++                    fontWeight: FontWeight.w500),
++              ),
++              const SizedBox(height: 20),
+               ElevatedButton.icon(
+                 onPressed: _showStartWorkoutSheet,
+                 icon: const Icon(Icons.play_arrow),
+@@ -1123,22 +856,8 @@
+                         fontSize: 18, fontWeight: FontWeight.bold),
+                     shape: RoundedRectangleBorder(
+                         borderRadius: BorderRadius.circular(16))),
+-              ).animate().shimmer(duration: 2000.ms, color: Colors.white24)
+-            else
+-              ElevatedButton.icon(
+-                onPressed: _finishWorkout,
+-                icon: const Icon(Icons.stop),
+-                label: const Text('Завершить тренировку'),
+-                style: ElevatedButton.styleFrom(
+-                    backgroundColor: Colors.redAccent,
+-                    foregroundColor: Colors.white,
+-                    padding: const EdgeInsets.symmetric(
+-                        horizontal: 32, vertical: 16),
+-                    textStyle: const TextStyle(
+-                        fontSize: 18, fontWeight: FontWeight.bold),
+-                    shape: RoundedRectangleBorder(
+-                        borderRadius: BorderRadius.circular(16))),
+-              ),
++              ).animate().shimmer(duration: 2000.ms, color: Colors.white24),
++            ],
+           ]),
+         ),
+       ),
+diff --git a/lib/screens/home_screen_circuit.dart b/lib/screens/home_screen_circuit.dart
+--- a/lib/screens/home_screen_circuit.dart
++++ b/lib/screens/home_screen_circuit.dart
+@@ -83,70 +83,116 @@
+ 
+   Future<void> _editExerciseDialog(List<CustomInterval> circuit, int index,
+       int laps, StreakNotifier notifier, VoidCallback refresh) async {
+-    final item = circuit[index];
+-    final nameCtrl = TextEditingController(text: item.name);
+-    final workCtrl = TextEditingController(text: '${item.workSeconds}');
+-    final restCtrl = TextEditingController(text: '${item.restSeconds}');
+-
+-    final ok = await showDialog<bool>(
++    final updated = await showDialog<CustomInterval>(
+       context: context,
+-      builder: (ctx) => AlertDialog(
+-        backgroundColor: const Color(0xFF1E1E1E),
+-        title: Text('Раунд ${index + 1}',
+-            style: const TextStyle(color: Colors.white)),
+-        content: SingleChildScrollView(
+-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+-            TextField(
+-              controller: nameCtrl,
+-              maxLength: CustomInterval.maxNameLength,
+-              style: const TextStyle(color: Colors.white),
+-              decoration: const InputDecoration(labelText: 'Название'),
+-            ),
+-            TextField(
+-              controller: workCtrl,
+-              keyboardType: TextInputType.number,
+-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+-              style: const TextStyle(color: Colors.white),
+-              decoration: InputDecoration(
+-                  labelText: 'Работа, сек',
+-                  helperText:
+-                      '${CustomInterval.minWork}–${CustomInterval.maxWork}'),
+-            ),
+-            TextField(
+-              controller: restCtrl,
+-              keyboardType: TextInputType.number,
+-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+-              style: const TextStyle(color: Colors.white),
+-              decoration: InputDecoration(
+-                  labelText: 'Отдых, сек',
+-                  helperText:
+-                      '${CustomInterval.minRest}–${CustomInterval.maxRest}'),
+-            ),
+-          ]),
+-        ),
+-        actions: [
+-          TextButton(
+-              onPressed: () => Navigator.pop(ctx, false),
+-              child: const Text('Отмена')),
+-          TextButton(
+-              onPressed: () => Navigator.pop(ctx, true),
+-              child: const Text('Сохранить')),
+-        ],
++      builder: (_) => _EditExerciseDialog(
++        roundNumber: index + 1,
++        initial: circuit[index],
+       ),
+     );
+ 
+-    if (ok == true) {
+-      final work = (int.tryParse(workCtrl.text) ?? item.workSeconds)
+-          .clamp(CustomInterval.minWork, CustomInterval.maxWork);
+-      final rest = (int.tryParse(restCtrl.text) ?? item.restSeconds)
+-          .clamp(CustomInterval.minRest, CustomInterval.maxRest);
++    if (updated != null) {
+       final copy = List<CustomInterval>.from(circuit);
+-      copy[index] = item.copyWith(
+-          name: nameCtrl.text.trim(), workSeconds: work, restSeconds: rest);
++      copy[index] = updated;
+       notifier.setCustomCircuit(copy, laps);
+       refresh();
+     }
+-    // Контроллеры не удаляем сразу: диалог ещё проигрывает анимацию закрытия
+-    // и обращается к ним (dispose здесь вызывал ошибку после «Сохранить»).
++  }
++}
++
++class _EditExerciseDialog extends StatefulWidget {
++  final int roundNumber;
++  final CustomInterval initial;
++
++  const _EditExerciseDialog({
++    required this.roundNumber,
++    required this.initial,
++  });
++
++  @override
++  State<_EditExerciseDialog> createState() => _EditExerciseDialogState();
++}
++
++class _EditExerciseDialogState extends State<_EditExerciseDialog> {
++  late final TextEditingController _nameCtrl;
++  late final TextEditingController _workCtrl;
++  late final TextEditingController _restCtrl;
++
++  @override
++  void initState() {
++    super.initState();
++    _nameCtrl = TextEditingController(text: widget.initial.name);
++    _workCtrl = TextEditingController(text: '${widget.initial.workSeconds}');
++    _restCtrl = TextEditingController(text: '${widget.initial.restSeconds}');
++  }
++
++  @override
++  void dispose() {
++    _nameCtrl.dispose();
++    _workCtrl.dispose();
++    _restCtrl.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return AlertDialog(
++      backgroundColor: const Color(0xFF1E1E1E),
++      title: Text('Раунд ${widget.roundNumber}',
++          style: const TextStyle(color: Colors.white)),
++      content: SingleChildScrollView(
++        child: Column(mainAxisSize: MainAxisSize.min, children: [
++          TextField(
++            controller: _nameCtrl,
++            maxLength: CustomInterval.maxNameLength,
++            style: const TextStyle(color: Colors.white),
++            decoration: const InputDecoration(labelText: 'Название'),
++          ),
++          TextField(
++            controller: _workCtrl,
++            keyboardType: TextInputType.number,
++            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
++            style: const TextStyle(color: Colors.white),
++            decoration: InputDecoration(
++                labelText: 'Работа, сек',
++                helperText:
++                    '${CustomInterval.minWork}–${CustomInterval.maxWork}'),
++          ),
++          TextField(
++            controller: _restCtrl,
++            keyboardType: TextInputType.number,
++            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
++            style: const TextStyle(color: Colors.white),
++            decoration: InputDecoration(
++                labelText: 'Отдых, сек',
++                helperText:
++                    '${CustomInterval.minRest}–${CustomInterval.maxRest}'),
++          ),
++        ]),
++      ),
++      actions: [
++        TextButton(
++            onPressed: () => Navigator.pop(context),
++            child: const Text('Отмена')),
++        TextButton(
++            onPressed: () {
++              final work = (int.tryParse(_workCtrl.text) ??
++                      widget.initial.workSeconds)
++                  .clamp(CustomInterval.minWork, CustomInterval.maxWork);
++              final rest = (int.tryParse(_restCtrl.text) ??
++                      widget.initial.restSeconds)
++                  .clamp(CustomInterval.minRest, CustomInterval.maxRest);
++              Navigator.pop(
++                context,
++                widget.initial.copyWith(
++                  name: _nameCtrl.text.trim(),
++                  workSeconds: work,
++                  restSeconds: rest,
++                ),
++              );
++            },
++            child: const Text('Сохранить')),
++      ],
++    );
+   }
+ }
+diff --git a/lib/screens/profile_screen.dart b/lib/screens/profile_screen.dart
+--- a/lib/screens/profile_screen.dart
++++ b/lib/screens/profile_screen.dart
+@@ -52,34 +52,18 @@
+     return '$m мин';
+   }
+ 
+-  void _showEditNameDialog() {
++  Future<void> _showEditNameDialog() async {
+     final state = ref.read(streakProvider);
+-    final controller = TextEditingController(text: state.userName);
+-    
+-    showDialog(
++    final newName = await showDialog<String>(
+       context: context,
+-      builder: (dialogCtx) => AlertDialog(
+-        backgroundColor: const Color(0xFF1E1E1E),
+-        title: const Text('Ваше имя', style: TextStyle(color: Colors.white)),
+-        content: TextField(
+-          controller: controller,
+-          maxLength: 15,
+-          style: const TextStyle(color: Colors.white),
+-          decoration: InputDecoration(filled: true, fillColor: Colors.black26, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+-        ),
+-        actions: [
+-          TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Отмена', style: TextStyle(color: Colors.grey))),
+-          ElevatedButton(
+-            style: ElevatedButton.styleFrom(backgroundColor: widget.primaryColor),
+-            onPressed: () {
+-              ref.read(streakProvider.notifier).updateUserName(controller.text);
+-              Navigator.pop(dialogCtx);
+-            },
+-            child: const Text('Сохранить', style: TextStyle(color: Colors.white)),
+-          ),
+-        ],
++      builder: (_) => _EditNameDialog(
++        initialName: state.userName,
++        primaryColor: widget.primaryColor,
+       ),
+     );
++    if (newName != null && mounted) {
++      ref.read(streakProvider.notifier).updateUserName(newName);
++    }
+   }
+ 
+   void _showAvatarSelector() {
+@@ -412,4 +396,62 @@
+       ),
+     );
+   }
+-}
+\ No newline at end of file
++}
++
++class _EditNameDialog extends StatefulWidget {
++  final String initialName;
++  final Color primaryColor;
++
++  const _EditNameDialog({
++    required this.initialName,
++    required this.primaryColor,
++  });
++
++  @override
++  State<_EditNameDialog> createState() => _EditNameDialogState();
++}
++
++class _EditNameDialogState extends State<_EditNameDialog> {
++  late final TextEditingController _controller;
++
++  @override
++  void initState() {
++    super.initState();
++    _controller = TextEditingController(text: widget.initialName);
++  }
++
++  @override
++  void dispose() {
++    _controller.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return AlertDialog(
++      backgroundColor: const Color(0xFF1E1E1E),
++      title: const Text('Ваше имя', style: TextStyle(color: Colors.white)),
++      content: TextField(
++        controller: _controller,
++        maxLength: 15,
++        style: const TextStyle(color: Colors.white),
++        decoration: InputDecoration(
++          filled: true,
++          fillColor: Colors.black26,
++          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
++        ),
++      ),
++      actions: [
++        TextButton(
++          onPressed: () => Navigator.pop(context),
++          child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
++        ),
++        ElevatedButton(
++          style: ElevatedButton.styleFrom(backgroundColor: widget.primaryColor),
++          onPressed: () => Navigator.pop(context, _controller.text),
++          child: const Text('Сохранить', style: TextStyle(color: Colors.white)),
++        ),
++      ],
++    );
++  }
++}
+diff --git a/lib/services/storage_service.dart b/lib/services/storage_service.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/services/storage_service.dart
+@@ -0,0 +1,14 @@
++import 'package:hive_flutter/hive_flutter.dart';
++
++/// Единая точка доступа к локальному хранилищу Hive.
++/// Бокс открывается один раз при старте приложения в main().
++class StorageService {
++  static const String boxName = 'fitstreak_box';
++
++  static Future<Box<dynamic>> open() async {
++    if (Hive.isBoxOpen(boxName)) {
++      return Hive.box<dynamic>(boxName);
++    }
++    return Hive.openBox<dynamic>(boxName);
++  }
++}
+diff --git a/lib/services/voice_service.dart b/lib/services/voice_service.dart
+--- a/lib/services/voice_service.dart
++++ b/lib/services/voice_service.dart
+@@ -1,6 +1,7 @@
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter_tts/flutter_tts.dart';
+-import 'package:hive_flutter/hive_flutter.dart';
++
++import 'storage_service.dart';
+ 
+ /// Голосовые подсказки во время интервальной тренировки.
+ /// Любая ошибка (нет голоса, нет движка) гасится: тренировка идёт как обычно.
+@@ -8,7 +9,6 @@
+   VoiceService._();
+   static final VoiceService instance = VoiceService._();
+ 
+-  static const _boxName = 'fitstreak_box';
+   static const _key = 'voice_enabled';
+ 
+   final FlutterTts _tts = FlutterTts();
+@@ -22,7 +22,7 @@
+   Future<void> load() async {
+     if (_loaded) return;
+     try {
+-      final box = await Hive.openBox(_boxName);
++      final box = await StorageService.open();
+       _enabled = (box.get(_key) as bool?) ?? true;
+     } catch (e) {
+       debugPrint('voice load error: $e');
+@@ -34,7 +34,7 @@
+     _enabled = value;
+     if (!value) await stop();
+     try {
+-      final box = await Hive.openBox(_boxName);
++      final box = await StorageService.open();
+       await box.put(_key, value);
+     } catch (e) {
+       debugPrint('voice save error: $e');
+diff --git a/lib/sound/sound_player_stub.dart b/lib/sound/sound_player_stub.dart
+--- a/lib/sound/sound_player_stub.dart
++++ b/lib/sound/sound_player_stub.dart
+@@ -1,30 +1,48 @@
+-import 'package:just_audio/just_audio.dart';
+ import 'package:flutter/foundation.dart';
++import 'package:just_audio/just_audio.dart';
++
++const Map<String, String> _soundAssets = {
++  'finish': 'assets/audio/finish.mp3',
++  'achievement': 'assets/audio/achievement.mp3',
++  'countdown': 'assets/audio/countdown.mp3',
++  'beep': 'assets/audio/beep.mp3',
++};
++
++// Отдельные плееры для каждого звука, чтобы эффекты не прерывали друг друга.
++final Map<String, AudioPlayer> _players = {};
++final Set<String> _loaded = {};
++
++Future<AudioPlayer?> _getReadyPlayer(String type) async {
++  final asset = _soundAssets[type];
++  if (asset == null) return null;
+ 
+-// Создаем отдельные плееры, чтобы звуки не прерывали друг друга
+-final AudioPlayer _playerFinish = AudioPlayer();
+-final AudioPlayer _playerAchievement = AudioPlayer();
+-final AudioPlayer _playerCountdown = AudioPlayer();
+-final AudioPlayer _playerBeep = AudioPlayer();
++  final player = _players.putIfAbsent(type, () => AudioPlayer());
++  if (!_loaded.contains(type)) {
++    await player.setAsset(asset);
++    _loaded.add(type);
++  }
++  return player;
++}
++
++/// Предзагружает ассеты один раз при старте, чтобы убрать задержку воспроизведения.
++Future<void> preloadSounds() async {
++  for (final type in _soundAssets.keys) {
++    try {
++      await _getReadyPlayer(type);
++    } catch (e) {
++      debugPrint('preloadSounds ($type): $e');
++    }
++  }
++}
+ 
+ void playSound(String type) async {
+   try {
+-    debugPrint('▶️ just_audio: $type');
+-    
+-    if (type == 'finish') {
+-      await _playerFinish.setAsset('assets/audio/finish.mp3');
+-      _playerFinish.play();
+-    } else if (type == 'achievement') {
+-      await _playerAchievement.setAsset('assets/audio/achievement.mp3');
+-      _playerAchievement.play();
+-    } else if (type == 'countdown') {
+-      await _playerCountdown.setAsset('assets/audio/countdown.mp3');
+-      _playerCountdown.play();
+-    } else if (type == 'beep') {
+-      await _playerBeep.setAsset('assets/audio/beep.mp3');
+-      _playerBeep.play();
+-    }
++    final player = await _getReadyPlayer(type);
++    if (player == null) return;
++    await player.seek(Duration.zero);
++    await player.play();
+   } catch (e) {
++    _loaded.remove(type);
+     debugPrint('🔴 Ошибка just_audio ($type): $e');
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/lib/sound/sound_player_web.dart b/lib/sound/sound_player_web.dart
+--- a/lib/sound/sound_player_web.dart
++++ b/lib/sound/sound_player_web.dart
+@@ -3,6 +3,8 @@
+ AudioContext? _cachedContext;
+ AudioContext _getContext() => _cachedContext ??= AudioContext();
+ 
++Future<void> preloadSounds() async {}
++
+ void playSound(String type) {
+   try {
+     final ctx = _getContext();
+diff --git a/lib/widgets/active_workout_panel.dart b/lib/widgets/active_workout_panel.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/widgets/active_workout_panel.dart
+@@ -0,0 +1,428 @@
++import 'dart:async';
++import 'package:flutter/foundation.dart';
++import 'package:flutter/material.dart';
++import 'package:vibration/vibration.dart';
++import 'package:wakelock_plus/wakelock_plus.dart';
++
++import '../models/custom_interval.dart';
++import '../services/voice_service.dart';
++import '../sound/sound_player.dart';
++
++/// Изолированная панель активной тренировки с собственным таймером и паузой.
++/// Вынесена из StreakHomeScreen, чтобы секундный тик не перерисовывал весь экран.
++class ActiveWorkoutPanel extends StatefulWidget {
++  final String workoutType;
++  final String workoutMode;
++  final List<IntervalPhase> phases;
++  final Color primaryColor;
++  final ValueChanged<int> onFinish;
++
++  const ActiveWorkoutPanel({
++    super.key,
++    required this.workoutType,
++    required this.workoutMode,
++    required this.phases,
++    required this.primaryColor,
++    required this.onFinish,
++  });
++
++  @override
++  State<ActiveWorkoutPanel> createState() => _ActiveWorkoutPanelState();
++}
++
++class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
++  Timer? _timer;
++  bool _isPreparing = true;
++  bool _isPaused = false;
++  bool _finished = false;
++  int _prepareCountdown = 5;
++
++  // Учёт прошедшего времени с поддержкой паузы и блокировки экрана
++  int _accumulatedMs = 0;
++  DateTime? _segmentStart;
++
++  // Состояние интервального режима
++  DateTime? _phaseEndTime;
++  int _pausedPhaseMsLeft = 0;
++  int _phaseIdx = 0;
++  int _phaseTimeLeft = 0;
++  bool _isResting = false;
++  int _currentRound = 1;
++  int _totalRounds = 1;
++  int _scheduledSeconds = 0;
++  String _phaseLabel = '';
++
++  bool get _isIntervalMode => widget.workoutMode != 'Классический';
++
++  int get _currentElapsedSeconds {
++    final runningMs = (!_isPaused && _segmentStart != null)
++        ? DateTime.now().difference(_segmentStart!).inMilliseconds
++        : 0;
++    return (_accumulatedMs + runningMs) ~/ 1000;
++  }
++
++  String? get _nextExerciseLabel {
++    for (var i = _phaseIdx + 1; i < widget.phases.length; i++) {
++      if (!widget.phases[i].isRest) return widget.phases[i].label;
++    }
++    return null;
++  }
++
++  @override
++  void initState() {
++    super.initState();
++    _initWorkout();
++  }
++
++  void _initWorkout() {
++    playSound('countdown');
++
++    if (_isIntervalMode && widget.phases.isNotEmpty) {
++      _totalRounds = widget.phases.last.round;
++      _scheduledSeconds =
++          widget.phases.fold(0, (sum, p) => sum + p.seconds);
++      _phaseIdx = 0;
++      _applyPhase();
++      _phaseTimeLeft = widget.phases.first.seconds;
++    }
++
++    try {
++      WakelockPlus.enable();
++    } catch (e) {
++      debugPrint('wakelock enable error: $e');
++    }
++
++    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
++  }
++
++  @override
++  void dispose() {
++    _timer?.cancel();
++    VoiceService.instance.stop();
++    try {
++      WakelockPlus.disable();
++    } catch (_) {}
++    super.dispose();
++  }
++
++  void _applyPhase() {
++    if (widget.phases.isEmpty) return;
++    final p = widget.phases[_phaseIdx];
++    _isResting = p.isRest;
++    _currentRound = p.round;
++    _phaseLabel = p.label;
++  }
++
++  void _speakAfterBeep(String text) {
++    Future.delayed(const Duration(milliseconds: 700), () {
++      if (!mounted || _finished || _isPaused) return;
++      VoiceService.instance.speak(text);
++    });
++  }
++
++  void _speakCurrentPhase() {
++    if (widget.phases.isEmpty) return;
++    final p = widget.phases[_phaseIdx];
++    if (p.isRest) {
++      final next = _nextExerciseLabel;
++      _speakAfterBeep(
++          next != null && next.isNotEmpty ? 'Отдых. Далее: $next' : 'Отдых');
++    } else {
++      _speakAfterBeep(p.label.isNotEmpty ? p.label : 'Раунд ${p.round}');
++    }
++  }
++
++  Future<void> _signalPhaseChange() async {
++    playSound('beep');
++    if (!kIsWeb) {
++      try {
++        final hasVibrator = await Vibration.hasVibrator();
++        if (hasVibrator == true) {
++          Vibration.vibrate(pattern: [0, 500, 200, 500]);
++        }
++      } catch (_) {}
++    }
++  }
++
++  bool _advanceIntervalPhases() {
++    final now = DateTime.now();
++    var changed = false;
++
++    while (_phaseEndTime != null && !now.isBefore(_phaseEndTime!)) {
++      changed = true;
++      if (_phaseIdx >= widget.phases.length - 1) {
++        _phaseEndTime = null;
++        _phaseTimeLeft = 0;
++        _signalPhaseChange();
++        _speakAfterBeep('Тренировка завершена');
++        return true;
++      }
++      _phaseIdx++;
++      _applyPhase();
++      _phaseEndTime = _phaseEndTime!
++          .add(Duration(seconds: widget.phases[_phaseIdx].seconds));
++    }
++
++    if (changed) {
++      _signalPhaseChange();
++      _speakCurrentPhase();
++    }
++
++    if (_phaseEndTime != null) {
++      final msLeft = _phaseEndTime!.difference(now).inMilliseconds;
++      _phaseTimeLeft = (msLeft / 1000).ceil().clamp(0, 3600);
++    }
++    return false;
++  }
++
++  void _onTick() {
++    if (!mounted || _isPaused || _finished) return;
++
++    if (_isPreparing) {
++      setState(() {
++        _prepareCountdown--;
++        if (_prepareCountdown <= 0) {
++          _isPreparing = false;
++          final now = DateTime.now();
++          _segmentStart = now;
++          if (_isIntervalMode && widget.phases.isNotEmpty) {
++            final firstSec = widget.phases.first.seconds;
++            _phaseEndTime = now.add(Duration(seconds: firstSec));
++            _phaseTimeLeft = firstSec;
++            _speakCurrentPhase();
++          }
++        }
++      });
++      return;
++    }
++
++    var completedAllPhases = false;
++    setState(() {
++      if (_isIntervalMode) {
++        completedAllPhases = _advanceIntervalPhases();
++      }
++    });
++
++    if (completedAllPhases) {
++      _complete(_scheduledSeconds);
++    }
++  }
++
++  void _togglePause() {
++    if (_finished) return;
++    setState(() {
++      if (!_isPaused) {
++        _isPaused = true;
++        VoiceService.instance.stop();
++        if (!_isPreparing) {
++          if (_segmentStart != null) {
++            _accumulatedMs +=
++                DateTime.now().difference(_segmentStart!).inMilliseconds;
++            _segmentStart = null;
++          }
++          if (_isIntervalMode && _phaseEndTime != null) {
++            _pausedPhaseMsLeft = _phaseEndTime!
++                .difference(DateTime.now())
++                .inMilliseconds
++                .clamp(0, 3600000);
++            _phaseEndTime = null;
++          }
++        }
++      } else {
++        _isPaused = false;
++        if (!_isPreparing) {
++          final now = DateTime.now();
++          _segmentStart = now;
++          if (_isIntervalMode) {
++            _phaseEndTime =
++                now.add(Duration(milliseconds: _pausedPhaseMsLeft));
++          }
++        }
++      }
++    });
++  }
++
++  void _complete(int seconds) {
++    if (_finished) return;
++    _finished = true;
++    _timer?.cancel();
++    VoiceService.instance.stop();
++    try {
++      WakelockPlus.disable();
++    } catch (_) {}
++    playSound('finish');
++    widget.onFinish(seconds);
++  }
++
++  String _formatTime(int seconds) =>
++      '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
++
++  @override
++  Widget build(BuildContext context) {
++    final accentColor = _isPaused
++        ? Colors.amber
++        : (_isPreparing
++            ? Colors.orange
++            : (_isIntervalMode && _isResting
++                ? Colors.blueAccent
++                : widget.primaryColor));
++
++    return Column(
++      children: [
++        Container(
++          width: double.infinity,
++          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
++          decoration: BoxDecoration(
++            color: accentColor.withValues(alpha: 0.2),
++            border: Border.all(color: accentColor),
++            borderRadius: BorderRadius.circular(16),
++          ),
++          child: Column(
++            children: [
++              if (_isPaused)
++                const Padding(
++                  padding: EdgeInsets.only(bottom: 8),
++                  child: Text(
++                    'ПАУЗА',
++                    style: TextStyle(
++                      fontSize: 16,
++                      fontWeight: FontWeight.bold,
++                      color: Colors.amber,
++                      letterSpacing: 2,
++                    ),
++                  ),
++                ),
++              if (_isPreparing) ...[
++                const Text(
++                  'ПРИГОТОВЬТЕСЬ',
++                  style: TextStyle(
++                    fontSize: 18,
++                    fontWeight: FontWeight.bold,
++                    color: Colors.orange,
++                    letterSpacing: 2,
++                  ),
++                ),
++                const SizedBox(height: 8),
++                Text(
++                  '$_prepareCountdown',
++                  style: const TextStyle(
++                    fontSize: 64,
++                    fontWeight: FontWeight.bold,
++                    color: Colors.white,
++                  ),
++                ),
++              ] else ...[
++                if (_isIntervalMode) ...[
++                  Text(
++                    _isResting ? 'ОТДЫХ' : 'РАБОТА',
++                    style: TextStyle(
++                      fontSize: 18,
++                      fontWeight: FontWeight.bold,
++                      color: _isResting
++                          ? Colors.blueAccent
++                          : widget.primaryColor,
++                      letterSpacing: 2,
++                    ),
++                  ),
++                  if (_phaseLabel.isNotEmpty)
++                    Padding(
++                      padding: const EdgeInsets.only(top: 4),
++                      child: Text(
++                        _phaseLabel,
++                        textAlign: TextAlign.center,
++                        style: const TextStyle(
++                          fontSize: 22,
++                          fontWeight: FontWeight.bold,
++                          color: Colors.white,
++                        ),
++                      ),
++                    ),
++                  Text(
++                    'Раунд $_currentRound из $_totalRounds',
++                    style:
++                        const TextStyle(fontSize: 12, color: Colors.white54),
++                  ),
++                  if (_isResting &&
++                      _nextExerciseLabel != null &&
++                      _nextExerciseLabel!.isNotEmpty)
++                    Text(
++                      'Далее: $_nextExerciseLabel',
++                      style:
++                          const TextStyle(fontSize: 13, color: Colors.white70),
++                    ),
++                  const SizedBox(height: 8),
++                ],
++                Row(
++                  mainAxisSize: MainAxisSize.min,
++                  children: [
++                    Icon(Icons.timer, color: accentColor, size: 32),
++                    const SizedBox(width: 12),
++                    Text(
++                      _isIntervalMode
++                          ? _formatTime(_phaseTimeLeft)
++                          : _formatTime(_currentElapsedSeconds),
++                      style: const TextStyle(
++                        fontSize: 36,
++                        fontWeight: FontWeight.bold,
++                        color: Colors.white,
++                        letterSpacing: 2,
++                      ),
++                    ),
++                  ],
++                ),
++              ],
++            ],
++          ),
++        ),
++        const SizedBox(height: 12),
++        Text(
++          _isPaused
++              ? '⏸️ Тренировка «${widget.workoutType}» на паузе'
++              : '⚡ Идёт тренировка «${widget.workoutType}»...',
++          textAlign: TextAlign.center,
++          style: TextStyle(
++            fontSize: 14,
++            color: accentColor,
++            fontWeight: FontWeight.w500,
++          ),
++        ),
++        const SizedBox(height: 12),
++        Row(
++          children: [
++            Expanded(
++              child: OutlinedButton.icon(
++                onPressed: _togglePause,
++                icon: Icon(_isPaused ? Icons.play_arrow : Icons.pause),
++                label: Text(_isPaused ? 'Продолжить' : 'Пауза'),
++                style: OutlinedButton.styleFrom(
++                  foregroundColor: Colors.amberAccent,
++                  side: const BorderSide(color: Colors.amberAccent),
++                  padding: const EdgeInsets.symmetric(vertical: 14),
++                  shape: RoundedRectangleBorder(
++                    borderRadius: BorderRadius.circular(14),
++                  ),
++                ),
++              ),
++            ),
++            const SizedBox(width: 12),
++            Expanded(
++              child: ElevatedButton.icon(
++                onPressed: () => _complete(_currentElapsedSeconds),
++                icon: const Icon(Icons.stop),
++                label: const Text('Завершить'),
++                style: ElevatedButton.styleFrom(
++                  backgroundColor: Colors.redAccent,
++                  foregroundColor: Colors.white,
++                  padding: const EdgeInsets.symmetric(vertical: 14),
++                  shape: RoundedRectangleBorder(
++                    borderRadius: BorderRadius.circular(14),
++                  ),
++                ),
++              ),
++            ),
++          ],
++        ),
++      ],
++    );
++  }
++}
+diff --git a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -1,5 +1,5 @@
+-name: flutter_application_1
+-description: "A new Flutter project."
++name: fitstreak
++description: "FitStreak — геймифицированный фитнес-трекер в стиле Duolingo."
+ # The following line prevents the package from being accidentally published to
+ # pub.dev using `flutter pub publish`. This is preferred for private packages.
+ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+@@ -31,7 +31,6 @@
+   flutter:
+     sdk: flutter
+   cupertino_icons: ^1.0.8
+-  shared_preferences: ^2.3.2
+   flutter_riverpod: ^2.5.1
+   hive: ^2.2.3              
+   hive_flutter: ^1.1.0
+diff --git a/test/interval_test.dart b/test/interval_test.dart
+--- a/test/interval_test.dart
++++ b/test/interval_test.dart
+@@ -1,6 +1,6 @@
+ import 'package:flutter_test/flutter_test.dart';
+-import 'package:flutter_application_1/models/custom_interval.dart';
+-import 'package:flutter_application_1/models/streak_state.dart';
++import 'package:fitstreak/models/custom_interval.dart';
++import 'package:fitstreak/models/streak_state.dart';
+ 
+ void main() {
+   const a = CustomInterval(name: 'Приседания', workSeconds: 30, restSeconds: 15);
+diff --git a/test/streak_logic_test.dart b/test/streak_logic_test.dart
+--- a/test/streak_logic_test.dart
++++ b/test/streak_logic_test.dart
+@@ -1,5 +1,5 @@
+ import 'package:flutter_test/flutter_test.dart';
+-import 'package:flutter_application_1/logic/streak_logic.dart';
++import 'package:fitstreak/logic/streak_logic.dart';
+ 
+ void main() {
+   // «Сегодня» — понедельник 16.11.2026

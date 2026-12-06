@@ -3,6 +3,8 @@ import 'dart:js_interop' as js;
 AudioContext? _cachedContext;
 AudioContext _getContext() => _cachedContext ??= AudioContext();
 
+Future<void> preloadSounds() async {}
+
 void playSound(String type) {
   try {
     final ctx = _getContext();

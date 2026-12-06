@@ -1,17 +1,23 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'models/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'services/notification_service.dart';
+import 'services/storage_service.dart';
+import 'sound/sound_player.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Hive.initFlutter();
+  try {
+    await StorageService.open();
+  } catch (e) {
+    debugPrint('Hive open failed: $e');
+  }
 
   if (!kIsWeb) {
     try {
@@ -24,6 +30,7 @@ void main() async {
     } catch (e) {
       debugPrint('Notifications init failed: $e');
     }
+    preloadSounds();
   }
 
   runApp(const ProviderScope(child: FitStreakApp()));
@@ -37,6 +44,7 @@ class FitStreakApp extends StatefulWidget {
 }
 
 class _FitStreakAppState extends State<FitStreakApp> {
+  static const String _themeKey = 'theme_index';
   int _selectedThemeIndex = 0;
 
   final List<AppThemeData> _themes = const [
@@ -67,18 +75,27 @@ class _FitStreakAppState extends State<FitStreakApp> {
   }
 
   Future<void> _loadThemeIndex() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      final saved = prefs.getInt('theme_index') ?? 0;
-      _selectedThemeIndex = saved.clamp(0, _themes.length - 1);
-    });
+    try {
+      final box = await StorageService.open();
+      if (!mounted) return;
+      final saved = (box.get(_themeKey) as int?) ?? 0;
+      setState(() {
+        _selectedThemeIndex = saved.clamp(0, _themes.length - 1);
+      });
+    } catch (e) {
+      debugPrint('theme load error: $e');
+    }
   }
 
   Future<void> _changeTheme(int index) async {
-    setState(() => _selectedThemeIndex = index);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('theme_index', index);
+    final clamped = index.clamp(0, _themes.length - 1);
+    setState(() => _selectedThemeIndex = clamped);
+    try {
+      final box = await StorageService.open();
+      await box.put(_themeKey, clamped);
+    } catch (e) {
+      debugPrint('theme save error: $e');
+    }
   }
 
   @override

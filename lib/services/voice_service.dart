@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+
+import 'storage_service.dart';
 
 /// Голосовые подсказки во время интервальной тренировки.
 /// Любая ошибка (нет голоса, нет движка) гасится: тренировка идёт как обычно.
@@ -8,7 +9,6 @@ class VoiceService {
   VoiceService._();
   static final VoiceService instance = VoiceService._();
 
-  static const _boxName = 'fitstreak_box';
   static const _key = 'voice_enabled';
 
   final FlutterTts _tts = FlutterTts();
@@ -22,7 +22,7 @@ class VoiceService {
   Future<void> load() async {
     if (_loaded) return;
     try {
-      final box = await Hive.openBox(_boxName);
+      final box = await StorageService.open();
       _enabled = (box.get(_key) as bool?) ?? true;
     } catch (e) {
       debugPrint('voice load error: $e');
@@ -34,7 +34,7 @@ class VoiceService {
     _enabled = value;
     if (!value) await stop();
     try {
-      final box = await Hive.openBox(_boxName);
+      final box = await StorageService.open();
       await box.put(_key, value);
     } catch (e) {
       debugPrint('voice save error: $e');

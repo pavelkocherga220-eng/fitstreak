@@ -1,4 +1,4 @@
-# flutter_application_1
+# FitStreak
 
 A new Flutter project.
 

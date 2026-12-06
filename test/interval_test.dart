@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_application_1/models/custom_interval.dart';
-import 'package:flutter_application_1/models/streak_state.dart';
+import 'package:fitstreak/models/custom_interval.dart';
+import 'package:fitstreak/models/streak_state.dart';
 
 void main() {
   const a = CustomInterval(name: 'Приседания', workSeconds: 30, restSeconds: 15);

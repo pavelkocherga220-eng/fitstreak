@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_application_1/logic/streak_logic.dart';
+import 'package:fitstreak/logic/streak_logic.dart';
 
 void main() {
   // «Сегодня» — понедельник 16.11.2026

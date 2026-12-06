@@ -83,70 +83,116 @@ extension _HomeCircuit on _StreakHomeScreenState {
 
   Future<void> _editExerciseDialog(List<CustomInterval> circuit, int index,
       int laps, StreakNotifier notifier, VoidCallback refresh) async {
-    final item = circuit[index];
-    final nameCtrl = TextEditingController(text: item.name);
-    final workCtrl = TextEditingController(text: '${item.workSeconds}');
-    final restCtrl = TextEditingController(text: '${item.restSeconds}');
-
-    final ok = await showDialog<bool>(
+    final updated = await showDialog<CustomInterval>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
-        title: Text('Раунд ${index + 1}',
-            style: const TextStyle(color: Colors.white)),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: nameCtrl,
-              maxLength: CustomInterval.maxNameLength,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(labelText: 'Название'),
-            ),
-            TextField(
-              controller: workCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                  labelText: 'Работа, сек',
-                  helperText:
-                      '${CustomInterval.minWork}–${CustomInterval.maxWork}'),
-            ),
-            TextField(
-              controller: restCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                  labelText: 'Отдых, сек',
-                  helperText:
-                      '${CustomInterval.minRest}–${CustomInterval.maxRest}'),
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Сохранить')),
-        ],
+      builder: (_) => _EditExerciseDialog(
+        roundNumber: index + 1,
+        initial: circuit[index],
       ),
     );
 
-    if (ok == true) {
-      final work = (int.tryParse(workCtrl.text) ?? item.workSeconds)
-          .clamp(CustomInterval.minWork, CustomInterval.maxWork);
-      final rest = (int.tryParse(restCtrl.text) ?? item.restSeconds)
-          .clamp(CustomInterval.minRest, CustomInterval.maxRest);
+    if (updated != null) {
       final copy = List<CustomInterval>.from(circuit);
-      copy[index] = item.copyWith(
-          name: nameCtrl.text.trim(), workSeconds: work, restSeconds: rest);
+      copy[index] = updated;
       notifier.setCustomCircuit(copy, laps);
       refresh();
     }
-    // Контроллеры не удаляем сразу: диалог ещё проигрывает анимацию закрытия
-    // и обращается к ним (dispose здесь вызывал ошибку после «Сохранить»).
+  }
+}
+
+class _EditExerciseDialog extends StatefulWidget {
+  final int roundNumber;
+  final CustomInterval initial;
+
+  const _EditExerciseDialog({
+    required this.roundNumber,
+    required this.initial,
+  });
+
+  @override
+  State<_EditExerciseDialog> createState() => _EditExerciseDialogState();
+}
+
+class _EditExerciseDialogState extends State<_EditExerciseDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _workCtrl;
+  late final TextEditingController _restCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initial.name);
+    _workCtrl = TextEditingController(text: '${widget.initial.workSeconds}');
+    _restCtrl = TextEditingController(text: '${widget.initial.restSeconds}');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _workCtrl.dispose();
+    _restCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1E1E1E),
+      title: Text('Раунд ${widget.roundNumber}',
+          style: const TextStyle(color: Colors.white)),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: _nameCtrl,
+            maxLength: CustomInterval.maxNameLength,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(labelText: 'Название'),
+          ),
+          TextField(
+            controller: _workCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+                labelText: 'Работа, сек',
+                helperText:
+                    '${CustomInterval.minWork}–${CustomInterval.maxWork}'),
+          ),
+          TextField(
+            controller: _restCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+                labelText: 'Отдых, сек',
+                helperText:
+                    '${CustomInterval.minRest}–${CustomInterval.maxRest}'),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена')),
+        TextButton(
+            onPressed: () {
+              final work = (int.tryParse(_workCtrl.text) ??
+                      widget.initial.workSeconds)
+                  .clamp(CustomInterval.minWork, CustomInterval.maxWork);
+              final rest = (int.tryParse(_restCtrl.text) ??
+                      widget.initial.restSeconds)
+                  .clamp(CustomInterval.minRest, CustomInterval.maxRest);
+              Navigator.pop(
+                context,
+                widget.initial.copyWith(
+                  name: _nameCtrl.text.trim(),
+                  workSeconds: work,
+                  restSeconds: rest,
+                ),
+              );
+            },
+            child: const Text('Сохранить')),
+      ],
+    );
   }
 }

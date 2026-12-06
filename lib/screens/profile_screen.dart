@@ -52,34 +52,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return '$m мин';
   }
 
-  void _showEditNameDialog() {
+  Future<void> _showEditNameDialog() async {
     final state = ref.read(streakProvider);
-    final controller = TextEditingController(text: state.userName);
-    
-    showDialog(
+    final newName = await showDialog<String>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text('Ваше имя', style: TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: controller,
-          maxLength: 15,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(filled: true, fillColor: Colors.black26, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('Отмена', style: TextStyle(color: Colors.grey))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: widget.primaryColor),
-            onPressed: () {
-              ref.read(streakProvider.notifier).updateUserName(controller.text);
-              Navigator.pop(dialogCtx);
-            },
-            child: const Text('Сохранить', style: TextStyle(color: Colors.white)),
-          ),
-        ],
+      builder: (_) => _EditNameDialog(
+        initialName: state.userName,
+        primaryColor: widget.primaryColor,
       ),
     );
+    if (newName != null && mounted) {
+      ref.read(streakProvider.notifier).updateUserName(newName);
+    }
   }
 
   void _showAvatarSelector() {
@@ -410,6 +394,64 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Text(title, style: const TextStyle(fontSize: 11, color: Colors.white70)),
         ],
       ),
+    );
+  }
+}
+
+class _EditNameDialog extends StatefulWidget {
+  final String initialName;
+  final Color primaryColor;
+
+  const _EditNameDialog({
+    required this.initialName,
+    required this.primaryColor,
+  });
+
+  @override
+  State<_EditNameDialog> createState() => _EditNameDialogState();
+}
+
+class _EditNameDialogState extends State<_EditNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1E1E1E),
+      title: const Text('Ваше имя', style: TextStyle(color: Colors.white)),
+      content: TextField(
+        controller: _controller,
+        maxLength: 15,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: Colors.black26,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: widget.primaryColor),
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('Сохранить', style: TextStyle(color: Colors.white)),
+        ),
+      ],
     );
   }
 }

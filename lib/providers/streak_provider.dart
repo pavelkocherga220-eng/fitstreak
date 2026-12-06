@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -15,6 +14,7 @@ import '../models/daily_quest.dart';
 import '../models/streak_state.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
+import '../services/storage_service.dart';
 
 final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
 
@@ -90,10 +90,6 @@ class StreakNotifier extends Notifier<StreakState> {
   // УРОВНИ И ОПЫТ
   // ============================================================
 
-  int _getXpRequirement(int level) {
-    return logic.xpRequirement(level);
-  }
-
   ({int level, int currentXp, int requiredXp}) get levelInfo {
     return logic.levelFromXp(state.xp);
   }
@@ -119,7 +115,7 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   Future<void> _loadDataImpl() async {
-    final box = await Hive.openBox('fitstreak_box');
+    final box = await StorageService.open();
     final raw = box.get('fitstreak_data');
 
     if (raw == null) {
@@ -155,7 +151,7 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
-    final box = await Hive.openBox('fitstreak_box');
+    final box = await StorageService.open();
     final raw = box.get('fitstreak_data');
     if (raw == null) return;
 
@@ -186,7 +182,7 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
-    final box = await Hive.openBox('fitstreak_box');
+    final box = await StorageService.open();
     await box.put('fitstreak_data', state.toJson());
 
     if (!cloud) return;
@@ -211,7 +207,7 @@ class StreakNotifier extends Notifier<StreakState> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final box = await Hive.openBox('fitstreak_box');
+    final box = await StorageService.open();
     // Локальные данные принадлежат другому аккаунту — в облако не пишем,
     // пока loadFromCloud не разберётся со сменой аккаунта.
     final owner = box.get(_ownerKey) as String?;
@@ -258,7 +254,7 @@ class StreakNotifier extends Notifier<StreakState> {
 
     bool switchedAccount = false;
     try {
-      final box = await Hive.openBox('fitstreak_box');
+      final box = await StorageService.open();
       final owner = box.get(_ownerKey) as String?;
       if (owner != null && owner != user.uid) {
         // Вход под другим аккаунтом: не переносим чужой прогресс.
@@ -696,7 +692,7 @@ class StreakNotifier extends Notifier<StreakState> {
   /// Сырые данные, сохранённые при ошибке загрузки (или null)
   Future<String?> readBackupJson() async {
     try {
-      final box = await Hive.openBox('fitstreak_box');
+      final box = await StorageService.open();
       final raw = box.get('fitstreak_data_backup');
       if (raw == null) return null;
       return const JsonEncoder.withIndent('  ').convert(raw);
