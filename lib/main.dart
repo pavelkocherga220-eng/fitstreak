@@ -8,7 +8,7 @@ import 'models/app_theme.dart';
 import 'models/user_profile.dart';
 import 'providers/streak_provider.dart';
 import 'screens/disclaimer_screen.dart';
-import 'screens/home_screen.dart';
+import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
@@ -172,7 +172,7 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         onCompleted: _completeOnboarding,
       );
     } else {
-      home = StreakHomeScreen(
+      home = MainShell(
         currentTheme: currentTheme,
         themes: _themes,
         selectedThemeIndex: _selectedThemeIndex,
