@@ -16,6 +16,7 @@ import '../models/streak_state.dart';
 import '../models/user_profile.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
+import '../services/analytics_service.dart';
 import '../services/backend_service.dart';
 import '../services/notification_service.dart';
 import '../services/storage_service.dart';
@@ -360,6 +361,9 @@ class StreakNotifier extends Notifier<StreakState> {
       if (gap.streakLost) newPlanned.clear();
 
       final prevStreak = state.streakCount;
+      if (gap.streakLost && prevStreak > 0) {
+        unawaited(AnalyticsService.logStreakLost(lostStreak: prevStreak));
+      }
       state = state.copyWith(
         streakCount: newStreak,
         streakFreezes: newFreezes,

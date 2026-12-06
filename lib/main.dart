@@ -1,10 +1,12 @@
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show PlatformDispatcher, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
 import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
@@ -14,6 +16,7 @@ import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/notification_service.dart';
+import 'services/remote_config_service.dart';
 import 'services/storage_service.dart';
 import 'services/subscription_service.dart';
 import 'sound/sound_player.dart';
@@ -30,11 +33,18 @@ void main() async {
   if (!kIsWeb) {
     try {
       await Firebase.initializeApp();
+      FlutterError.onError =
+          FirebaseCrashlytics.instance.recordFlutterFatalError;
+      PlatformDispatcher.instance.onError = (error, stack) {
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        return true;
+      };
       await FirebaseAppCheck.instance.activate(
         androidProvider: kDebugMode
             ? AndroidProvider.debug
             : AndroidProvider.playIntegrity,
       );
+      await RemoteConfigService.init();
     } catch (e) {
       debugPrint('Firebase init failed: $e');
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
+import '../services/analytics_service.dart';
 
 /// Персонализированный 5-шаговый онбординг для новичков.
 class OnboardingScreen extends StatefulWidget {
@@ -85,6 +86,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    AnalyticsService.logOnboardingStarted();
+  }
+
+  @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
@@ -156,8 +163,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _finish({required bool startIntroWorkout}) {
+    final profile = _currentProfile;
+    AnalyticsService.logOnboardingCompleted(
+      goal: profile.goal,
+      level: profile.level,
+      dailyMinutes: profile.dailyMinutes,
+    );
     widget.onCompleted(
-      profile: _currentProfile,
+      profile: profile,
       reminderTime: _reminderTime,
       startIntroWorkout: startIntroWorkout,
     );

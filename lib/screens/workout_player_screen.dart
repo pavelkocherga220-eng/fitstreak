@@ -9,6 +9,7 @@ import '../models/course.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
+import '../services/analytics_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
 import '../widgets/exercise_visual.dart';
@@ -79,6 +80,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     _isPreparing = _prepareLeft > 0;
     _buildQueue();
     _startPlayer();
+    AnalyticsService.logLessonStarted(lessonId: widget.lesson.id);
   }
 
   void _buildQueue() {
@@ -324,6 +326,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       skippedAnyStep: _skippedAnyStep,
     );
     notifier.markLessonCompleted(widget.lesson.id);
+    AnalyticsService.logLessonCompleted(
+      lessonId: widget.lesson.id,
+      seconds: seconds,
+      skippedAny: _skippedAnyStep,
+    );
 
     final baseXp = 10 + (seconds ~/ 60) * 10;
     if (!mounted) return;

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/analytics_service.dart';
+import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 
 /// Экран подписки FitStreak Pro с 7-дневным триалом и выбором плана.
@@ -42,11 +44,18 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     ),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    AnalyticsService.logPaywallViewed();
+  }
+
   Future<void> _onSubscribe() async {
     final notifier = ref.read(subscriptionProvider.notifier);
     final success = await notifier.purchase(_selectedPlan);
     if (!mounted) return;
     if (success) {
+      AnalyticsService.logSubscriptionStarted(planId: _selectedPlan.id);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('🎉 Добро пожаловать в FitStreak Pro!'),
@@ -116,8 +125,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               const Icon(Icons.workspace_premium,
                   size: 64, color: Colors.amber),
               const SizedBox(height: 12),
-              const Text(
-                'FitStreak Pro',
+              Text(
+                RemoteConfigService.current.paywallHeadline,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 28,

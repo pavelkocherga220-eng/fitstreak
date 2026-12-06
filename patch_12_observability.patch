@@ -1,0 +1,362 @@
+diff --git a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -1,10 +1,12 @@
+-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
++import 'package:flutter/foundation.dart'
++    show PlatformDispatcher, kDebugMode, kIsWeb;
+ import 'package:flutter/material.dart';
+ import 'package:flutter_localizations/flutter_localizations.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:hive_flutter/hive_flutter.dart';
+ import 'package:firebase_app_check/firebase_app_check.dart';
+ import 'package:firebase_core/firebase_core.dart';
++import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+ 
+ import 'l10n/app_strings.dart';
+ import 'models/app_theme.dart';
+@@ -14,6 +16,7 @@
+ import 'screens/main_shell.dart';
+ import 'screens/onboarding_screen.dart';
+ import 'services/notification_service.dart';
++import 'services/remote_config_service.dart';
+ import 'services/storage_service.dart';
+ import 'services/subscription_service.dart';
+ import 'sound/sound_player.dart';
+@@ -30,11 +33,18 @@
+   if (!kIsWeb) {
+     try {
+       await Firebase.initializeApp();
++      FlutterError.onError =
++          FirebaseCrashlytics.instance.recordFlutterFatalError;
++      PlatformDispatcher.instance.onError = (error, stack) {
++        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
++        return true;
++      };
+       await FirebaseAppCheck.instance.activate(
+         androidProvider: kDebugMode
+             ? AndroidProvider.debug
+             : AndroidProvider.playIntegrity,
+       );
++      await RemoteConfigService.init();
+     } catch (e) {
+       debugPrint('Firebase init failed: $e');
+     }
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -16,6 +16,7 @@
+ import '../models/user_profile.dart';
+ import '../models/workout_note.dart';
+ import '../models/workout_session.dart';
++import '../services/analytics_service.dart';
+ import '../services/backend_service.dart';
+ import '../services/notification_service.dart';
+ import '../services/storage_service.dart';
+@@ -360,6 +361,9 @@
+       if (gap.streakLost) newPlanned.clear();
+ 
+       final prevStreak = state.streakCount;
++      if (gap.streakLost && prevStreak > 0) {
++        unawaited(AnalyticsService.logStreakLost(lostStreak: prevStreak));
++      }
+       state = state.copyWith(
+         streakCount: newStreak,
+         streakFreezes: newFreezes,
+diff --git a/lib/screens/onboarding_screen.dart b/lib/screens/onboarding_screen.dart
+--- a/lib/screens/onboarding_screen.dart
++++ b/lib/screens/onboarding_screen.dart
+@@ -1,6 +1,7 @@
+ import 'package:flutter/material.dart';
+ 
+ import '../models/user_profile.dart';
++import '../services/analytics_service.dart';
+ 
+ /// Персонализированный 5-шаговый онбординг для новичков.
+ class OnboardingScreen extends StatefulWidget {
+@@ -85,6 +86,12 @@
+   ];
+ 
+   @override
++  void initState() {
++    super.initState();
++    AnalyticsService.logOnboardingStarted();
++  }
++
++  @override
+   void dispose() {
+     _pageController.dispose();
+     super.dispose();
+@@ -156,8 +163,14 @@
+   }
+ 
+   void _finish({required bool startIntroWorkout}) {
++    final profile = _currentProfile;
++    AnalyticsService.logOnboardingCompleted(
++      goal: profile.goal,
++      level: profile.level,
++      dailyMinutes: profile.dailyMinutes,
++    );
+     widget.onCompleted(
+-      profile: _currentProfile,
++      profile: profile,
+       reminderTime: _reminderTime,
+       startIntroWorkout: startIntroWorkout,
+     );
+diff --git a/lib/screens/paywall_screen.dart b/lib/screens/paywall_screen.dart
+--- a/lib/screens/paywall_screen.dart
++++ b/lib/screens/paywall_screen.dart
+@@ -1,6 +1,8 @@
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
++import '../services/analytics_service.dart';
++import '../services/remote_config_service.dart';
+ import '../services/subscription_service.dart';
+ 
+ /// Экран подписки FitStreak Pro с 7-дневным триалом и выбором плана.
+@@ -42,11 +44,18 @@
+     ),
+   ];
+ 
++  @override
++  void initState() {
++    super.initState();
++    AnalyticsService.logPaywallViewed();
++  }
++
+   Future<void> _onSubscribe() async {
+     final notifier = ref.read(subscriptionProvider.notifier);
+     final success = await notifier.purchase(_selectedPlan);
+     if (!mounted) return;
+     if (success) {
++      AnalyticsService.logSubscriptionStarted(planId: _selectedPlan.id);
+       ScaffoldMessenger.of(context).showSnackBar(
+         const SnackBar(
+           content: Text('🎉 Добро пожаловать в FitStreak Pro!'),
+@@ -116,8 +125,8 @@
+               const Icon(Icons.workspace_premium,
+                   size: 64, color: Colors.amber),
+               const SizedBox(height: 12),
+-              const Text(
+-                'FitStreak Pro',
++              Text(
++                RemoteConfigService.current.paywallHeadline,
+                 textAlign: TextAlign.center,
+                 style: TextStyle(
+                   fontSize: 28,
+diff --git a/lib/screens/workout_player_screen.dart b/lib/screens/workout_player_screen.dart
+--- a/lib/screens/workout_player_screen.dart
++++ b/lib/screens/workout_player_screen.dart
+@@ -9,6 +9,7 @@
+ import '../models/exercise.dart';
+ import '../models/workout_lesson.dart';
+ import '../providers/streak_provider.dart';
++import '../services/analytics_service.dart';
+ import '../services/voice_service.dart';
+ import '../sound/sound_player.dart';
+ import '../widgets/exercise_visual.dart';
+@@ -79,6 +80,7 @@
+     _isPreparing = _prepareLeft > 0;
+     _buildQueue();
+     _startPlayer();
++    AnalyticsService.logLessonStarted(lessonId: widget.lesson.id);
+   }
+ 
+   void _buildQueue() {
+@@ -324,6 +326,11 @@
+       skippedAnyStep: _skippedAnyStep,
+     );
+     notifier.markLessonCompleted(widget.lesson.id);
++    AnalyticsService.logLessonCompleted(
++      lessonId: widget.lesson.id,
++      seconds: seconds,
++      skippedAny: _skippedAnyStep,
++    );
+ 
+     final baseXp = 10 + (seconds ~/ 60) * 10;
+     if (!mounted) return;
+diff --git a/lib/services/analytics_service.dart b/lib/services/analytics_service.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/services/analytics_service.dart
+@@ -0,0 +1,59 @@
++import 'package:firebase_analytics/firebase_analytics.dart';
++import 'package:firebase_core/firebase_core.dart';
++import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
++
++/// Безопасная обёртка над Firebase Analytics для отслеживания продуктовой воронки.
++/// В тестах и без инициализированного Firebase вызовы безопасно игнорируются.
++class AnalyticsService {
++  static bool get _canLog => !kIsWeb && Firebase.apps.isNotEmpty;
++
++  static Future<void> _log(
++    String name, [
++    Map<String, Object>? parameters,
++  ]) async {
++    if (!_canLog) return;
++    try {
++      await FirebaseAnalytics.instance.logEvent(
++        name: name,
++        parameters: parameters,
++      );
++    } catch (e) {
++      debugPrint('Analytics ($name) error: $e');
++    }
++  }
++
++  static Future<void> logOnboardingStarted() => _log('onboarding_started');
++
++  static Future<void> logOnboardingCompleted({
++    required String goal,
++    required String level,
++    required int dailyMinutes,
++  }) =>
++      _log('onboarding_completed', {
++        'goal': goal,
++        'level': level,
++        'daily_minutes': dailyMinutes,
++      });
++
++  static Future<void> logLessonStarted({required String lessonId}) =>
++      _log('lesson_started', {'lesson_id': lessonId});
++
++  static Future<void> logLessonCompleted({
++    required String lessonId,
++    required int seconds,
++    required bool skippedAny,
++  }) =>
++      _log('lesson_completed', {
++        'lesson_id': lessonId,
++        'duration_seconds': seconds,
++        'skipped_any': skippedAny ? 1 : 0,
++      });
++
++  static Future<void> logStreakLost({required int lostStreak}) =>
++      _log('streak_lost', {'lost_streak': lostStreak});
++
++  static Future<void> logPaywallViewed() => _log('paywall_viewed');
++
++  static Future<void> logSubscriptionStarted({required String planId}) =>
++      _log('subscription_started', {'plan_id': planId});
++}
+diff --git a/lib/services/remote_config_service.dart b/lib/services/remote_config_service.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/services/remote_config_service.dart
+@@ -0,0 +1,61 @@
++import 'package:firebase_core/firebase_core.dart';
++import 'package:firebase_remote_config/firebase_remote_config.dart';
++import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
++
++/// Типизированные параметры, управляемые удалённо через Firebase Remote Config.
++class RemoteConfigValues {
++  final int freezePrice;
++  final int xpBoostPrice;
++  final int streakRepairCost;
++  final bool rewardedAdsEnabled;
++  final String paywallHeadline;
++
++  const RemoteConfigValues({
++    this.freezePrice = 100,
++    this.xpBoostPrice = 150,
++    this.streakRepairCost = 200,
++    this.rewardedAdsEnabled = true,
++    this.paywallHeadline = 'FitStreak Pro',
++  });
++
++  static const Map<String, Object> defaultsMap = {
++    'freeze_price': 100,
++    'xp_boost_price': 150,
++    'streak_repair_cost': 200,
++    'rewarded_ads_enabled': true,
++    'paywall_headline': 'FitStreak Pro',
++  };
++}
++
++/// Инициализация и чтение Firebase Remote Config с безопасными дефолтами.
++class RemoteConfigService {
++  static RemoteConfigValues _current = const RemoteConfigValues();
++  static RemoteConfigValues get current => _current;
++
++  static Future<void> init() async {
++    if (kIsWeb || Firebase.apps.isEmpty) return;
++    try {
++      final rc = FirebaseRemoteConfig.instance;
++      await rc.setConfigSettings(
++        RemoteConfigSettings(
++          fetchTimeout: const Duration(seconds: 10),
++          minimumFetchInterval: const Duration(hours: 6),
++        ),
++      );
++      await rc.setDefaults(RemoteConfigValues.defaultsMap);
++      await rc.fetchAndActivate();
++
++      _current = RemoteConfigValues(
++        freezePrice: rc.getInt('freeze_price').clamp(10, 5000),
++        xpBoostPrice: rc.getInt('xp_boost_price').clamp(10, 5000),
++        streakRepairCost: rc.getInt('streak_repair_cost').clamp(10, 5000),
++        rewardedAdsEnabled: rc.getBool('rewarded_ads_enabled'),
++        paywallHeadline: rc.getString('paywall_headline').trim().isEmpty
++            ? 'FitStreak Pro'
++            : rc.getString('paywall_headline').trim(),
++      );
++    } catch (e) {
++      debugPrint('RemoteConfig init error: $e');
++    }
++  }
++}
+diff --git a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -46,6 +46,9 @@
+   cloud_firestore: ^5.0.2
+   cloud_functions: ^5.0.4
+   firebase_app_check: ^0.3.1
++  firebase_crashlytics: ^4.1.3
++  firebase_analytics: ^11.3.3
++  firebase_remote_config: ^5.1.3
+   vibration: ^3.2.1
+   wakelock_plus: ^1.2.8
+   flutter_tts: ^4.2.0
+diff --git a/test/observability_test.dart b/test/observability_test.dart
+new file mode 100644
+--- /dev/null
++++ b/test/observability_test.dart
+@@ -0,0 +1,36 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:fitstreak/services/analytics_service.dart';
++import 'package:fitstreak/services/remote_config_service.dart';
++
++void main() {
++  group('RemoteConfigService', () {
++    test('возвращает корректные значения по умолчанию до инициализации Firebase', () {
++      final rc = RemoteConfigService.current;
++      expect(rc.freezePrice, 100);
++      expect(rc.xpBoostPrice, 150);
++      expect(rc.streakRepairCost, 200);
++      expect(rc.rewardedAdsEnabled, isTrue);
++      expect(rc.paywallHeadline, 'FitStreak Pro');
++    });
++  });
++
++  group('AnalyticsService', () {
++    test('безопасно пропускает события, когда Firebase не инициализирован', () async {
++      await AnalyticsService.logOnboardingStarted();
++      await AnalyticsService.logOnboardingCompleted(
++        goal: 'habit',
++        level: 'zero',
++        dailyMinutes: 5,
++      );
++      await AnalyticsService.logLessonStarted(lessonId: 'starter_d1');
++      await AnalyticsService.logLessonCompleted(
++        lessonId: 'starter_d1',
++        seconds: 180,
++        skippedAny: false,
++      );
++      await AnalyticsService.logStreakLost(lostStreak: 5);
++      await AnalyticsService.logPaywallViewed();
++      await AnalyticsService.logSubscriptionStarted(planId: 'fitstreak_pro_yearly');
++    });
++  });
++}
