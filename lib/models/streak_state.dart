@@ -37,6 +37,7 @@ class StreakState {
   final String activeCourseId;
   final Set<String> completedLessonIds;
   final UserProfile userProfile;
+  final String leagueDivision;
 
   const StreakState({
     this.streakCount = 0,
@@ -70,6 +71,7 @@ class StreakState {
     this.activeCourseId = 'starter_habit',
     this.completedLessonIds = const {},
     this.userProfile = const UserProfile(),
+    this.leagueDivision = 'bronze',
   });
 
   StreakState copyWith({
@@ -104,6 +106,7 @@ class StreakState {
     String? activeCourseId,
     Set<String>? completedLessonIds,
     UserProfile? userProfile,
+    String? leagueDivision,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -137,6 +140,7 @@ class StreakState {
       activeCourseId: activeCourseId ?? this.activeCourseId,
       completedLessonIds: completedLessonIds ?? this.completedLessonIds,
       userProfile: userProfile ?? this.userProfile,
+      leagueDivision: leagueDivision ?? this.leagueDivision,
     );
   }
 
@@ -159,6 +163,7 @@ class StreakState {
         'active_course_id': activeCourseId,
         'completed_lesson_ids': completedLessonIds.toList(),
         'user_profile': userProfile.toJson(),
+        'league_division': leagueDivision,
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -253,6 +258,7 @@ class StreakState {
               Map<String, dynamic>.from(data['user_profile'] as Map),
             )
           : const UserProfile(),
+      leagueDivision: (data['league_division'] as String?) ?? 'bronze',
     );
   }
 }

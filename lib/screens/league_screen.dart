@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 
 class LeagueScreen extends ConsumerWidget {
@@ -18,6 +20,10 @@ class LeagueScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currentUser = FirebaseAuth.instance.currentUser;
     final state = ref.watch(streakProvider);
+    final division = LeagueDivision.fromId(state.leagueDivision);
+    final timeLeft = LeagueDivision.formatCountdown(
+      LeagueDivision.timeUntilWeekEnd(DateTime.now()),
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
@@ -28,45 +34,87 @@ class LeagueScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
-          // ==================== ШАПКА ====================
+          // ==================== ШАПКА ДИВИЗИОНА ====================
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [primaryColor.withValues(alpha: 0.3), Colors.transparent],
+                colors: [
+                  division.color.withValues(alpha: 0.28),
+                  Colors.transparent,
+                ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
             ),
             child: Column(
               children: [
-                const Icon(Icons.emoji_events, size: 60, color: Colors.amber),
+                Icon(Icons.emoji_events, size: 56, color: division.color),
                 const SizedBox(height: 8),
-                const Text(
-                  'Бронзовая лига',
-                  style: TextStyle(
+                Text(
+                  division.title,
+                  style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
                 ),
-                const Text(
-                  'Топ-3 переходят в Серебряную лигу',
-                  style: TextStyle(fontSize: 12, color: Colors.white70),
+                const SizedBox(height: 4),
+                Text(
+                  division.next != null
+                      ? 'Топ-${LeagueDivision.promotionCount} переходят в «${division.next!.title}»'
+                      : 'Высший дивизион FitStreak!',
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
                 ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.black26,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: primaryColor),
-                  ),
-                  child: Text(
-                    'Ваш недельный XP: ${state.weeklyXp}',
-                    style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
-                  ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black26,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: primaryColor),
+                      ),
+                      child: Text(
+                        'Ваш недельный XP: ${state.weeklyXp}',
+                        style: TextStyle(
+                          color: primaryColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black26,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.schedule,
+                              size: 14, color: Colors.white70),
+                          const SizedBox(width: 4),
+                          Text(
+                            timeLeft,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -81,7 +129,6 @@ class LeagueScreen extends ConsumerWidget {
                   .limit(30)
                   .snapshots(),
               builder: (context, snapshot) {
-                // 1. Обработка ошибок (нет интернета, permission-denied и т.д.)
                 if (snapshot.hasError) {
                   debugPrint('League stream error: ${snapshot.error}');
                   return const Padding(
@@ -101,12 +148,10 @@ class LeagueScreen extends ConsumerWidget {
                   );
                 }
 
-                // 2. Загрузка
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
-                // 3. Пустой результат (нет данных)
                 if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
                   return const Padding(
                     padding: EdgeInsets.all(24),
@@ -120,7 +165,6 @@ class LeagueScreen extends ConsumerWidget {
                   );
                 }
 
-                // 4. Список лидеров
                 final users = snapshot.data!.docs;
 
                 return ListView.builder(
@@ -128,9 +172,10 @@ class LeagueScreen extends ConsumerWidget {
                   itemCount: users.length,
                   itemBuilder: (context, index) {
                     final data = users[index].data() as Map<String, dynamic>;
-                    final isMe = currentUser != null && users[index].id == currentUser.uid;
+                    final isMe =
+                        currentUser != null && users[index].id == currentUser.uid;
+                    final zone = division.zoneForRank(index, users.length);
 
-                    // Цвета и иконки для топ-3
                     Color rankColor = Colors.white70;
                     IconData? medalIcon;
                     if (index == 0) {
@@ -147,81 +192,122 @@ class LeagueScreen extends ConsumerWidget {
                     final name = (data['user_name'] as String? ?? 'Атлет');
                     final xp = (data['weekly_xp'] as num?)?.toInt() ?? 0;
 
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: isMe
-                            ? primaryColor.withValues(alpha: 0.15)
-                            : const Color(0xFF1E1E1E),
-                        border: Border.all(
-                          color: isMe ? primaryColor : Colors.grey[850]!,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          // Место
-                          SizedBox(
-                            width: 30,
-                            child: medalIcon != null
-                                ? Icon(medalIcon, color: rankColor)
-                                : Text(
-                                    '${index + 1}',
-                                    style: TextStyle(
-                                      color: rankColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
+                    final borderColor = isMe
+                        ? primaryColor
+                        : (zone == LeagueZone.promotion
+                            ? Colors.green.withValues(alpha: 0.45)
+                            : (zone == LeagueZone.demotion
+                                ? Colors.redAccent.withValues(alpha: 0.45)
+                                : Colors.grey[850]!));
+
+                    return Column(
+                      children: [
+                        if (index == 0 && division.next != null)
+                          _zoneBanner(
+                            '▲ Зона повышения (Топ-${LeagueDivision.promotionCount})',
+                            Colors.greenAccent,
+                          ),
+                        if (division.previous != null &&
+                            users.length >= 10 &&
+                            index == users.length - LeagueDivision.demotionCount)
+                          _zoneBanner(
+                            '▼ Зона вылета',
+                            Colors.redAccent,
+                          ),
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: isMe
+                                ? primaryColor.withValues(alpha: 0.15)
+                                : const Color(0xFF1E1E1E),
+                            border: Border.all(color: borderColor),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 30,
+                                child: medalIcon != null
+                                    ? Icon(medalIcon, color: rankColor)
+                                    : Text(
+                                        '${index + 1}',
+                                        style: TextStyle(
+                                          color: rankColor,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(width: 12),
+                              CircleAvatar(
+                                radius: 20,
+                                backgroundColor: Colors.grey[800],
+                                child: Text(
+                                  name.isNotEmpty ? name[0].toUpperCase() : 'A',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
                                   ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Аватар (первая буква имени)
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor: Colors.grey[800],
-                            child: Text(
-                              name.isNotEmpty ? name[0].toUpperCase() : 'A',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Имя
-                          Expanded(
-                            child: Text(
-                              isMe ? '$name (вы)' : name,
-                              style: TextStyle(
-                                color: isMe ? primaryColor : Colors.white,
-                                fontWeight: isMe ? FontWeight.bold : FontWeight.normal,
-                                fontSize: 16,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  isMe ? '$name (вы)' : name,
+                                  style: TextStyle(
+                                    color: isMe ? primaryColor : Colors.white,
+                                    fontWeight: isMe
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    fontSize: 16,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                              Text(
+                                '$xp XP',
+                                style: const TextStyle(
+                                  color: Colors.amberAccent,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
-
-                          // XP
-                          Text(
-                            '$xp XP',
-                            style: const TextStyle(
-                              color: Colors.amberAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     );
                   },
                 );
               },
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _zoneBanner(String text, Color color) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: color.withValues(alpha: 0.4))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Expanded(child: Divider(color: color.withValues(alpha: 0.4))),
         ],
       ),
     );

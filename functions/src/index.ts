@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 
 admin.initializeApp();
+export { processWeeklyLeagues } from "./leagues";
 const db = admin.firestore();
 
 const MAX_WORKOUT_SECONDS = 3 * 60 * 60;
@@ -112,6 +113,7 @@ export const completeWorkout = onCall(
 
       const userName = String(data.user_name ?? "Атлет").slice(0, 30);
       const avatarIndex = Number(data.avatar_index ?? 0);
+      const division = String(data.league_division ?? "bronze");
 
       tx.set(
         userRef,
@@ -140,6 +142,7 @@ export const completeWorkout = onCall(
           xp: newXp,
           weekly_xp: newWeeklyXp,
           avatar_index: avatarIndex,
+          division,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
