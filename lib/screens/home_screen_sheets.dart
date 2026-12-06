@@ -1,3 +1,4 @@
+// ignore_for_file: unused_element
 part of 'home_screen.dart';
 
 // Нижние листы и экраны: тема, заметки, календарь, достижения, статистика.

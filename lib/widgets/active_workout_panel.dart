@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -6,12 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/custom_interval.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
+import '../theme/app_theme.dart';
 
 /// Изолированная панель активной тренировки с собственным таймером и паузой.
-/// Вынесена из StreakHomeScreen, чтобы секундный тик не перерисовывал весь экран.
 class ActiveWorkoutPanel extends StatefulWidget {
   final String workoutType;
   final String workoutMode;
@@ -37,13 +37,11 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   bool _isPreparing = true;
   bool _isPaused = false;
   bool _finished = false;
-  int _prepareCountdown = 5;
+  int _prepareCountdown = 3;
 
-  // Учёт прошедшего времени с поддержкой паузы и блокировки экрана
   int _accumulatedMs = 0;
   DateTime? _segmentStart;
 
-  // Состояние интервального режима
   DateTime? _phaseEndTime;
   int _pausedPhaseMsLeft = 0;
   int _phaseIdx = 0;
@@ -122,15 +120,22 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   }
 
   void _speakCurrentPhase() {
-    if (widget.phases.isEmpty) return;
+    if (!mounted || widget.phases.isEmpty) return;
+    final s = AppStrings.of(context);
     final p = widget.phases[_phaseIdx];
     if (p.isRest) {
       final next = _nextExerciseLabel;
       _speakAfterBeep(
-        next != null && next.isNotEmpty ? 'Отдых. Далее: $next' : 'Отдых',
+        next != null && next.isNotEmpty
+            ? s.t('Отдых. Далее: $next', 'Rest. Next: $next')
+            : s.t('Отдых', 'Rest'),
       );
     } else {
-      _speakAfterBeep(p.label.isNotEmpty ? p.label : 'Раунд ${p.round}');
+      _speakAfterBeep(
+        p.label.isNotEmpty
+            ? p.label
+            : s.t('Раунд ${p.round}', 'Round ${p.round}'),
+      );
     }
   }
 
@@ -140,7 +145,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
       try {
         final hasVibrator = await Vibration.hasVibrator();
         if (hasVibrator == true) {
-          Vibration.vibrate(pattern: [0, 500, 200, 500]);
+          Vibration.vibrate(pattern: [0, 300, 150, 300]);
         }
       } catch (_) {}
     }
@@ -156,7 +161,12 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
         _phaseEndTime = null;
         _phaseTimeLeft = 0;
         _signalPhaseChange();
-        _speakAfterBeep('Тренировка завершена');
+        if (mounted) {
+          _speakAfterBeep(
+            AppStrings.of(context)
+                .t('Тренировка завершена', 'Workout complete'),
+          );
+        }
         return true;
       }
       _phaseIdx++;
@@ -262,149 +272,121 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
     final accentColor = _isPaused
-        ? Colors.amber
+        ? c.warning
         : (_isPreparing
-              ? Colors.orange
-              : (_isIntervalMode && _isResting
-                    ? Colors.blueAccent
-                    : widget.primaryColor));
+              ? c.warning
+              : (_isIntervalMode && _isResting ? c.success : c.primary));
+
+    final statusLabel = _isPaused
+        ? s.t('ПАУЗА', 'PAUSED')
+        : (_isPreparing
+              ? s.t('ПРИГОТОВЬТЕСЬ', 'GET READY')
+              : (_isIntervalMode
+                    ? (_isResting
+                          ? s.t('ОТДЫХ', 'REST')
+                          : s.t('РАБОТА', 'WORK'))
+                    : s.t('АКТИВНАЯ ТРЕНИРОВКА', 'ACTIVE WORKOUT')));
 
     return Column(
       children: [
         Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+          width: 248,
+          height: 248,
           decoration: BoxDecoration(
-            color: accentColor.withValues(alpha: 0.2),
-            border: Border.all(color: accentColor),
-            borderRadius: BorderRadius.circular(16),
+            shape: BoxShape.circle,
+            color: c.surface,
+            border: Border.all(color: accentColor, width: 6),
           ),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (_isPaused)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'ПАУЗА',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.amber,
-                      letterSpacing: 2,
-                    ),
-                  ),
+              Text(
+                _isPreparing
+                    ? '00:0$_prepareCountdown'
+                    : (_isIntervalMode
+                          ? _formatTime(_phaseTimeLeft)
+                          : _formatTime(_currentElapsedSeconds)),
+                style: TextStyle(
+                  fontSize: 52,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                  letterSpacing: -1.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-              if (_isPreparing) ...[
-                const Text(
-                  'ПРИГОТОВЬТЕСЬ',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.orange,
-                    letterSpacing: 2,
-                  ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                statusLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: accentColor,
+                  letterSpacing: 1.6,
                 ),
+              ),
+              if (!_isPreparing && _isIntervalMode) ...[
                 const SizedBox(height: 8),
                 Text(
-                  '$_prepareCountdown',
-                  style: const TextStyle(
-                    fontSize: 64,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ] else ...[
-                if (_isIntervalMode) ...[
-                  Text(
-                    _isResting ? 'ОТДЫХ' : 'РАБОТА',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: _isResting
-                          ? Colors.blueAccent
-                          : widget.primaryColor,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                  if (_phaseLabel.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        _phaseLabel,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  Text(
+                  s.t(
                     'Раунд $_currentRound из $_totalRounds',
-                    style: const TextStyle(fontSize: 12, color: Colors.white54),
+                    'Round $_currentRound of $_totalRounds',
                   ),
-                  if (_isResting &&
-                      _nextExerciseLabel != null &&
-                      _nextExerciseLabel!.isNotEmpty)
-                    Text(
-                      'Далее: $_nextExerciseLabel',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                ],
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.timer, color: accentColor, size: 32),
-                    const SizedBox(width: 12),
-                    Text(
-                      _isIntervalMode
-                          ? _formatTime(_phaseTimeLeft)
-                          : _formatTime(_currentElapsedSeconds),
-                      style: const TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ],
+                  style: TextStyle(fontSize: 12, color: c.textSecondary),
                 ),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          _isPaused
-              ? '⏸️ Тренировка «${widget.workoutType}» на паузе'
-              : '⚡ Идёт тренировка «${widget.workoutType}»...',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            color: accentColor,
-            fontWeight: FontWeight.w500,
+        const SizedBox(height: 20),
+        if (!_isPreparing && _isIntervalMode && _phaseLabel.isNotEmpty)
+          Text(
+            _phaseLabel,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+            ),
+          )
+        else
+          Text(
+            widget.workoutType,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: c.textPrimary,
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+        if (!_isPreparing &&
+            _isIntervalMode &&
+            _isResting &&
+            _nextExerciseLabel != null &&
+            _nextExerciseLabel!.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            s.t('Далее: $_nextExerciseLabel', 'Next: $_nextExerciseLabel'),
+            style: TextStyle(fontSize: 13, color: c.textSecondary),
+          ),
+        ],
+        const SizedBox(height: 28),
         Row(
           children: [
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: _togglePause,
-                icon: Icon(_isPaused ? Icons.play_arrow : Icons.pause),
-                label: Text(_isPaused ? 'Продолжить' : 'Пауза'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.amberAccent,
-                  side: const BorderSide(color: Colors.amberAccent),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                icon: Icon(
+                  _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  size: 22,
+                ),
+                label: Text(
+                  _isPaused
+                      ? s.t('Продолжить', 'Resume')
+                      : s.t('Пауза', 'Pause'),
                 ),
               ),
             ),
@@ -412,16 +394,9 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
             Expanded(
               child: ElevatedButton.icon(
                 onPressed: () => _complete(_currentElapsedSeconds),
-                icon: const Icon(Icons.stop),
-                label: const Text('Завершить'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
+                style: ElevatedButton.styleFrom(backgroundColor: c.danger),
+                icon: const Icon(Icons.stop_rounded, size: 22),
+                label: Text(s.t('Завершить', 'Finish')),
               ),
             ),
           ],

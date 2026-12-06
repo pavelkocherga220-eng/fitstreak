@@ -1,6 +1,5 @@
-import '../l10n/app_strings.dart';
-
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
@@ -15,7 +15,7 @@ import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
-import '../widgets/exercise_visual.dart';
+import '../theme/app_theme.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -31,8 +31,8 @@ class _PlayerStep {
   });
 }
 
-/// Полноэкранный плеер урока с подсказками по технике, паузой, пропуском
-/// и заменой сложного упражнения на облегчённый вариант в один клик.
+/// Полноэкранный плеер урока в режиме максимального фокуса:
+/// верхний прогресс раундов, крупное кольцо таймера, 2 большие плоские кнопки.
 class WorkoutPlayerScreen extends ConsumerStatefulWidget {
   final WorkoutLesson lesson;
   final CourseCatalog catalog;
@@ -63,6 +63,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
   bool _isPreparing = true;
   bool _isPaused = false;
   bool _isCompleted = false;
+  bool _isMuted = false;
   int _prepareLeft = 3;
 
   int _phaseTimeLeft = 0;
@@ -133,11 +134,14 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       _segmentStart = now;
       _phaseEndTime = now.add(Duration(seconds: _queue.first.seconds));
       _speakCurrentStep();
-    } else {
+    } else if (!_isMuted) {
       playSound('countdown');
     }
 
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
+    _timer = Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) => _onTick(),
+    );
   }
 
   @override
@@ -154,6 +158,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
 
   _PlayerStep? get _currentStep =>
       (_idx >= 0 && _idx < _queue.length) ? _queue[_idx] : null;
+
+  _PlayerStep? get _nextStep =>
+      (_idx + 1 < _queue.length) ? _queue[_idx + 1] : null;
 
   Exercise? get _currentExercise {
     final step = _currentStep;
@@ -176,7 +183,30 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     return (_accumulatedWorkMs + runningMs) ~/ 1000;
   }
 
+  double get _ringProgress {
+    if (_isPreparing) {
+      if (widget.prepareSeconds <= 0) return 1.0;
+      return (_prepareLeft / widget.prepareSeconds).clamp(0.0, 1.0);
+    }
+    final step = _currentStep;
+    if (step == null || step.seconds <= 0) return 0.0;
+    if (_isPaused) {
+      return (_pausedPhaseMsLeft / (step.seconds * 1000)).clamp(0.0, 1.0);
+    }
+    if (_phaseEndTime == null) return 1.0;
+    final msLeft = _phaseEndTime!.difference(DateTime.now()).inMilliseconds;
+    return (msLeft / (step.seconds * 1000)).clamp(0.0, 1.0);
+  }
+
+  void _toggleMute() {
+    setState(() => _isMuted = !_isMuted);
+    if (_isMuted) {
+      VoiceService.instance.stop();
+    }
+  }
+
   void _speakCurrentStep() {
+    if (_isMuted) return;
     final step = _currentStep;
     if (step == null) return;
     final ex = _currentExercise;
@@ -187,27 +217,34 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
               : AppStrings.of(context).t('Отдых', 'Rest'))
         : (ex?.name ?? AppStrings.of(context).t('Упражнение', 'Exercise'));
     Future.delayed(const Duration(milliseconds: 500), () {
-      if (!mounted || _isCompleted || _isPaused) return;
+      if (!mounted || _isCompleted || _isPaused || _isMuted) return;
       VoiceService.instance.speak(text);
     });
   }
 
   Future<void> _signalTransition() async {
-    playSound('beep');
+    if (!_isMuted) {
+      playSound('beep');
+    }
     if (!kIsWeb) {
       try {
         final hasVib = await Vibration.hasVibrator();
         if (hasVib == true) {
-          Vibration.vibrate(pattern: [0, 300, 150, 300]);
+          Vibration.vibrate(pattern: [0, 220, 120, 220]);
         }
       } catch (_) {}
     }
   }
 
+  int _prepareTicks = 0;
+
   void _onTick() {
     if (!mounted || _isPaused || _isCompleted) return;
 
     if (_isPreparing) {
+      _prepareTicks++;
+      if (_prepareTicks < 4) return;
+      _prepareTicks = 0;
       setState(() {
         _prepareLeft--;
         if (_prepareLeft <= 0) {
@@ -314,6 +351,79 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     );
   }
 
+  void _showTipsSheet(Exercise exercise) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: c.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                exercise.name,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                s.t('Техника выполнения', 'Form tips'),
+                style: TextStyle(color: c.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              for (final tip in exercise.tips)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        margin: const EdgeInsets.only(top: 7, right: 10),
+                        decoration: BoxDecoration(
+                          color: c.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          tip,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 14,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _finishLesson({required bool completedAll}) async {
     if (_isCompleted) return;
     _timer?.cancel();
@@ -333,7 +443,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       return;
     }
 
-    playSound('finish');
+    if (!_isMuted) {
+      playSound('finish');
+    }
     final notifier = ref.read(streakProvider.notifier);
     final result = await notifier.finishWorkout(
       seconds,
@@ -361,39 +473,36 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
 
   Future<bool> _confirmExit() async {
     if (_isCompleted) return true;
+    final s = AppStrings.of(context);
+    final c = context.appColors;
     final exit = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
+        backgroundColor: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: c.border),
+        ),
         title: Text(
-          AppStrings.of(context).t('Выйти из урока?', 'Exit lesson?'),
-          style: TextStyle(color: Colors.white),
+          s.t('Выйти из урока?', 'Exit lesson?'),
+          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
         ),
         content: Text(
-          AppStrings.of(context).t(
+          s.t(
             'Текущий прогресс урока не будет засчитан.',
             'Current lesson progress will not be saved.',
           ),
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: c.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(
-              AppStrings.of(context).t(
-                AppStrings.of(context).t('Продолжить', 'Continue'),
-                'Continue',
-              ),
-              style: const TextStyle(color: Colors.grey),
-            ),
+            child: Text(s.t('Продолжить', 'Continue')),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(backgroundColor: c.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              AppStrings.of(context).t('Выйти', 'Exit'),
-              style: const TextStyle(color: Colors.white),
-            ),
+            child: Text(s.t('Выйти', 'Exit')),
           ),
         ],
       ),
@@ -410,18 +519,48 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       return _buildSummaryScreen();
     }
 
+    final s = AppStrings.of(context);
+    final c = context.appColors;
     final step = _currentStep;
+    final nextStep = _nextStep;
     final exercise = _currentExercise;
     final isRest = step?.isRest ?? false;
     final easier = (!isRest && exercise != null)
         ? widget.catalog.regressionFor(exercise.id)
         : null;
-    final progress = _queue.isEmpty ? 0.0 : (_idx + 1) / _queue.length;
+
     final accent = _isPaused
-        ? Colors.amber
+        ? c.warning
+        : (_isPreparing ? c.warning : (isRest ? c.success : c.primary));
+
+    final phaseLabel = _isPaused
+        ? s.t('ПАУЗА', 'PAUSED')
         : (_isPreparing
-              ? Colors.orange
-              : (isRest ? Colors.blueAccent : widget.primaryColor));
+              ? s.t('ПРИГОТОВЬТЕСЬ', 'GET READY')
+              : (isRest ? s.t('ОТДЫХ', 'REST') : s.t('РАБОТА', 'WORK')));
+
+    final mainTitle = isRest
+        ? s.t('Восстановите дыхание', 'Catch your breath')
+        : (exercise?.name ?? s.t('Упражнение', 'Exercise'));
+
+    String? nextLabel;
+    if (isRest && exercise != null) {
+      nextLabel = s.t('Далее: ${exercise.name}', 'Next: ${exercise.name}');
+    } else if (!isRest && nextStep != null) {
+      if (nextStep.isRest) {
+        nextLabel = s.t(
+          'Далее: Отдых ${nextStep.seconds}с',
+          'Next: Rest ${nextStep.seconds}s',
+        );
+      } else {
+        final nextEx = widget.catalog.exerciseById(nextStep.exerciseId);
+        if (nextEx != null) {
+          nextLabel = s.t('Далее: ${nextEx.name}', 'Next: ${nextEx.name}');
+        }
+      }
+    }
+
+    final currentRound = step?.stepNumber ?? 1;
 
     return PopScope(
       canPop: false,
@@ -432,255 +571,176 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF1E1E1E),
-          leading: IconButton(
-            icon: const Icon(Icons.close, color: Colors.white),
-            onPressed: () async {
-              if (await _confirmExit() && context.mounted) {
-                Navigator.pop(context, false);
-              }
-            },
-          ),
-          title: Column(
-            children: [
-              Text(
-                widget.lesson.title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 6,
-                  backgroundColor: Colors.grey[800],
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    widget.primaryColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: Text(
-                  '${step?.stepNumber ?? 1}/$_totalWorkSteps',
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ),
-            ),
-          ],
-        ),
+        backgroundColor: c.bg,
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: accent, width: 1.5),
+                // Верхняя панель: закрыть · сегменты раундов · звук
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: () async {
+                        if (await _confirmExit() && context.mounted) {
+                          Navigator.pop(context, false);
+                        }
+                      },
+                      icon: Icon(Icons.close_rounded, color: c.textSecondary),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text(
+                            s.t(
+                              'РАУНД $currentRound ИЗ $_totalWorkSteps',
+                              'ROUND $currentRound OF $_totalWorkSteps',
+                            ),
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.0,
+                            ),
                           ),
-                          child: Column(
-                            children: [
-                              Text(
-                                _isPaused
-                                    ? AppStrings.of(context)
-                                          .t('ПАУЗА', 'PAUSED')
-                                    : (_isPreparing
-                                          ? AppStrings.of(context)
-                                                .t('ПРИГОТОВЬТЕСЬ', 'GET READY')
-                                          : (isRest
-                                                ? AppStrings.of(context)
-                                                      .t('ОТДЫХ', 'REST')
-                                                : AppStrings.of(context)
-                                                      .t('ВЫПОЛНЯЕМ', 'WORK'))),
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: accent,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ExerciseVisual(
-                                iconName: exercise?.iconName ?? 'fitness',
-                                accentColor: accent,
-                                isAnimating:
-                                    !_isPaused && !_isPreparing && !isRest,
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                isRest
-                                    ? (exercise != null
-                                          ? AppStrings.of(context).t(
-                                              'Далее: ${exercise.name}',
-                                              'Next: ${exercise.name}',
-                                            )
-                                          : AppStrings.of(context).t(
-                                              'Восстановите дыхание',
-                                              'Catch your breath',
-                                            ))
-                                    : (exercise?.name ??
-                                          AppStrings.of(context)
-                                              .t('Упражнение', 'Exercise')),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              if (exercise != null && !isRest) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  exercise.muscleGroup,
-                                  style: const TextStyle(
-                                    color: Colors.white60,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 20),
-                              Text(
-                                _isPreparing
-                                    ? '$_prepareLeft'
-                                    : _formatTime(_phaseTimeLeft),
-                                style: const TextStyle(
-                                  fontSize: 56,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 8),
+                          _SegmentedRoundBar(
+                            total: _totalWorkSteps,
+                            current: currentRound,
+                            activeColor: c.primary,
+                            inactiveColor: c.surfaceElevated,
                           ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _toggleMute,
+                      icon: Icon(
+                        _isMuted
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                        color: _isMuted ? c.textMuted : c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const Spacer(),
+
+                // Центральное кольцо прогресса и гигантский таймер
+                SizedBox(
+                  width: 256,
+                  height: 256,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CustomPaint(
+                        size: const Size(256, 256),
+                        painter: _TimerRingPainter(
+                          progress: _ringProgress,
+                          activeColor: accent,
+                          trackColor: c.surfaceElevated,
+                          strokeWidth: 12,
                         ),
-                        const SizedBox(height: 16),
-                        if (exercise != null && exercise.tips.isNotEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1E1E1E),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.grey[850]!),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  AppStrings.of(context)
-                                      .t('Техника выполнения:', 'Form tips:'),
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                for (final tip in exercise.tips)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '• ',
-                                          style: TextStyle(
-                                            color: widget.primaryColor,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: Text(
-                                            tip,
-                                            style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 13,
-                                              height: 1.4,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _isPreparing
+                                ? '00:0$_prepareLeft'
+                                : _formatTime(_phaseTimeLeft),
+                            style: TextStyle(
+                              fontSize: 56,
+                              fontWeight: FontWeight.w700,
+                              color: c.textPrimary,
+                              letterSpacing: -1.5,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
                               ],
                             ),
                           ),
-                        if (easier != null) ...[
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: _simplifyCurrentExercise,
-                              icon: const Icon(Icons.auto_fix_high, size: 18),
-                              label: Text(
-                                AppStrings.of(context).t(
-                                  'Слишком тяжело → упростить (${easier.name})',
-                                  'Too hard → make it easier (${easier.name})',
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.lightBlueAccent,
-                                side: const BorderSide(
-                                  color: Colors.lightBlueAccent,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
+                          const SizedBox(height: 4),
+                          Text(
+                            phaseLabel,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                              letterSpacing: 2.0,
                             ),
                           ),
                         ],
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
+
+                const SizedBox(height: 36),
+
+                // Название упражнения и следующий шаг
+                Text(
+                  mainTitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                if (nextLabel != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    nextLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: c.textSecondary),
+                  ),
+                ],
+
+                // Компактные чипы: техника и упрощение
+                if ((exercise != null && exercise.tips.isNotEmpty) ||
+                    easier != null) ...[
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (exercise != null && exercise.tips.isNotEmpty)
+                        _FocusActionChip(
+                          icon: Icons.info_outline_rounded,
+                          label: s.t('Техника', 'Form tips'),
+                          onTap: () => _showTipsSheet(exercise),
+                        ),
+                      if (easier != null)
+                        _FocusActionChip(
+                          icon: Icons.auto_fix_high_rounded,
+                          label: s.t('Упростить', 'Make easier'),
+                          onTap: _simplifyCurrentExercise,
+                        ),
+                    ],
+                  ),
+                ],
+
+                const Spacer(),
+
+                // 2 крупные плоские кнопки снизу
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _togglePause,
-                        icon: Icon(_isPaused ? Icons.play_arrow : Icons.pause),
+                        icon: Icon(
+                          _isPaused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          size: 22,
+                        ),
                         label: Text(
                           _isPaused
-                              ? AppStrings.of(context).t(
-                                  AppStrings.of(context)
-                                      .t('Продолжить', 'Continue'),
-                                  'Resume',
-                                )
-                              : AppStrings.of(context).t('Пауза', 'Pause'),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.amberAccent,
-                          side: const BorderSide(color: Colors.amberAccent),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                              ? s.t('Продолжить', 'Resume')
+                              : s.t('Пауза', 'Pause'),
                         ),
                       ),
                     ),
@@ -690,18 +750,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                         onPressed: _isPreparing
                             ? null
                             : () => _advanceStep(skipped: true),
-                        icon: const Icon(Icons.skip_next),
-                        label: Text(
-                          AppStrings.of(context).t('Пропустить', 'Skip'),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: widget.primaryColor,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
+                        icon: const Icon(Icons.skip_next_rounded, size: 22),
+                        label: Text(s.t('Далее', 'Next')),
                       ),
                     ),
                   ],
@@ -716,95 +766,108 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
 
   Widget _buildSummaryScreen() {
     final state = ref.watch(streakProvider);
+    final s = AppStrings.of(context);
+    final c = context.appColors;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: c.bg,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.emoji_events, size: 84, color: Colors.amber),
-              const SizedBox(height: 20),
-              Text(
-                AppStrings.of(context).t('Урок пройден!', 'Lesson complete!'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
+              const Spacer(),
+              Center(
+                child: Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: c.success,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    color: Colors.white,
+                    size: 38,
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 20),
               Text(
-                widget.lesson.title,
+                s.t('Тренировка завершена', 'Workout Complete'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 16),
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${widget.lesson.title} · ${widget.lesson.estimatedMinutes} ${s.t('мин', 'min')}',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textSecondary, fontSize: 14),
               ),
               const SizedBox(height: 28),
               Row(
                 children: [
                   Expanded(
-                    child: _SummaryCard(
-                      icon: Icons.star,
-                      color: Colors.amberAccent,
+                    child: _SummaryStatCard(
+                      icon: Icons.bolt_rounded,
+                      color: c.warning,
                       value: '+$_earnedXp XP',
-                      label: AppStrings.of(context).t('Опыт', 'XP'),
+                      label: s.t('Опыт', 'Experience Points'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: _SummaryCard(
-                      icon: Icons.local_fire_department,
-                      color: Colors.orange,
-                      value: AppStrings.of(
-                        context,
-                      ).t('${state.streakCount} дн.', '${state.streakCount} d'),
-                      label: AppStrings.of(context).t('Стрик', 'Streak'),
+                    child: _SummaryStatCard(
+                      icon: Icons.local_fire_department_rounded,
+                      color: c.primary,
+                      value: s.t(
+                        '${state.streakCount} дн.',
+                        '${state.streakCount} Days',
+                      ),
+                      label: s.t('Стрик', 'Current Streak'),
                     ),
                   ),
                 ],
               ),
               if (_leveledUp) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: widget.secondaryColor.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: widget.secondaryColor),
+                const SizedBox(height: 12),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
                   ),
-                  child: Text(
-                    AppStrings.of(context).t(
-                      '🎉 Новый уровень: ${ref.read(streakProvider.notifier).level}!',
-                      '🎉 New level: ${ref.read(streakProvider.notifier).level}!',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                  borderColor: c.success,
+                  backgroundColor: c.success.withValues(alpha: 0.1),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.trending_up_rounded, color: c.success),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.t(
+                          'Новый уровень: ${ref.read(streakProvider.notifier).level}',
+                          'Level Up: ${ref.read(streakProvider.notifier).level}',
+                        ),
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-              const SizedBox(height: 36),
+              const Spacer(),
               ElevatedButton(
                 onPressed: () => Navigator.pop(context, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: widget.primaryColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Text(
-                  AppStrings.of(context).t('Продолжить', 'Continue'),
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
+                child: Text(s.t('Готово', 'Done')),
               ),
             ],
           ),
@@ -814,13 +877,139 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
   }
 }
 
-class _SummaryCard extends StatelessWidget {
+class _SegmentedRoundBar extends StatelessWidget {
+  final int total;
+  final int current;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  const _SegmentedRoundBar({
+    required this.total,
+    required this.current,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final segments = total.clamp(1, 16);
+    return Row(
+      children: [
+        for (var i = 0; i < segments; i++) ...[
+          Expanded(
+            child: Container(
+              height: 4,
+              decoration: BoxDecoration(
+                color: i < current ? activeColor : inactiveColor,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          if (i < segments - 1) const SizedBox(width: 4),
+        ],
+      ],
+    );
+  }
+}
+
+class _TimerRingPainter extends CustomPainter {
+  final double progress;
+  final Color activeColor;
+  final Color trackColor;
+  final double strokeWidth;
+
+  _TimerRingPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.trackColor,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    final activePaint = Paint()
+      ..color = activeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, trackPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress.clamp(0.0, 1.0),
+      false,
+      activePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TimerRingPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.activeColor != activeColor ||
+        oldDelegate.trackColor != trackColor;
+  }
+}
+
+class _FocusActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _FocusActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.badge),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(AppRadius.badge),
+          border: Border.all(color: c.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: c.textSecondary),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryStatCard extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String value;
   final String label;
 
-  const _SummaryCard({
+  const _SummaryStatCard({
     required this.icon,
     required this.color,
     required this.value,
@@ -829,28 +1018,26 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey[850]!),
-      ),
+    final c = context.appColors;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
       child: Column(
         children: [
-          Icon(icon, color: color, size: 32),
-          const SizedBox(height: 8),
+          Icon(icon, color: color, size: 26),
+          const SizedBox(height: 10),
           Text(
             value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
             ),
           ),
+          const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.textSecondary, fontSize: 12),
           ),
         ],
       ),

@@ -1,0 +1,50 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../services/storage_service.dart';
+
+/// Провайдер темы приложения: Тёмная (по умолчанию) или Светлая.
+final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
+  ref,
+) {
+  return ThemeModeNotifier();
+});
+
+class ThemeModeNotifier extends StateNotifier<ThemeMode> {
+  static const String _storageKey = 'app_theme_mode';
+
+  ThemeModeNotifier() : super(ThemeMode.dark) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final box = await StorageService.open();
+      final saved = box.get(_storageKey) as String?;
+      if (saved == 'light') {
+        state = ThemeMode.light;
+      } else if (saved == 'dark') {
+        state = ThemeMode.dark;
+      }
+    } catch (e) {
+      debugPrint('ThemeModeNotifier load error: $e');
+    }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (state == mode) return;
+    state = mode;
+    try {
+      final box = await StorageService.open();
+      await box.put(_storageKey, mode == ThemeMode.light ? 'light' : 'dark');
+    } catch (e) {
+      debugPrint('ThemeModeNotifier save error: $e');
+    }
+  }
+
+  Future<void> toggle() async {
+    await setThemeMode(
+      state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+    );
+  }
+}

@@ -6,13 +6,15 @@ import '../l10n/app_strings.dart';
 import '../models/app_theme.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../providers/theme_provider.dart';
+import '../theme/app_theme.dart';
 import 'home_screen.dart';
 import 'league_screen.dart';
 import 'path_screen.dart';
 import 'profile_screen.dart';
 import 'workout_player_screen.dart';
 
-/// Главная оболочка приложения с 4 вкладками: Путь, Таймер, Лига, Профиль.
+/// Главная оболочка приложения с 4 вкладками: Путь, Таймер, Лиги, Профиль.
 class MainShell extends ConsumerStatefulWidget {
   final AppThemeData currentTheme;
   final List<AppThemeData> themes;
@@ -54,8 +56,8 @@ class _MainShellState extends ConsumerState<MainShell> {
           builder: (_) => WorkoutPlayerScreen(
             lesson: catalog.emergencyLesson,
             catalog: catalog,
-            primaryColor: widget.currentTheme.primary,
-            secondaryColor: widget.currentTheme.secondary,
+            primaryColor: AppColors.primary,
+            secondaryColor: AppColors.success,
           ),
         ),
       );
@@ -65,54 +67,80 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 
   void _openThemeSelector() {
+    final s = AppStrings.of(context);
+    final currentMode = ref.read(themeModeProvider);
+    final c = context.appColors;
+
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              '🎨 Тема оформления',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ...List.generate(widget.themes.length, (i) {
-              final theme = widget.themes[i];
-              final selected = widget.selectedThemeIndex == i;
-              return ListTile(
-                leading: CircleAvatar(backgroundColor: theme.primary, radius: 14),
-                title: Text(
-                  theme.name,
-                  style: TextStyle(
-                    color: selected ? theme.primary : Colors.white,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+      backgroundColor: c.surface,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: c.border,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                trailing: selected
-                    ? Icon(Icons.check_circle, color: theme.primary)
-                    : null,
+              ),
+              Text(
+                s.t('Тема оформления', 'Appearance'),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _ThemeOptionTile(
+                icon: Icons.dark_mode_outlined,
+                title: s.t('Тёмная', 'Dark'),
+                subtitle: s.t(
+                  'Глубокий графит для фокуса',
+                  'Deep graphite for focus',
+                ),
+                selected: currentMode == ThemeMode.dark,
                 onTap: () {
-                  widget.onThemeChanged(i);
+                  ref
+                      .read(themeModeProvider.notifier)
+                      .setThemeMode(ThemeMode.dark);
                   Navigator.pop(sheetCtx);
                 },
-              );
-            }),
-          ],
+              ),
+              const SizedBox(height: 10),
+              _ThemeOptionTile(
+                icon: Icons.light_mode_outlined,
+                title: s.t('Светлая', 'Light'),
+                subtitle: s.t(
+                  'Чистая дневная палитра',
+                  'Crisp daylight palette',
+                ),
+                selected: currentMode == ThemeMode.light,
+                onTap: () {
+                  ref
+                      .read(themeModeProvider.notifier)
+                      .setThemeMode(ThemeMode.light);
+                  Navigator.pop(sheetCtx);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Future<void> _exportData() async {
+    final s = AppStrings.of(context);
     final jsonString = ref.read(streakProvider.notifier).exportJson();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -120,15 +148,15 @@ class _MainShellState extends ConsumerState<MainShell> {
       context: context,
       builder: (_) => _ExportJsonDialog(
         jsonString: jsonString,
-        primaryColor: widget.currentTheme.primary,
         onCopied: () => messenger.showSnackBar(
-          const SnackBar(content: Text('Бэкап скопирован')),
+          SnackBar(content: Text(s.t('Бэкап скопирован', 'Backup copied'))),
         ),
       ),
     );
   }
 
   Future<void> _importData() async {
+    final s = AppStrings.of(context);
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final raw = await showDialog<String>(
@@ -139,11 +167,11 @@ class _MainShellState extends ConsumerState<MainShell> {
     try {
       await ref.read(streakProvider.notifier).importJson(raw);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Данные восстановлены')),
+        SnackBar(content: Text(s.t('Данные восстановлены', 'Data restored'))),
       );
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Ошибка импорта')),
+        SnackBar(content: Text(s.t('Ошибка импорта', 'Import failed'))),
       );
     }
   }
@@ -151,13 +179,15 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    final c = context.appColors;
+
     return Scaffold(
       body: IndexedStack(
         index: _tabIndex,
         children: [
-          PathScreen(
-            primaryColor: widget.currentTheme.primary,
-            secondaryColor: widget.currentTheme.secondary,
+          const PathScreen(
+            primaryColor: AppColors.primary,
+            secondaryColor: AppColors.success,
           ),
           StreakHomeScreen(
             currentTheme: widget.currentTheme,
@@ -165,45 +195,163 @@ class _MainShellState extends ConsumerState<MainShell> {
             selectedThemeIndex: widget.selectedThemeIndex,
             onThemeChanged: widget.onThemeChanged,
           ),
-          LeagueScreen(
-            primaryColor: widget.currentTheme.primary,
-            secondaryColor: widget.currentTheme.secondary,
+          const LeagueScreen(
+            primaryColor: AppColors.primary,
+            secondaryColor: AppColors.success,
           ),
           ProfileScreen(
-            primaryColor: widget.currentTheme.primary,
-            secondaryColor: widget.currentTheme.secondary,
+            primaryColor: AppColors.primary,
+            secondaryColor: AppColors.success,
             onExport: _exportData,
             onImport: _importData,
             onTheme: _openThemeSelector,
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF1A1A1A),
-        indicatorColor: widget.currentTheme.primary.withValues(alpha: 0.25),
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.route_outlined),
-            selectedIcon: const Icon(Icons.route),
-            label: s.tabPath,
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(top: BorderSide(color: c.border, width: 1)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 64,
+            child: Row(
+              children: [
+                _NavTabItem(
+                  icon: Icons.route_outlined,
+                  activeIcon: Icons.route_rounded,
+                  label: s.tabPath,
+                  selected: _tabIndex == 0,
+                  onTap: () => setState(() => _tabIndex = 0),
+                ),
+                _NavTabItem(
+                  icon: Icons.timer_outlined,
+                  activeIcon: Icons.timer_rounded,
+                  label: s.tabTimer,
+                  selected: _tabIndex == 1,
+                  onTap: () => setState(() => _tabIndex = 1),
+                ),
+                _NavTabItem(
+                  icon: Icons.emoji_events_outlined,
+                  activeIcon: Icons.emoji_events_rounded,
+                  label: s.tabLeague,
+                  selected: _tabIndex == 2,
+                  onTap: () => setState(() => _tabIndex = 2),
+                ),
+                _NavTabItem(
+                  icon: Icons.person_outline_rounded,
+                  activeIcon: Icons.person_rounded,
+                  label: s.tabProfile,
+                  selected: _tabIndex == 3,
+                  onTap: () => setState(() => _tabIndex = 3),
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.timer_outlined),
-            selectedIcon: const Icon(Icons.timer),
-            label: s.tabTimer,
+        ),
+      ),
+    );
+  }
+}
+
+class _NavTabItem extends StatelessWidget {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NavTabItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final color = selected ? c.primary : c.textMuted;
+
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        splashColor: c.primary.withValues(alpha: 0.08),
+        highlightColor: Colors.transparent,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(selected ? activeIcon : icon, size: 24, color: color),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeOptionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ThemeOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      borderColor: selected ? c.primary : c.border,
+      backgroundColor: c.surfaceElevated,
+      child: Row(
+        children: [
+          Icon(icon, color: selected ? c.primary : c.textSecondary, size: 22),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12, color: c.textSecondary),
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: const Icon(Icons.emoji_events_outlined),
-            selectedIcon: const Icon(Icons.emoji_events),
-            label: s.tabLeague,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline),
-            selectedIcon: const Icon(Icons.person),
-            label: s.tabProfile,
-          ),
+          if (selected)
+            Icon(Icons.check_circle_rounded, color: c.primary, size: 22),
         ],
       ),
     );
@@ -212,14 +360,9 @@ class _MainShellState extends ConsumerState<MainShell> {
 
 class _ExportJsonDialog extends StatefulWidget {
   final String jsonString;
-  final Color primaryColor;
   final VoidCallback onCopied;
 
-  const _ExportJsonDialog({
-    required this.jsonString,
-    required this.primaryColor,
-    required this.onCopied,
-  });
+  const _ExportJsonDialog({required this.jsonString, required this.onCopied});
 
   @override
   State<_ExportJsonDialog> createState() => _ExportJsonDialogState();
@@ -242,19 +385,27 @@ class _ExportJsonDialogState extends State<_ExportJsonDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
     return AlertDialog(
-      backgroundColor: const Color(0xFF1E1E1E),
-      title: const Text('💾 Экспорт данных',
-          style: TextStyle(color: Colors.white)),
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: c.border),
+      ),
+      title: Text(
+        s.t('Экспорт данных', 'Export data'),
+        style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+      ),
       content: TextField(
         readOnly: true,
         maxLines: 8,
         controller: _controller,
-        style: const TextStyle(color: Colors.greenAccent, fontSize: 11),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: Colors.black38,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        style: TextStyle(
+          color: c.success,
+          fontSize: 11,
+          fontFamily: 'monospace',
         ),
       ),
       actions: [
@@ -265,13 +416,14 @@ class _ExportJsonDialogState extends State<_ExportJsonDialog> {
             Navigator.pop(context);
             widget.onCopied();
           },
-          child: const Text('Копировать',
-              style: TextStyle(color: Colors.lightBlueAccent)),
+          child: Text(
+            s.t('Копировать', 'Copy'),
+            style: TextStyle(color: c.primary, fontWeight: FontWeight.w600),
+          ),
         ),
         ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: widget.primaryColor),
           onPressed: () => Navigator.pop(context),
-          child: const Text('Закрыть', style: TextStyle(color: Colors.white)),
+          child: Text(s.t('Закрыть', 'Close')),
         ),
       ],
     );
@@ -286,41 +438,39 @@ class _ImportJsonDialog extends StatefulWidget {
 }
 
 class _ImportJsonDialogState extends State<_ImportJsonDialog> {
-  final TextEditingController _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  String _raw = '';
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
     return AlertDialog(
-      backgroundColor: const Color(0xFF1E1E1E),
-      title: const Text('📥 Импорт данных',
-          style: TextStyle(color: Colors.white)),
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: c.border),
+      ),
+      title: Text(
+        s.t('Импорт данных', 'Import data'),
+        style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+      ),
       content: TextField(
-        controller: _controller,
         maxLines: 8,
-        style: const TextStyle(color: Colors.white, fontSize: 11),
+        onChanged: (v) => _raw = v,
+        style: TextStyle(color: c.textPrimary, fontSize: 11),
         decoration: InputDecoration(
-          hintText: 'Вставьте код...',
-          filled: true,
-          fillColor: Colors.black38,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          hintText: s.t('Вставьте JSON-бэкап...', 'Paste JSON backup...'),
         ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+          child: Text(s.t('Отмена', 'Cancel')),
         ),
         ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-          onPressed: () => Navigator.pop(context, _controller.text),
-          child:
-              const Text('Восстановить', style: TextStyle(color: Colors.white)),
+          onPressed: () => Navigator.pop(context, _raw),
+          child: Text(s.t('Восстановить', 'Restore')),
         ),
       ],
     );

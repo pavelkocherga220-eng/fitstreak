@@ -1,12 +1,11 @@
-import '../l10n/app_strings.dart';
-
-import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../l10n/app_strings.dart';
 import '../logic/streak_logic.dart' as logic;
 import '../models/achievement.dart';
 import '../models/app_theme.dart';
@@ -17,11 +16,11 @@ import '../providers/streak_provider.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
+import '../theme/app_theme.dart';
 import '../widgets/active_workout_panel.dart';
-import '../widgets/workout_heatmap.dart';
 import '../widgets/widget_ui.dart';
-import 'profile_screen.dart';
-import 'league_screen.dart';
+import '../widgets/workout_heatmap.dart';
+import 'workout_summary_screen.dart';
 
 part 'home_screen_dialogs.dart';
 part 'home_screen_sheets.dart';
@@ -78,7 +77,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     VoiceService.instance.load();
-    // initNotifications() уже вызван в main.dart — здесь не дублируем.
     _onAppStart();
     if (widget.autoStartIntroWorkout) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -87,8 +85,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     }
   }
 
-  // Ждём реальной загрузки Hive (а не фиксированную задержку), затем
-  // планируем напоминания и один раз проверяем «стрик под угрозой».
   Future<void> _onAppStart() async {
     await ref.read(streakProvider.notifier).ready;
     if (!mounted) return;
@@ -97,17 +93,19 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     _checkSmartReminder();
   }
 
-  // Сводка автоначисленных наград за неоткрытые сундуки прошлого дня
   void _showAutoClaimed() {
     if (!mounted) return;
     final r = ref.read(streakProvider.notifier).takeAutoClaimed();
     if (r == null) return;
+    final s = AppStrings.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '🎁 Неоткрытые сундуки засчитаны: +${r.gems} 💎, +${r.xp} XP',
+          s.t(
+            'Неоткрытые сундуки засчитаны: +${r.gems}, +${r.xp} XP',
+            'Unclaimed chests collected: +${r.gems}, +${r.xp} XP',
+          ),
         ),
-        backgroundColor: Colors.green,
       ),
     );
   }
@@ -135,12 +133,9 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
-      // Приложение сворачивают: отправляем отложенные изменения в облако сразу
       ref.read(streakProvider.notifier).flushCloud();
     }
     if (state == AppLifecycleState.resumed) {
-      // Смена дня / недели / квестов / заморозок после сворачивания
-      // Без smart-проверки: пользователь уже в приложении, уведомление было бы спамом
       () async {
         await ref.read(streakProvider.notifier).reloadState();
         await _rescheduleReminders();
@@ -160,8 +155,8 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
       if (currentMinutes >= targetMinutes &&
           !_isSameDay(state.lastCompletionDate, now)) {
         showNotification(
-          '⚠️ Стрик под угрозой!',
-          'Ты еще не тренировался сегодня. Самое время размяться! 🔥',
+          'FitStreak',
+          'Time for a quick workout to keep your streak alive.',
         );
         break;
       }
@@ -218,20 +213,22 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   }
 
   Future<void> _onWorkoutFinished(int sessionSeconds) async {
+    final s = AppStrings.of(context);
     final wasCapped = sessionSeconds > StreakNotifier.maxWorkoutSeconds;
 
     if (mounted) {
-      setState(() {
-        _isWorkoutActive = false;
-      });
+      setState(() => _isWorkoutActive = false);
     }
 
     if (sessionSeconds < 10) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Тренировка слишком короткая (менее 10 сек), не засчитана.',
+              s.t(
+                'Тренировка короче 10 сек не засчитана.',
+                'Workouts under 10s are not recorded.',
+              ),
             ),
           ),
         );
@@ -239,10 +236,18 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
       return;
     }
 
-    final note = await _showNoteInputDialog();
+    final state = ref.read(streakProvider);
+    final note = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WorkoutSummaryScreen(
+          workoutType: state.selectedWorkoutType,
+          durationSeconds: sessionSeconds,
+        ),
+      ),
+    );
     if (!mounted) return;
 
-    final state = ref.read(streakProvider);
     final result = await ref
         .read(streakProvider.notifier)
         .finishWorkout(
@@ -257,7 +262,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppStrings.of(context).t(
+            s.t(
               'Время тренировки ограничено 3 часами (таймер работал слишком долго).',
               'Workout duration capped at 3 hours (timer ran too long).',
             ),
@@ -268,9 +273,8 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
 
     if (result.boostApplied) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('⚡ Двойной опыт применен!'),
-          backgroundColor: Colors.amber,
+        SnackBar(
+          content: Text(s.t('Двойной опыт применён!', '2x XP Boost applied!')),
         ),
       );
     }
@@ -280,185 +284,159 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
       await _showLevelUpDialog();
     }
 
-    for (var ach in result.newAchievements) {
+    for (final ach in result.newAchievements) {
       if (!mounted) break;
       playSound('achievement');
       await _showAchievementDialog(ach);
     }
   }
 
-  void _showStartWorkoutSheet() {
-    showModalBottomSheet(
+  void _showIntervalSettingsSheet() {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1E1E1E),
+      backgroundColor: c.surface,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetCtx) => StatefulBuilder(
         builder: (_, setModalState) {
           final currentState = ref.watch(streakProvider);
           final notifier = ref.read(streakProvider.notifier);
 
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Выберите направление',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: c.border,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.add_circle_outline,
-                          color: widget.currentTheme.primary,
+                    ),
+                    Text(
+                      s.t('Настройки интервалов', 'Interval settings'),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children:
+                          [
+                            ('Интервалы', s.t('Интервалы', 'Intervals')),
+                            ('Табата', s.t('Табата', 'Tabata')),
+                            ('Свои раунды', s.t('Свои раунды', 'Custom')),
+                          ].map((entry) {
+                            final isSelected = _workoutMode == entry.$1;
+                            return ChoiceChip(
+                              label: Text(entry.$2),
+                              selected: isSelected,
+                              selectedColor: c.primary,
+                              backgroundColor: c.surfaceElevated,
+                              side: BorderSide(
+                                color: isSelected ? c.primary : c.border,
+                              ),
+                              labelStyle: TextStyle(
+                                color: isSelected
+                                    ? Colors.white
+                                    : c.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onSelected: (_) {
+                                setState(() {
+                                  _workoutMode = entry.$1;
+                                  if (entry.$1 == 'Табата') {
+                                    _intervalWorkTime = 20;
+                                    _intervalRestTime = 10;
+                                    _intervalRounds = 8;
+                                  } else if (entry.$1 == 'Интервалы') {
+                                    _intervalWorkTime = 30;
+                                    _intervalRestTime = 15;
+                                    _intervalRounds = 10;
+                                  }
+                                });
+                                setModalState(() {});
+                              },
+                            );
+                          }).toList(),
+                    ),
+                    if (_workoutMode == 'Свои раунды') ...[
+                      const SizedBox(height: 16),
+                      Divider(color: c.border),
+                      ..._buildCustomCircuitEditor(
+                        currentState,
+                        notifier,
+                        () => setModalState(() {}),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 20),
+                      _SliderRow(
+                        label: s.t('Работа', 'Work'),
+                        valueText: s.t(
+                          '$_intervalWorkTime сек',
+                          '${_intervalWorkTime}s',
                         ),
-                        onPressed: () {
-                          Navigator.pop(sheetCtx);
-                          _showAddCustomWorkoutDialog();
+                        value: _intervalWorkTime.toDouble(),
+                        min: 10,
+                        max: 120,
+                        divisions: 22,
+                        activeColor: c.primary,
+                        onChanged: (v) {
+                          setState(() => _intervalWorkTime = v.toInt());
+                          setModalState(() {});
+                        },
+                      ),
+                      _SliderRow(
+                        label: s.t('Отдых', 'Rest'),
+                        valueText: s.t(
+                          '$_intervalRestTime сек',
+                          '${_intervalRestTime}s',
+                        ),
+                        value: _intervalRestTime.toDouble(),
+                        min: 5,
+                        max: 60,
+                        divisions: 11,
+                        activeColor: c.success,
+                        onChanged: (v) {
+                          setState(() => _intervalRestTime = v.toInt());
+                          setModalState(() {});
+                        },
+                      ),
+                      _SliderRow(
+                        label: s.t('Раунды', 'Rounds'),
+                        valueText: '$_intervalRounds',
+                        value: _intervalRounds.toDouble(),
+                        min: 1,
+                        max: 20,
+                        divisions: 19,
+                        activeColor: c.primary,
+                        onChanged: (v) {
+                          setState(() => _intervalRounds = v.toInt());
+                          setModalState(() {});
                         },
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: notifier.workoutTypes.map((type) {
-                      final isSelected =
-                          currentState.selectedWorkoutType == type;
-                      return ChoiceChip(
-                        label: Text(type),
-                        selected: isSelected,
-                        selectedColor: widget.currentTheme.primary,
-                        backgroundColor: const Color(0xFF1E1E1E),
-                        labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : Colors.white70,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        onSelected: (_) {
-                          notifier.selectWorkoutType(type);
-                          setModalState(() {});
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Режим тренировки:',
-                    style: TextStyle(color: Colors.white70, fontSize: 14),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children:
-                        [
-                          'Классический',
-                          'Интервалы',
-                          'Табата',
-                          'Свои раунды',
-                        ].map((mode) {
-                          final isSelected = _workoutMode == mode;
-                          return ChoiceChip(
-                            label: Text(mode),
-                            selected: isSelected,
-                            selectedColor: widget.currentTheme.secondary,
-                            backgroundColor: const Color(0xFF1E1E1E),
-                            labelStyle: TextStyle(
-                              color: isSelected ? Colors.white : Colors.white70,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            onSelected: (_) {
-                              setModalState(() {
-                                _workoutMode = mode;
-                                if (mode == 'Табата') {
-                                  _intervalWorkTime = 20;
-                                  _intervalRestTime = 10;
-                                  _intervalRounds = 8;
-                                } else if (mode == 'Интервалы') {
-                                  _intervalWorkTime = 30;
-                                  _intervalRestTime = 15;
-                                  _intervalRounds = 10;
-                                }
-                              });
-                            },
-                          );
-                        }).toList(),
-                  ),
-                  if (_workoutMode == 'Свои раунды') ...[
-                    const SizedBox(height: 16),
-                    const Divider(color: Colors.white24),
-                    ..._buildCustomCircuitEditor(
-                      currentState,
-                      notifier,
-                      () => setModalState(() {}),
-                    ),
-                  ],
-                  if (_workoutMode != 'Классический' &&
-                      _workoutMode != 'Свои раунды') ...[
-                    const SizedBox(height: 24),
-                    const Divider(color: Colors.white24),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Время работы: $_intervalWorkTime сек',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    Slider(
-                      value: _intervalWorkTime.toDouble(),
-                      min: 10,
-                      max: 120,
-                      divisions: 22,
-                      activeColor: widget.currentTheme.primary,
-                      onChanged: (v) =>
-                          setModalState(() => _intervalWorkTime = v.toInt()),
-                    ),
-                    Text(
-                      'Время отдыха: $_intervalRestTime сек',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    Slider(
-                      value: _intervalRestTime.toDouble(),
-                      min: 5,
-                      max: 60,
-                      divisions: 11,
-                      activeColor: Colors.blueAccent,
-                      onChanged: (v) =>
-                          setModalState(() => _intervalRestTime = v.toInt()),
-                    ),
-                    Text(
-                      'Раунды: $_intervalRounds',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    Slider(
-                      value: _intervalRounds.toDouble(),
-                      min: 1,
-                      max: 20,
-                      divisions: 19,
-                      activeColor: widget.currentTheme.secondary,
-                      onChanged: (v) =>
-                          setModalState(() => _intervalRounds = v.toInt()),
-                    ),
-                  ],
-                  if (_workoutMode != 'Классический')
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Голосовые подсказки',
-                        style: TextStyle(color: Colors.white),
+                      title: Text(
+                        s.t('Голосовые подсказки', 'Voice cues'),
+                        style: TextStyle(color: c.textPrimary, fontSize: 14),
                       ),
                       value: VoiceService.instance.enabled,
                       onChanged: (v) async {
@@ -466,23 +444,19 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                         setModalState(() {});
                       },
                     ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(sheetCtx);
-                        _startWorkout();
-                      },
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Поехали!'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: widget.currentTheme.primary,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(sheetCtx);
+                          _startWorkout();
+                        },
+                        child: Text(s.t('Начать тренировку', 'Start Workout')),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -492,72 +466,94 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   }
 
   Widget _buildLoadFailedBanner() {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.red.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.redAccent),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '⚠️ Не удалось прочитать сохранённые данные',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Прогресс в этой сессии не сохраняется, чтобы не затереть старые данные. '
-            'Скопируйте резервную копию и сохраните её, затем восстановите через импорт.',
-            style: TextStyle(color: Colors.white70, fontSize: 13),
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            icon: const Icon(Icons.copy, size: 18),
-            label: const Text('Скопировать резервную копию'),
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              final json = await ref
-                  .read(streakProvider.notifier)
-                  .readBackupJson();
-              if (json == null) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: AppCard(
+        borderColor: c.danger,
+        backgroundColor: c.danger.withValues(alpha: 0.1),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.t(
+                'Не удалось прочитать сохранённые данные',
+                'Failed to read saved data',
+              ),
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              s.t(
+                'Скопируйте резервную копию и восстановите её через импорт в профиле.',
+                'Copy your backup and restore it via Import in Profile.',
+              ),
+              style: TextStyle(color: c.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: Text(s.t('Скопировать бэкап', 'Copy backup')),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final json = await ref
+                    .read(streakProvider.notifier)
+                    .readBackupJson();
+                if (json == null) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(s.t('Бэкап не найден', 'Backup not found')),
+                    ),
+                  );
+                  return;
+                }
+                await Clipboard.setData(ClipboardData(text: json));
                 messenger.showSnackBar(
-                  const SnackBar(content: Text('Резервная копия не найдена')),
+                  SnackBar(
+                    content: Text(s.t('Бэкап скопирован', 'Backup copied')),
+                  ),
                 );
-                return;
-              }
-              await Clipboard.setData(ClipboardData(text: json));
-              messenger.showSnackBar(
-                const SnackBar(content: Text('Резервная копия скопирована')),
-              );
-            },
-          ),
-        ],
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  String _formatPreviewTime() {
+    if (_workoutMode == 'Классический') return '00:00';
+    final totalSec = _buildPhasesForMode().fold<int>(
+      0,
+      (sum, p) => sum + p.seconds,
+    );
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
     final state = ref.watch(streakProvider);
     final notifier = ref.read(streakProvider.notifier);
-    final completedDates = _completedDatesThisWeek(state);
-    final todayIndex = (DateTime.now().weekday - 1).clamp(0, 6);
 
     if (!kIsWeb) {
       ref.listen(
         streakProvider.select(
-          (s) => (s.userName, s.streakCount, s.crystals, s.avatarIndex),
+          (st) => (st.userName, st.streakCount, st.crystals, st.avatarIndex),
         ),
         (previous, next) {
           final fullState = ref.read(streakProvider);
           HomeWidget.renderFlutterWidget(
                 FitStreakWidgetUI(
                   state: fullState,
-                  primaryColor: widget.currentTheme.primary,
+                  primaryColor: AppColors.primary,
                 ),
                 logicalSize: const Size(400, 200),
                 key: 'widget_image',
@@ -568,544 +564,331 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                   androidName: 'FitStreakWidget',
                 );
               })
-              .catchError((e) => debugPrint('Ошибка виджета: $e'));
+              .catchError((e) => debugPrint('Widget error: $e'));
         },
       );
     }
 
+    final isClassic = _workoutMode == 'Классический';
+
     return Scaffold(
+      backgroundColor: c.bg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text('🔥 FitStreak'),
-        centerTitle: true,
+        backgroundColor: c.bg,
+        title: Text(s.tabTimer),
         actions: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.diamond, size: 16, color: Colors.cyanAccent),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${state.crystals}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: Colors.cyanAccent,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          IconButton(
+            tooltip: s.t('Заметки', 'Notes'),
+            icon: Icon(Icons.description_outlined, color: c.textSecondary),
+            onPressed: _openNotesHistory,
           ),
           IconButton(
-            icon: const Icon(Icons.person, color: Colors.white),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ProfileScreen(
-                    primaryColor: widget.currentTheme.primary,
-                    secondaryColor: widget.currentTheme.secondary,
-                    onExport: _exportData,
-                    onImport: _importDataDialog,
-                    onTheme: _openThemeSelector,
-                  ),
-                ),
-              );
-            },
+            tooltip: s.t('Аналитика', 'Analytics'),
+            icon: Icon(Icons.bar_chart_rounded, color: c.textSecondary),
+            onPressed: _openStatistics,
           ),
+          IconButton(
+            tooltip: s.t('Календарь', 'Planner'),
+            icon: Icon(
+              Icons.calendar_today_outlined,
+              color: c.textSecondary,
+              size: 20,
+            ),
+            onPressed: _openCalendarPlanner,
+          ),
+          const SizedBox(width: 4),
         ],
-      ),
-      drawer: Drawer(
-        backgroundColor: const Color(0xFF1E1E1E),
-        child: ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            UserAccountsDrawerHeader(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    widget.currentTheme.primary,
-                    widget.currentTheme.secondary,
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              currentAccountPicture: CircleAvatar(
-                backgroundColor: Colors.white24,
-                child: const Icon(Icons.person, size: 40, color: Colors.white),
-              ),
-              accountName: Text(
-                state.userName,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              accountEmail: Text(
-                'Уровень ${notifier.level}',
-                style: const TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.emoji_events, color: Colors.amber),
-              title: Text(
-                AppStrings.of(context).t('Достижения', 'Achievements'),
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _openAchievementsList();
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.leaderboard,
-                color: Colors.lightGreenAccent,
-              ),
-              title: const Text(
-                'Лига (Лидеры)',
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => LeagueScreen(
-                      primaryColor: widget.currentTheme.primary,
-                      secondaryColor: widget.currentTheme.secondary,
-                    ),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.calendar_month,
-                color: Colors.lightBlueAccent,
-              ),
-              title: const Text(
-                'Календарь',
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _openCalendarPlanner();
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                Icons.bar_chart,
-                color: widget.currentTheme.primary,
-              ),
-              title: Text(
-                AppStrings.of(context).t('Аналитика', 'Analytics'),
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _openStatistics();
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.note_alt_outlined,
-                color: Colors.amberAccent,
-              ),
-              title: Text(
-                AppStrings.of(context).t('Заметки', 'Notes'),
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _openNotesHistory();
-              },
-            ),
-            const Divider(color: Colors.white24),
-            ListTile(
-              leading: const Icon(Icons.ac_unit, color: Colors.lightBlueAccent),
-              title: const Text(
-                'Заморозки',
-                style: TextStyle(color: Colors.white),
-              ),
-              trailing: Text(
-                '${state.streakFreezes}',
-                style: const TextStyle(
-                  color: Colors.lightBlueAccent,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              onTap: () => Navigator.pop(context),
-            ),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: c.border),
         ),
       ),
-      body: Center(
+      body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (ref.watch(loadFailedProvider)) _buildLoadFailedBanner(),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 16, bottom: 20),
-                  child: Text(
-                    'Привет, ${state.userName}! 👋',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
+
+              // Сегментированный переключатель Классический / Интервалы
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.button),
+                  border: Border.all(color: c.border),
                 ),
-              ),
-              AnimatedContainer(
-                    duration: const Duration(milliseconds: 500),
-                    padding: const EdgeInsets.all(32),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [
-                          widget.currentTheme.primary,
-                          widget.currentTheme.secondary,
-                        ],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: widget.currentTheme.primary.withValues(
-                            alpha: 0.4,
-                          ),
-                          blurRadius: 20,
-                          spreadRadius: 5,
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.local_fire_department,
-                          size: 60,
-                          color: Colors.white,
-                        ),
-                        Text(
-                          '${state.streakCount}',
-                          style: const TextStyle(
-                            fontSize: 48,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const Text(
-                          'дней подряд',
-                          style: TextStyle(fontSize: 14, color: Colors.white70),
-                        ),
-                      ],
-                    ),
-                  )
-                  .animate(
-                    onPlay: (controller) => controller.repeat(reverse: true),
-                  )
-                  .scaleXY(
-                    begin: 0.95,
-                    end: 1.05,
-                    duration: 2000.ms,
-                    curve: Curves.easeInOut,
-                  )
-                  .shimmer(duration: 3000.ms, color: Colors.white24),
-              const SizedBox(height: 20),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
+                child: Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '🏅 Уровень ${notifier.level}',
-                          style: TextStyle(
-                            color: widget.currentTheme.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                        Text(
-                          '${notifier.currentLevelXp} / ${notifier.requiredLevelXp} XP',
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
+                    Expanded(
+                      child: _SegmentButton(
+                        label: s.t('Классический', 'Classic'),
+                        selected: isClassic,
+                        onTap: _isWorkoutActive
+                            ? null
+                            : () =>
+                                  setState(() => _workoutMode = 'Классический'),
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: notifier.levelProgress,
-                        minHeight: 12,
-                        backgroundColor: Colors.grey[800],
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          widget.currentTheme.secondary,
-                        ),
+                    Expanded(
+                      child: _SegmentButton(
+                        label: s.t('Интервалы', 'Intervals'),
+                        selected: !isClassic,
+                        onTap: _isWorkoutActive
+                            ? null
+                            : () => setState(() {
+                                if (_workoutMode == 'Классический') {
+                                  _workoutMode = 'Интервалы';
+                                }
+                              }),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                '🛡️ Заморозок: ${state.streakFreezes}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Colors.lightBlueAccent,
-                ),
-              ),
-              const SizedBox(height: 20),
 
-              if (_isWorkoutActive) ...[
+              const SizedBox(height: 32),
+
+              // Активный таймер или экран готовности
+              if (_isWorkoutActive)
                 ActiveWorkoutPanel(
                   workoutType: state.selectedWorkoutType,
                   workoutMode: _workoutMode,
                   phases: _activePhases,
-                  primaryColor: widget.currentTheme.primary,
+                  primaryColor: AppColors.primary,
                   onFinish: _onWorkoutFinished,
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(_weekDays.length, (index) {
-                  final monday = logic.weekStart(DateTime.now());
-                  final target = DateTime(
-                    monday.year,
-                    monday.month,
-                    monday.day + index,
-                  );
-                  final isDone = completedDates.contains(
-                    '${target.year}-${target.month}-${target.day}',
-                  );
-                  final isToday = index == todayIndex;
-                  final hasPlan = state.plannedWorkouts.containsKey(index);
-                  return Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 8,
-                    ),
+                )
+              else ...[
+                Center(
+                  child: Container(
+                    width: 240,
+                    height: 240,
                     decoration: BoxDecoration(
-                      color: isDone
-                          ? widget.currentTheme.primary.withValues(alpha: 0.25)
-                          : const Color(0xFF1E1E1E),
-                      border: Border.all(
-                        color: isToday
-                            ? widget.currentTheme.primary
-                            : (hasPlan
-                                  ? Colors.lightBlueAccent
-                                  : (isDone
-                                        ? widget.currentTheme.primary
-                                        : Colors.grey[800]!)),
-                        width: isToday ? 2.5 : 1.5,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
+                      shape: BoxShape.circle,
+                      color: c.surface,
+                      border: Border.all(color: c.border, width: 8),
                     ),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          _weekDays[index],
+                          _formatPreviewTime(),
                           style: TextStyle(
-                            fontSize: 11,
-                            color: isDone || isToday
-                                ? widget.currentTheme.primary
-                                : (hasPlan
-                                      ? Colors.lightBlueAccent
-                                      : Colors.grey),
-                            fontWeight: FontWeight.bold,
+                            fontSize: 52,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                            letterSpacing: -1.5,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Icon(
-                          isDone
-                              ? Icons.check_circle
-                              : (hasPlan
-                                    ? Icons.bookmark
-                                    : Icons.radio_button_unchecked),
-                          size: 16,
-                          color: isDone
-                              ? widget.currentTheme.primary
-                              : (hasPlan
-                                    ? Colors.lightBlueAccent
-                                    : (isToday
-                                          ? widget.currentTheme.primary
-                                          : Colors.grey[700])),
+                        const SizedBox(height: 6),
+                        Text(
+                          isClassic
+                              ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
+                              : s.t(
+                                  '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
+                                  '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
+                                ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: c.textMuted,
+                            letterSpacing: 1.0,
+                          ),
                         ),
                       ],
                     ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 28),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '🎯 Ежедневные квесты:',
-                  style: TextStyle(fontSize: 14, color: Colors.white70),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              ...state.dailyQuests.map((quest) {
-                return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+
+                if (!isClassic) ...[
+                  const SizedBox(height: 16),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _showIntervalSettingsSheet,
+                      icon: Icon(
+                        Icons.tune_rounded,
+                        size: 18,
+                        color: c.primary,
                       ),
-                      decoration: BoxDecoration(
-                        color: quest.isCompleted
-                            ? widget.currentTheme.primary.withValues(
-                                alpha: 0.15,
-                              )
-                            : const Color(0xFF1E1E1E),
-                        border: Border.all(
-                          color: quest.isCompleted
-                              ? widget.currentTheme.primary
-                              : Colors.grey[850]!,
+                      label: Text(
+                        s.t('Настроить интервалы', 'Configure intervals'),
+                        style: TextStyle(
+                          color: c.primary,
+                          fontWeight: FontWeight.w600,
                         ),
-                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            quest.isCompleted
-                                ? Icons.check_circle
-                                : Icons.radio_button_unchecked,
-                            color: quest.isCompleted
-                                ? widget.currentTheme.primary
-                                : Colors.grey,
-                            size: 24,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              quest.title,
-                              style: TextStyle(
-                                color: quest.isCompleted
-                                    ? Colors.white54
-                                    : Colors.white,
-                                decoration: quest.isCompleted
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                          if (quest.isCompleted &&
-                              !quest.isRewardClaimed &&
-                              quest.chestRarity != null)
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor:
-                                    quest.chestRarity == ChestRarity.legendary
-                                    ? Colors.amber
-                                    : quest.chestRarity == ChestRarity.epic
-                                    ? Colors.purpleAccent
-                                    : quest.chestRarity == ChestRarity.rare
-                                    ? Colors.blueAccent
-                                    : Colors.grey[700],
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 4,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () => _openChest(quest),
-                              child: const Text(
-                                'Открыть',
-                                style: TextStyle(
-                                  color: Colors.black,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            )
-                          else
-                            Text(
-                              quest.isRewardClaimed
-                                  ? 'Получено'
-                                  : '+${quest.xpReward} XP',
-                              style: TextStyle(
-                                color: quest.isRewardClaimed
-                                    ? Colors.white38
-                                    : Colors.amberAccent,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                        ],
-                      ),
-                    )
-                    .animate(delay: 100.ms)
-                    .fadeIn(duration: 400.ms, curve: Curves.easeOut)
-                    .slideX(begin: 0.2, curve: Curves.easeOutBack);
-              }),
-              if (!_isWorkoutActive) ...[
-                const SizedBox(height: 32),
-                Text(
-                  _isSameDay(state.lastCompletionDate, DateTime.now())
-                      ? '🎉 Тренировка «${state.selectedWorkoutType}» засчитана!'
-                      : '💪 Готовы к тренировке?',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: _isSameDay(state.lastCompletionDate, DateTime.now())
-                        ? Colors.greenAccent
-                        : Colors.white70,
-                    fontWeight: FontWeight.w500,
+                    ),
                   ),
+                ],
+
+                const SizedBox(height: 28),
+
+                // Выбор направления тренировки
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    ...notifier.workoutTypes.map((type) {
+                      final selected = state.selectedWorkoutType == type;
+                      return InkWell(
+                        onTap: () => notifier.selectWorkoutType(type),
+                        borderRadius: BorderRadius.circular(AppRadius.badge),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.badge,
+                            ),
+                            border: Border.all(
+                              color: selected ? c.primary : c.border,
+                              width: selected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: Text(
+                            type,
+                            style: TextStyle(
+                              color: selected ? c.primary : c.textPrimary,
+                              fontSize: 13,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    InkWell(
+                      onTap: _showAddCustomWorkoutDialog,
+                      borderRadius: BorderRadius.circular(AppRadius.badge),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(AppRadius.badge),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Icon(
+                          Icons.add_rounded,
+                          size: 18,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                ElevatedButton.icon(
-                  onPressed: _showStartWorkoutSheet,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(
-                    _isSameDay(state.lastCompletionDate, DateTime.now())
-                        ? 'Ещё тренировку'
-                        : AppStrings.of(context)
-                              .t('Начать тренировку', 'Start workout'),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: widget.currentTheme.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 16,
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                ).animate().shimmer(duration: 2000.ms, color: Colors.white24),
+
+                const SizedBox(height: 28),
+
+                ElevatedButton(
+                  onPressed: _startWorkout,
+                  child: Text(s.t('Начать тренировку', 'Start Workout')),
+                ),
               ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SegmentButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _SegmentButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.badge),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? c.surfaceElevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.badge),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? c.textPrimary : c.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SliderRow extends StatelessWidget {
+  final String label;
+  final String valueText;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final Color activeColor;
+  final ValueChanged<double> onChanged;
+
+  const _SliderRow({
+    required this.label,
+    required this.valueText,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.activeColor,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: TextStyle(color: c.textSecondary, fontSize: 13)),
+            Text(
+              valueText,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: value,
+          min: min,
+          max: max,
+          divisions: divisions,
+          activeColor: activeColor,
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 }

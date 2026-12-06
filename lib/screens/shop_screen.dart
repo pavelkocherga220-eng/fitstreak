@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/app_strings.dart';
 import '../logic/streak_logic.dart' as logic;
 import '../providers/streak_provider.dart';
 import '../services/ad_service.dart';
 import '../services/subscription_service.dart';
+import '../theme/app_theme.dart';
 
 class ShopScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -26,25 +28,36 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   Future<void> _watchAdForCrystals() async {
     if (_loadingAd) return;
     setState(() => _loadingAd = true);
+    final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
       final earned = await AdService.showRewardedAd();
       if (!mounted) return;
       if (earned) {
-        final credited =
-            await ref.read(streakProvider.notifier).claimAdReward();
+        final credited = await ref
+            .read(streakProvider.notifier)
+            .claimAdReward();
         if (credited) {
           messenger.showSnackBar(
-            const SnackBar(
-              content: Text('+${logic.rewardedAdCrystals} 💎 начислено!'),
-              backgroundColor: Colors.green,
+            SnackBar(
+              content: Text(
+                s.t(
+                  '+${logic.rewardedAdCrystals} кристаллов начислено',
+                  '+${logic.rewardedAdCrystals} crystals credited',
+                ),
+              ),
             ),
           );
         }
       } else {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Видео недоступно или просмотр не завершён.'),
+          SnackBar(
+            content: Text(
+              s.t(
+                'Видео недоступно или просмотр не завершён.',
+                'Video unavailable or not completed.',
+              ),
+            ),
           ),
         );
       }
@@ -53,8 +66,23 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     }
   }
 
+  void _showMessage(BuildContext context, bool success, String successMsg) {
+    final s = AppStrings.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? successMsg
+              : s.t('Недостаточно кристаллов', 'Not enough crystals'),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
     final state = ref.watch(streakProvider);
     final notifier = ref.read(streakProvider.notifier);
     final isPro = ref.watch(subscriptionProvider).isPro;
@@ -62,25 +90,35 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final adsLeft = notifier.remainingAdRewardsToday;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: c.bg,
       appBar: AppBar(
-        title: const Text('🛒 Магазин'),
-        centerTitle: true,
-        backgroundColor: const Color(0xFF1E1E1E),
+        backgroundColor: c.bg,
+        title: Text(s.t('Магазин', 'Shop')),
         actions: [
           Center(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 16),
+            child: Container(
+              margin: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(AppRadius.badge),
+                border: Border.all(color: c.border),
+              ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.diamond, color: Colors.cyanAccent, size: 20),
-                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.diamond_rounded,
+                    color: Color(0xFF38BDF8),
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
                   Text(
                     '${state.crystals}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                      color: Colors.cyanAccent,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: c.textPrimary,
                     ),
                   ),
                 ],
@@ -88,106 +126,127 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
             ),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: c.border),
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
           if (canRepair) ...[
-            _buildShopItem(
-              context: context,
-              title: 'Восстановить стрик (${state.lostStreakCount} дн.) 🔥',
-              description:
-                  'Верните сгоревший стрик в течение 48 часов и продолжите серию без потерь.',
-              price: logic.streakRepairCost,
-              icon: Icons.restore,
-              color: Colors.deepOrangeAccent,
+            _ShopItemCard(
+              title: s.t(
+                'Восстановить стрик (${state.lostStreakCount} дн.)',
+                'Repair Streak (${state.lostStreakCount}d)',
+              ),
+              description: s.t(
+                'Верните прерванную серию в течение 48 часов.',
+                'Restore your lost streak within 48 hours.',
+              ),
+              priceLabel: '${logic.streakRepairCost}',
+              icon: Icons.restore_rounded,
+              iconColor: c.primary,
               isBought: false,
               onBuy: () async {
                 final ok = await notifier.repairStreak();
                 if (!context.mounted) return;
-                _showMessage(context, ok, 'Стрик восстановлен! 🔥');
+                _showMessage(
+                  context,
+                  ok,
+                  s.t('Стрик восстановлен!', 'Streak repaired!'),
+                );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
           ],
-          _buildShopItem(
-            context: context,
-            title: 'Заморозка стрика 🛡️',
-            description:
-                'Спасает твой стрик, если ты пропустишь один день тренировок.',
-            price: 100,
-            icon: Icons.ac_unit,
-            color: Colors.lightBlueAccent,
+          _ShopItemCard(
+            title: s.t('Заморозка стрика', 'Streak Freeze'),
+            description: s.t(
+              'Защищает стрик при пропуске 1 дня тренировок.',
+              'Protects your streak for 1 missed day.',
+            ),
+            priceLabel: '100',
+            icon: Icons.shield_outlined,
+            iconColor: const Color(0xFF38BDF8),
             isBought: false,
             onBuy: () async {
               final success = await notifier.buyItem('freeze');
               if (!context.mounted) return;
-              _showMessage(context, success, 'Заморозка куплена!');
+              _showMessage(
+                context,
+                success,
+                s.t('Заморозка куплена', 'Streak Freeze purchased'),
+              );
             },
           ),
-          const SizedBox(height: 16),
-          _buildShopItem(
-            context: context,
-            title: 'Двойной опыт (одна тренировка) ⚡',
-            description:
-                'Следующая тренировка принесёт в 2 раза больше XP.',
-            price: 150,
-            icon: Icons.flash_on,
-            color: Colors.amberAccent,
+          const SizedBox(height: 12),
+          _ShopItemCard(
+            title: s.t('Двойной опыт (2x XP)', '2x XP Boost'),
+            description: s.t(
+              'Следующая тренировка принесёт в 2 раза больше XP.',
+              'Double XP for your next workout.',
+            ),
+            priceLabel: '150',
+            icon: Icons.bolt_rounded,
+            iconColor: c.warning,
             isBought: state.hasXpBoost,
+            boughtLabel: s.t('Активно', 'Active'),
             onBuy: () async {
               final success = await notifier.buyItem('xp_boost');
               if (!context.mounted) return;
-              _showMessage(context, success, 'Буст активирован!');
+              _showMessage(
+                context,
+                success,
+                s.t('Буст 2x XP активирован', '2x XP Boost activated'),
+              );
             },
           ),
           if (!isPro) ...[
-            const SizedBox(height: 16),
-            Container(
+            const SizedBox(height: 12),
+            AppCard(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E1E1E),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.cyanAccent.withValues(alpha: 0.4),
-                ),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
-                          color: Colors.cyanAccent.withValues(alpha: 0.18),
-                          shape: BoxShape.circle,
+                          color: const Color(0xFF38BDF8)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(11),
                         ),
                         child: const Icon(
-                          Icons.play_circle_outline,
-                          color: Colors.cyanAccent,
-                          size: 28,
+                          Icons.play_circle_outline_rounded,
+                          color: Color(0xFF38BDF8),
+                          size: 24,
                         ),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Бесплатные кристаллы 💎',
+                            Text(
+                              s.t('Бесплатные кристаллы', 'Free Crystals'),
                               style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: c.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             Text(
-                              'Посмотрите короткое видео и получите +${logic.rewardedAdCrystals} 💎 (осталось сегодня: $adsLeft)',
-                              style: const TextStyle(
+                              s.t(
+                                'Короткое видео · +${logic.rewardedAdCrystals} (осталось сегодня: $adsLeft)',
+                                'Short video · +${logic.rewardedAdCrystals} (left today: $adsLeft)',
+                              ),
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.white54,
+                                color: c.textSecondary,
                               ),
                             ),
                           ],
@@ -195,18 +254,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.cyanAccent,
-                        side: const BorderSide(color: Colors.cyanAccent),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
                       onPressed: (adsLeft <= 0 || _loadingAd)
                           ? null
                           : _watchAdForCrystals,
@@ -218,10 +269,14 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                             )
                           : Text(
                               adsLeft > 0
-                                  ? 'Посмотреть видео → +${logic.rewardedAdCrystals} 💎'
-                                  : 'Лимит на сегодня исчерпан',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold),
+                                  ? s.t(
+                                      'Смотреть (+${logic.rewardedAdCrystals})',
+                                      'Watch (+${logic.rewardedAdCrystals})',
+                                    )
+                                  : s.t(
+                                      'Лимит на сегодня исчерпан',
+                                      'Daily limit reached',
+                                    ),
                             ),
                     ),
                   ),
@@ -233,90 +288,101 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       ),
     );
   }
+}
 
-  void _showMessage(BuildContext context, bool success, String successMsg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(success ? successMsg : 'Недостаточно кристаллов!'),
-        backgroundColor: success ? Colors.green : Colors.redAccent,
-      ),
-    );
-  }
+class _ShopItemCard extends StatelessWidget {
+  final String title;
+  final String description;
+  final String priceLabel;
+  final IconData icon;
+  final Color iconColor;
+  final bool isBought;
+  final String? boughtLabel;
+  final VoidCallback onBuy;
 
-  Widget _buildShopItem({
-    required BuildContext context,
-    required String title,
-    required String description,
-    required int price,
-    required IconData icon,
-    required Color color,
-    required bool isBought,
-    required VoidCallback onBuy,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey[850]!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  const _ShopItemCard({
+    required this.title,
+    required this.description,
+    required this.priceLabel,
+    required this.icon,
+    required this.iconColor,
+    required this.isBought,
+    this.boughtLabel,
+    required this.onBuy,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: color, size: 28),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.white54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isBought ? Colors.grey[800] : widget.primaryColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: isBought ? null : onBuy,
-              child: Text(
-                isBought ? 'Уже активно' : 'Купить за $price 💎',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
             ),
+            child: Icon(icon, color: iconColor, size: 24),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.textSecondary,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          ElevatedButton(
+            onPressed: isBought ? null : onBuy,
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(74, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              backgroundColor: isBought ? c.surfaceElevated : c.primary,
+              foregroundColor: isBought ? c.textMuted : Colors.white,
+            ),
+            child: isBought
+                ? Text(
+                    boughtLabel ?? 'OK',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.diamond_rounded, size: 13),
+                      const SizedBox(width: 4),
+                      Text(
+                        priceLabel,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),

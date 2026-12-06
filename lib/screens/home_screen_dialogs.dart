@@ -1,3 +1,4 @@
+// ignore_for_file: unused_element
 part of 'home_screen.dart';
 
 // Диалоги: заметка, новый уровень, достижение, сундук.

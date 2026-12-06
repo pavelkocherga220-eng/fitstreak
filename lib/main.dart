@@ -12,6 +12,7 @@ import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
 import 'models/user_profile.dart';
 import 'providers/streak_provider.dart';
+import 'providers/theme_provider.dart';
 import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
@@ -20,6 +21,7 @@ import 'services/remote_config_service.dart';
 import 'services/storage_service.dart';
 import 'services/subscription_service.dart';
 import 'sound/sound_player.dart';
+import 'theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,34 +69,27 @@ class FitStreakApp extends ConsumerStatefulWidget {
 }
 
 class _FitStreakAppState extends ConsumerState<FitStreakApp> {
-  static const String _themeKey = 'theme_index';
   static const String _disclaimerKey = 'disclaimer_accepted';
   static const String _onboardingKey = 'onboarding_completed';
 
-  int _selectedThemeIndex = 0;
   bool _disclaimerAccepted = false;
   bool _onboardingCompleted = false;
   bool _autoStartIntro = false;
   bool _prefsLoaded = false;
 
-  final List<AppThemeData> _themes = const [
+  // Обратная совместимость для экранов, которые переводятся на AppTheme пошагово.
+  static const List<AppThemeData> _legacyThemes = [
     AppThemeData(
-      name: 'Классический огонь 🔥',
-      primary: Colors.orange,
-      secondary: Colors.deepOrange,
-      background: Color(0xFF121212),
+      name: 'Dark',
+      primary: AppColors.primary,
+      secondary: AppColors.success,
+      background: AppColors.darkBg,
     ),
     AppThemeData(
-      name: 'Неоновый киберпанк ⚡',
-      primary: Colors.purpleAccent,
-      secondary: Colors.cyanAccent,
-      background: Color(0xFF0F0C1B),
-    ),
-    AppThemeData(
-      name: 'Лесная свежесть 🌿',
-      primary: Colors.teal,
-      secondary: Colors.green,
-      background: Color(0xFF0A140E),
+      name: 'Light',
+      primary: AppColors.primary,
+      secondary: AppColors.success,
+      background: AppColors.lightBg,
     ),
   ];
 
@@ -109,11 +104,9 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
     try {
       final box = await StorageService.open();
       if (!mounted) return;
-      final savedTheme = (box.get(_themeKey) as int?) ?? 0;
       final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
       final onboarded = (box.get(_onboardingKey) as bool?) ?? false;
       setState(() {
-        _selectedThemeIndex = savedTheme.clamp(0, _themes.length - 1);
         _disclaimerAccepted = accepted;
         _onboardingCompleted = onboarded;
         _prefsLoaded = true;
@@ -139,10 +132,9 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
     required TimeOfDay reminderTime,
     required bool startIntroWorkout,
   }) async {
-    await ref.read(streakProvider.notifier).completeOnboarding(
-          profile: profile,
-          reminderTime: reminderTime,
-        );
+    await ref
+        .read(streakProvider.notifier)
+        .completeOnboarding(profile: profile, reminderTime: reminderTime);
     try {
       await scheduleReminders([reminderTime]);
     } catch (e) {
@@ -161,67 +153,54 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
     });
   }
 
-  Future<void> _changeTheme(int index) async {
-    final clamped = index.clamp(0, _themes.length - 1);
-    setState(() => _selectedThemeIndex = clamped);
-    try {
-      final box = await StorageService.open();
-      await box.put(_themeKey, clamped);
-    } catch (e) {
-      debugPrint('theme save error: $e');
-    }
+  void _onThemeIndexChanged(int index) {
+    final mode = index == 1 ? ThemeMode.light : ThemeMode.dark;
+    ref.read(themeModeProvider.notifier).setThemeMode(mode);
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentTheme = _themes[_selectedThemeIndex];
+    final appLocale = ref.watch(localeProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final selectedIndex = themeMode == ThemeMode.light ? 1 : 0;
+    final currentTheme = _legacyThemes[selectedIndex];
 
     Widget home;
     if (!_prefsLoaded) {
-      home = const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      home = const Scaffold(body: Center(child: CircularProgressIndicator()));
     } else if (!_disclaimerAccepted) {
       home = DisclaimerScreen(
-        primaryColor: currentTheme.primary,
+        primaryColor: AppColors.primary,
         onAccepted: _acceptDisclaimer,
       );
     } else if (!_onboardingCompleted) {
       home = OnboardingScreen(
-        primaryColor: currentTheme.primary,
+        primaryColor: AppColors.primary,
         onCompleted: _completeOnboarding,
       );
     } else {
       home = MainShell(
         currentTheme: currentTheme,
-        themes: _themes,
-        selectedThemeIndex: _selectedThemeIndex,
-        onThemeChanged: _changeTheme,
+        themes: _legacyThemes,
+        selectedThemeIndex: selectedIndex,
+        onThemeChanged: _onThemeIndexChanged,
         autoStartIntroWorkout: _autoStartIntro,
       );
     }
-
-    final appLocale = ref.watch(localeProvider);
 
     return MaterialApp(
       title: 'FitStreak',
       debugShowCheckedModeBanner: false,
       locale: appLocale,
-      supportedLocales: const [
-        Locale('ru'),
-        Locale('en'),
-      ],
+      supportedLocales: const [Locale('ru'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: currentTheme.background,
-        primaryColor: currentTheme.primary,
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
       home: home,
     );
   }
