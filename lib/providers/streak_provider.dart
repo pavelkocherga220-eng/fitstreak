@@ -19,6 +19,7 @@ import '../models/workout_session.dart';
 import '../services/analytics_service.dart';
 import '../services/backend_service.dart';
 import '../services/notification_service.dart';
+import '../services/review_service.dart';
 import '../services/storage_service.dart';
 
 final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
@@ -617,6 +618,7 @@ class StreakNotifier extends Notifier<StreakState> {
     await saveAll();
     // Синхронизируем тренировку через серверную функцию (или кладём в оффлайн-очередь)
     unawaited(BackendService.completeWorkout(seconds: seconds, type: type));
+    unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
     if (!kIsWeb) {
       try {

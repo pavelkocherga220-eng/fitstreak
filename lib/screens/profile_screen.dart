@@ -551,6 +551,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     const Divider(height: 1, color: Colors.black26),
                     ListTile(
+                      leading: const Icon(Icons.bug_report_outlined, color: Colors.orangeAccent),
+                      title: const Text('Сообщить об ошибке', style: TextStyle(color: Colors.white)),
+                      trailing: const Icon(Icons.mail_outline, color: Colors.white54, size: 18),
+                      onTap: () => _openUrl(LegalConfig.bugReportUri),
+                    ),
+                    const Divider(height: 1, color: Colors.black26),
+                    ListTile(
                       leading: const Icon(Icons.privacy_tip_outlined, color: Colors.white70),
                       title: const Text('Политика конфиденциальности', style: TextStyle(color: Colors.white)),
                       trailing: const Icon(Icons.open_in_new, color: Colors.white54, size: 18),

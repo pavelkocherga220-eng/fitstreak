@@ -1,0 +1,252 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,62 @@
++name: FitStreak CI / Release
++
++on:
++  push:
++    branches: [ main ]
++    tags: [ 'v*' ]
++  pull_request:
++    branches: [ main ]
++
++jobs:
++  analyze_and_test:
++    name: Analyze & Test
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Setup Flutter
++        uses: subosito/flutter-action@v2
++        with:
++          channel: stable
++          cache: true
++
++      - name: Install dependencies
++        run: flutter pub get
++
++      - name: Analyze
++        run: flutter analyze --no-fatal-infos
++
++      - name: Run tests
++        run: flutter test
++
++  build_android_bundle:
++    name: Build Release AAB
++    needs: analyze_and_test
++    if: startsWith(github.ref, 'refs/tags/v')
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Setup Java 17
++        uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: '17'
++
++      - name: Setup Flutter
++        uses: subosito/flutter-action@v2
++        with:
++          channel: stable
++          cache: true
++
++      - name: Install dependencies
++        run: flutter pub get
++
++      - name: Build Android App Bundle
++        run: flutter build appbundle --release
++
++      - name: Upload AAB artifact
++        uses: actions/upload-artifact@v4
++        with:
++          name: fitstreak-release-aab
++          path: build/app/outputs/bundle/release/app-release.aab
+diff --git a/lib/config/legal_config.dart b/lib/config/legal_config.dart
+--- a/lib/config/legal_config.dart
++++ b/lib/config/legal_config.dart
+@@ -15,4 +15,16 @@
+   static final Uri accountDeletionUrl = Uri.parse(
+     'https://pavelkocherga220-eng.github.io/fitstreak/delete-account.html',
+   );
++
++  static const String supportEmail = 'support@fitstreak.app';
++
++  static Uri get bugReportUri => Uri(
++        scheme: 'mailto',
++        path: supportEmail,
++        queryParameters: {
++          'subject': 'FitStreak v$appVersion — Сообщение об ошибке',
++          'body': 'Опишите проблему и шаги для её воспроизведения:
++',
++        },
++      );
+ }
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -19,6 +19,7 @@
+ import '../services/analytics_service.dart';
+ import '../services/backend_service.dart';
+ import '../services/notification_service.dart';
++import '../services/review_service.dart';
+ import '../services/storage_service.dart';
+ 
+ final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
+@@ -617,6 +618,7 @@
+     await saveAll();
+     // Синхронизируем тренировку через серверную функцию (или кладём в оффлайн-очередь)
+     unawaited(BackendService.completeWorkout(seconds: seconds, type: type));
++    unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
+     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
+     if (!kIsWeb) {
+       try {
+diff --git a/lib/screens/profile_screen.dart b/lib/screens/profile_screen.dart
+--- a/lib/screens/profile_screen.dart
++++ b/lib/screens/profile_screen.dart
+@@ -551,6 +551,13 @@
+                     ),
+                     const Divider(height: 1, color: Colors.black26),
+                     ListTile(
++                      leading: const Icon(Icons.bug_report_outlined, color: Colors.orangeAccent),
++                      title: const Text('Сообщить об ошибке', style: TextStyle(color: Colors.white)),
++                      trailing: const Icon(Icons.mail_outline, color: Colors.white54, size: 18),
++                      onTap: () => _openUrl(LegalConfig.bugReportUri),
++                    ),
++                    const Divider(height: 1, color: Colors.black26),
++                    ListTile(
+                       leading: const Icon(Icons.privacy_tip_outlined, color: Colors.white70),
+                       title: const Text('Политика конфиденциальности', style: TextStyle(color: Colors.white)),
+                       trailing: const Icon(Icons.open_in_new, color: Colors.white54, size: 18),
+diff --git a/lib/services/review_service.dart b/lib/services/review_service.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/services/review_service.dart
+@@ -0,0 +1,39 @@
++import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
++import 'package:in_app_review/in_app_review.dart';
++
++import 'storage_service.dart';
++
++/// Запрос оценки приложения в Google Play после 3-й завершённой тренировки.
++class ReviewService {
++  static const String _requestedKey = 'in_app_review_requested';
++  static const int triggerWorkoutCount = 3;
++
++  static bool shouldRequestReview({
++    required int totalWorkouts,
++    required bool alreadyRequested,
++  }) {
++    return !alreadyRequested && totalWorkouts >= triggerWorkoutCount;
++  }
++
++  static Future<void> maybeRequestReview(int totalWorkouts) async {
++    if (kIsWeb) return;
++    try {
++      final box = await StorageService.open();
++      final alreadyRequested = (box.get(_requestedKey) as bool?) ?? false;
++      if (!shouldRequestReview(
++        totalWorkouts: totalWorkouts,
++        alreadyRequested: alreadyRequested,
++      )) {
++        return;
++      }
++
++      final review = InAppReview.instance;
++      if (await review.isAvailable()) {
++        await review.requestReview();
++        await box.put(_requestedKey, true);
++      }
++    } catch (e) {
++      debugPrint('InAppReview error: $e');
++    }
++  }
++}
+diff --git a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -57,6 +57,7 @@
+   url_launcher: ^6.3.1
+   purchases_flutter: ^8.2.0
+   google_mobile_ads: ^5.2.0
++  in_app_review: ^2.0.9
+ 
+ dev_dependencies:
+   flutter_test:
+@@ -68,6 +69,8 @@
+   # package. See that file for information about deactivating specific lint
+   # rules and activating additional ones.
+   flutter_lints: ^6.0.0
++  flutter_launcher_icons: ^0.14.1
++  flutter_native_splash: ^2.4.2
+ 
+ # For information on the generic Dart part of this file, see the
+ # following page: https://dart.dev/tools/pub/pubspec
+@@ -108,3 +111,19 @@
+   #
+   # For details regarding fonts from package dependencies,
+   # see https://flutter.dev/to/font-from-package
++
++# Конфигурация адаптивной иконки (запуск: dart run flutter_launcher_icons)
++flutter_launcher_icons:
++  android: true
++  ios: true
++  image_path: "web/icons/Icon-512.png"
++  adaptive_icon_background: "#121212"
++  adaptive_icon_foreground: "web/icons/Icon-512.png"
++
++# Конфигурация нативного Splash Screen (запуск: dart run flutter_native_splash:create)
++flutter_native_splash:
++  color: "#121212"
++  image: "web/icons/Icon-512.png"
++  android_12:
++    color: "#121212"
++    image: "web/icons/Icon-512.png"
+diff --git a/test/polish_and_review_test.dart b/test/polish_and_review_test.dart
+new file mode 100644
+--- /dev/null
++++ b/test/polish_and_review_test.dart
+@@ -0,0 +1,40 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:fitstreak/config/legal_config.dart';
++import 'package:fitstreak/services/review_service.dart';
++
++void main() {
++  group('ReviewService', () {
++    test('запрашивает оценку только начиная с 3-й тренировки и ровно один раз', () {
++      expect(
++        ReviewService.shouldRequestReview(
++          totalWorkouts: 2,
++          alreadyRequested: false,
++        ),
++        isFalse,
++      );
++      expect(
++        ReviewService.shouldRequestReview(
++          totalWorkouts: 3,
++          alreadyRequested: false,
++        ),
++        isTrue,
++      );
++      expect(
++        ReviewService.shouldRequestReview(
++          totalWorkouts: 10,
++          alreadyRequested: true,
++        ),
++        isFalse,
++      );
++    });
++  });
++
++  group('LegalConfig.bugReportUri', () {
++    test('формирует корректную mailto-ссылку с версией приложения', () {
++      final uri = LegalConfig.bugReportUri;
++      expect(uri.scheme, 'mailto');
++      expect(uri.path, LegalConfig.supportEmail);
++      expect(uri.queryParameters['subject'], contains(LegalConfig.appVersion));
++    });
++  });
++}

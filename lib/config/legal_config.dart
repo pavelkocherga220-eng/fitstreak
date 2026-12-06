@@ -15,4 +15,15 @@ class LegalConfig {
   static final Uri accountDeletionUrl = Uri.parse(
     'https://pavelkocherga220-eng.github.io/fitstreak/delete-account.html',
   );
+
+  static const String supportEmail = 'support@fitstreak.app';
+
+  static Uri get bugReportUri => Uri(
+        scheme: 'mailto',
+        path: supportEmail,
+        queryParameters: {
+          'subject': 'FitStreak v$appVersion — Сообщение об ошибке',
+          'body': 'Опишите проблему и шаги для её воспроизведения:\n',
+        },
+      );
 }
