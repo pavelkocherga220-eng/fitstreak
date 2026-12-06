@@ -100,3 +100,24 @@ DateTime nextReminderDate(
   }
   return todayTarget;
 }
+
+/// Стоимость восстановления сгоревшего стрика в кристаллах.
+const int streakRepairCost = 200;
+
+/// Окно восстановления сгоревшего стрика (48 часов).
+const Duration streakRepairWindow = Duration(hours: 48);
+
+/// Награда за просмотр одного Rewarded-видео и дневной лимит.
+const int rewardedAdCrystals = 25;
+const int maxRewardedAdsPerDay = 2;
+
+/// Можно ли восстановить недавно сгоревший стрик.
+bool canRepairStreak({
+  required int lostStreak,
+  required DateTime? lostAt,
+  required DateTime now,
+}) {
+  if (lostStreak <= 0 || lostAt == null) return false;
+  final elapsed = now.difference(lostAt);
+  return !elapsed.isNegative && elapsed <= streakRepairWindow;
+}

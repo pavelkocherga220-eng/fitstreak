@@ -359,12 +359,17 @@ class StreakNotifier extends Notifier<StreakState> {
       final newPlanned = Map<int, String>.from(state.plannedWorkouts);
       if (gap.streakLost) newPlanned.clear();
 
+      final prevStreak = state.streakCount;
       state = state.copyWith(
         streakCount: newStreak,
         streakFreezes: newFreezes,
         plannedWorkouts: newPlanned,
         lastGapProcessedDate: today,
         todayWorkoutsCount: 0,
+        lostStreakCount:
+            (gap.streakLost && prevStreak > 0) ? prevStreak : state.lostStreakCount,
+        streakLostAt:
+            (gap.streakLost && prevStreak > 0) ? DateTime.now() : state.streakLostAt,
       );
       saveAll();
     } else if (state.lastGapProcessedDate == null ||
@@ -671,6 +676,54 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     return false;
+  }
+
+  bool get canRepairStreak => logic.canRepairStreak(
+        lostStreak: state.lostStreakCount,
+        lostAt: state.streakLostAt,
+        now: DateTime.now(),
+      );
+
+  /// Восстанавливает сгоревший стрик за кристаллы (в течение 48 часов).
+  Future<bool> repairStreak() async {
+    if (!canRepairStreak || state.crystals < logic.streakRepairCost) {
+      return false;
+    }
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
+    state = state.copyWith(
+      crystals: state.crystals - logic.streakRepairCost,
+      streakCount: state.lostStreakCount,
+      lostStreakCount: 0,
+      clearStreakLostAt: true,
+      lastCompletionDate: yesterday,
+      lastGapProcessedDate: DateTime.utc(now.year, now.month, now.day),
+    );
+    await saveAll();
+    return true;
+  }
+
+  int get remainingAdRewardsToday {
+    final now = DateTime.now();
+    final todayKey = '${now.year}-${now.month}-${now.day}';
+    final used = state.adRewardsDate == todayKey ? state.adRewardsCount : 0;
+    return (logic.maxRewardedAdsPerDay - used).clamp(0, logic.maxRewardedAdsPerDay);
+  }
+
+  /// Начисляет +25 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
+  Future<bool> claimAdReward() async {
+    if (remainingAdRewardsToday <= 0) return false;
+    final now = DateTime.now();
+    final todayKey = '${now.year}-${now.month}-${now.day}';
+    final used = state.adRewardsDate == todayKey ? state.adRewardsCount : 0;
+
+    state = state.copyWith(
+      crystals: state.crystals + logic.rewardedAdCrystals,
+      adRewardsDate: todayKey,
+      adRewardsCount: used + 1,
+    );
+    await saveAll();
+    return true;
   }
 
   // ============================================================

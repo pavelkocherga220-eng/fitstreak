@@ -6,7 +6,9 @@ import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/subscription_service.dart';
+import '../logic/streak_logic.dart' as logic;
 import 'paywall_screen.dart';
+import 'shop_screen.dart';
 import 'workout_player_screen.dart';
 
 /// Главная вкладка «Путь» в стиле Duolingo: карта уроков активного курса
@@ -270,6 +272,63 @@ class PathScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 16),
+
+              if (ref.read(streakProvider.notifier).canRepairStreak) ...[
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ShopScreen(
+                        primaryColor: primaryColor,
+                        secondaryColor: secondaryColor,
+                      ),
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.deepOrange.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.deepOrangeAccent),
+                    ),
+                    child: Row(
+                      children: [
+                        const CircleAvatar(
+                          backgroundColor: Colors.deepOrangeAccent,
+                          child: Icon(Icons.restore, color: Colors.white),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Стрик ${state.lostStreakCount} дн. сгорел!',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const Text(
+                                'Можно восстановить за ${logic.streakRepairCost} 💎 (48 ч)',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right,
+                            color: Colors.deepOrangeAccent),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               // Аварийная 2-минутка
               InkWell(

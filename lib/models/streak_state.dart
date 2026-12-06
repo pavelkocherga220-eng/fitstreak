@@ -38,6 +38,10 @@ class StreakState {
   final Set<String> completedLessonIds;
   final UserProfile userProfile;
   final String leagueDivision;
+  final int lostStreakCount;
+  final DateTime? streakLostAt;
+  final String adRewardsDate;
+  final int adRewardsCount;
 
   const StreakState({
     this.streakCount = 0,
@@ -72,6 +76,10 @@ class StreakState {
     this.completedLessonIds = const {},
     this.userProfile = const UserProfile(),
     this.leagueDivision = 'bronze',
+    this.lostStreakCount = 0,
+    this.streakLostAt,
+    this.adRewardsDate = '',
+    this.adRewardsCount = 0,
   });
 
   StreakState copyWith({
@@ -107,6 +115,11 @@ class StreakState {
     Set<String>? completedLessonIds,
     UserProfile? userProfile,
     String? leagueDivision,
+    int? lostStreakCount,
+    DateTime? streakLostAt,
+    bool clearStreakLostAt = false,
+    String? adRewardsDate,
+    int? adRewardsCount,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -141,6 +154,10 @@ class StreakState {
       completedLessonIds: completedLessonIds ?? this.completedLessonIds,
       userProfile: userProfile ?? this.userProfile,
       leagueDivision: leagueDivision ?? this.leagueDivision,
+      lostStreakCount: lostStreakCount ?? this.lostStreakCount,
+      streakLostAt: clearStreakLostAt ? null : (streakLostAt ?? this.streakLostAt),
+      adRewardsDate: adRewardsDate ?? this.adRewardsDate,
+      adRewardsCount: adRewardsCount ?? this.adRewardsCount,
     );
   }
 
@@ -164,6 +181,10 @@ class StreakState {
         'completed_lesson_ids': completedLessonIds.toList(),
         'user_profile': userProfile.toJson(),
         'league_division': leagueDivision,
+        'lost_streak_count': lostStreakCount,
+        'streak_lost_at': streakLostAt?.toIso8601String(),
+        'ad_rewards_date': adRewardsDate,
+        'ad_rewards_count': adRewardsCount,
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -259,6 +280,12 @@ class StreakState {
             )
           : const UserProfile(),
       leagueDivision: (data['league_division'] as String?) ?? 'bronze',
+      lostStreakCount: ((data['lost_streak_count'] as num?)?.toInt() ?? 0).clamp(0, 10000),
+      streakLostAt: data['streak_lost_at'] != null
+          ? DateTime.tryParse(data['streak_lost_at'].toString())
+          : null,
+      adRewardsDate: (data['ad_rewards_date'] as String?) ?? '',
+      adRewardsCount: ((data['ad_rewards_count'] as num?)?.toInt() ?? 0).clamp(0, 10),
     );
   }
 }

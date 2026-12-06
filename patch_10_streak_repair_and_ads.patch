@@ -1,0 +1,740 @@
+diff --git a/lib/logic/streak_logic.dart b/lib/logic/streak_logic.dart
+--- a/lib/logic/streak_logic.dart
++++ b/lib/logic/streak_logic.dart
+@@ -100,3 +100,24 @@
+   }
+   return todayTarget;
+ }
++
++/// Стоимость восстановления сгоревшего стрика в кристаллах.
++const int streakRepairCost = 200;
++
++/// Окно восстановления сгоревшего стрика (48 часов).
++const Duration streakRepairWindow = Duration(hours: 48);
++
++/// Награда за просмотр одного Rewarded-видео и дневной лимит.
++const int rewardedAdCrystals = 25;
++const int maxRewardedAdsPerDay = 2;
++
++/// Можно ли восстановить недавно сгоревший стрик.
++bool canRepairStreak({
++  required int lostStreak,
++  required DateTime? lostAt,
++  required DateTime now,
++}) {
++  if (lostStreak <= 0 || lostAt == null) return false;
++  final elapsed = now.difference(lostAt);
++  return !elapsed.isNegative && elapsed <= streakRepairWindow;
++}
+diff --git a/lib/models/streak_state.dart b/lib/models/streak_state.dart
+--- a/lib/models/streak_state.dart
++++ b/lib/models/streak_state.dart
+@@ -38,6 +38,10 @@
+   final Set<String> completedLessonIds;
+   final UserProfile userProfile;
+   final String leagueDivision;
++  final int lostStreakCount;
++  final DateTime? streakLostAt;
++  final String adRewardsDate;
++  final int adRewardsCount;
+ 
+   const StreakState({
+     this.streakCount = 0,
+@@ -72,6 +76,10 @@
+     this.completedLessonIds = const {},
+     this.userProfile = const UserProfile(),
+     this.leagueDivision = 'bronze',
++    this.lostStreakCount = 0,
++    this.streakLostAt,
++    this.adRewardsDate = '',
++    this.adRewardsCount = 0,
+   });
+ 
+   StreakState copyWith({
+@@ -107,6 +115,11 @@
+     Set<String>? completedLessonIds,
+     UserProfile? userProfile,
+     String? leagueDivision,
++    int? lostStreakCount,
++    DateTime? streakLostAt,
++    bool clearStreakLostAt = false,
++    String? adRewardsDate,
++    int? adRewardsCount,
+   }) {
+     return StreakState(
+       streakCount: streakCount ?? this.streakCount,
+@@ -141,6 +154,10 @@
+       completedLessonIds: completedLessonIds ?? this.completedLessonIds,
+       userProfile: userProfile ?? this.userProfile,
+       leagueDivision: leagueDivision ?? this.leagueDivision,
++      lostStreakCount: lostStreakCount ?? this.lostStreakCount,
++      streakLostAt: clearStreakLostAt ? null : (streakLostAt ?? this.streakLostAt),
++      adRewardsDate: adRewardsDate ?? this.adRewardsDate,
++      adRewardsCount: adRewardsCount ?? this.adRewardsCount,
+     );
+   }
+ 
+@@ -164,6 +181,10 @@
+         'completed_lesson_ids': completedLessonIds.toList(),
+         'user_profile': userProfile.toJson(),
+         'league_division': leagueDivision,
++        'lost_streak_count': lostStreakCount,
++        'streak_lost_at': streakLostAt?.toIso8601String(),
++        'ad_rewards_date': adRewardsDate,
++        'ad_rewards_count': adRewardsCount,
+         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
+         'quest_date': questDate,
+         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
+@@ -259,6 +280,12 @@
+             )
+           : const UserProfile(),
+       leagueDivision: (data['league_division'] as String?) ?? 'bronze',
++      lostStreakCount: ((data['lost_streak_count'] as num?)?.toInt() ?? 0).clamp(0, 10000),
++      streakLostAt: data['streak_lost_at'] != null
++          ? DateTime.tryParse(data['streak_lost_at'].toString())
++          : null,
++      adRewardsDate: (data['ad_rewards_date'] as String?) ?? '',
++      adRewardsCount: ((data['ad_rewards_count'] as num?)?.toInt() ?? 0).clamp(0, 10),
+     );
+   }
+ }
+\ No newline at end of file
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -359,12 +359,17 @@
+       final newPlanned = Map<int, String>.from(state.plannedWorkouts);
+       if (gap.streakLost) newPlanned.clear();
+ 
++      final prevStreak = state.streakCount;
+       state = state.copyWith(
+         streakCount: newStreak,
+         streakFreezes: newFreezes,
+         plannedWorkouts: newPlanned,
+         lastGapProcessedDate: today,
+         todayWorkoutsCount: 0,
++        lostStreakCount:
++            (gap.streakLost && prevStreak > 0) ? prevStreak : state.lostStreakCount,
++        streakLostAt:
++            (gap.streakLost && prevStreak > 0) ? DateTime.now() : state.streakLostAt,
+       );
+       saveAll();
+     } else if (state.lastGapProcessedDate == null ||
+@@ -673,6 +678,54 @@
+     return false;
+   }
+ 
++  bool get canRepairStreak => logic.canRepairStreak(
++        lostStreak: state.lostStreakCount,
++        lostAt: state.streakLostAt,
++        now: DateTime.now(),
++      );
++
++  /// Восстанавливает сгоревший стрик за кристаллы (в течение 48 часов).
++  Future<bool> repairStreak() async {
++    if (!canRepairStreak || state.crystals < logic.streakRepairCost) {
++      return false;
++    }
++    final now = DateTime.now();
++    final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
++    state = state.copyWith(
++      crystals: state.crystals - logic.streakRepairCost,
++      streakCount: state.lostStreakCount,
++      lostStreakCount: 0,
++      clearStreakLostAt: true,
++      lastCompletionDate: yesterday,
++      lastGapProcessedDate: DateTime.utc(now.year, now.month, now.day),
++    );
++    await saveAll();
++    return true;
++  }
++
++  int get remainingAdRewardsToday {
++    final now = DateTime.now();
++    final todayKey = '${now.year}-${now.month}-${now.day}';
++    final used = state.adRewardsDate == todayKey ? state.adRewardsCount : 0;
++    return (logic.maxRewardedAdsPerDay - used).clamp(0, logic.maxRewardedAdsPerDay);
++  }
++
++  /// Начисляет +25 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
++  Future<bool> claimAdReward() async {
++    if (remainingAdRewardsToday <= 0) return false;
++    final now = DateTime.now();
++    final todayKey = '${now.year}-${now.month}-${now.day}';
++    final used = state.adRewardsDate == todayKey ? state.adRewardsCount : 0;
++
++    state = state.copyWith(
++      crystals: state.crystals + logic.rewardedAdCrystals,
++      adRewardsDate: todayKey,
++      adRewardsCount: used + 1,
++    );
++    await saveAll();
++    return true;
++  }
++
+   // ============================================================
+   // ПРОЧИЕ СЕТТЕРЫ
+   // ============================================================
+diff --git a/lib/screens/path_screen.dart b/lib/screens/path_screen.dart
+--- a/lib/screens/path_screen.dart
++++ b/lib/screens/path_screen.dart
+@@ -6,7 +6,9 @@
+ import '../providers/course_provider.dart';
+ import '../providers/streak_provider.dart';
+ import '../services/subscription_service.dart';
++import '../logic/streak_logic.dart' as logic;
+ import 'paywall_screen.dart';
++import 'shop_screen.dart';
+ import 'workout_player_screen.dart';
+ 
+ /// Главная вкладка «Путь» в стиле Duolingo: карта уроков активного курса
+@@ -271,6 +273,63 @@
+               ),
+               const SizedBox(height: 16),
+ 
++              if (ref.read(streakProvider.notifier).canRepairStreak) ...[
++                InkWell(
++                  borderRadius: BorderRadius.circular(14),
++                  onTap: () => Navigator.push(
++                    context,
++                    MaterialPageRoute(
++                      builder: (_) => ShopScreen(
++                        primaryColor: primaryColor,
++                        secondaryColor: secondaryColor,
++                      ),
++                    ),
++                  ),
++                  child: Container(
++                    padding: const EdgeInsets.all(14),
++                    decoration: BoxDecoration(
++                      color: Colors.deepOrange.withValues(alpha: 0.18),
++                      borderRadius: BorderRadius.circular(14),
++                      border: Border.all(color: Colors.deepOrangeAccent),
++                    ),
++                    child: Row(
++                      children: [
++                        const CircleAvatar(
++                          backgroundColor: Colors.deepOrangeAccent,
++                          child: Icon(Icons.restore, color: Colors.white),
++                        ),
++                        const SizedBox(width: 12),
++                        Expanded(
++                          child: Column(
++                            crossAxisAlignment: CrossAxisAlignment.start,
++                            children: [
++                              Text(
++                                'Стрик ${state.lostStreakCount} дн. сгорел!',
++                                style: const TextStyle(
++                                  color: Colors.white,
++                                  fontWeight: FontWeight.bold,
++                                  fontSize: 15,
++                                ),
++                              ),
++                              const Text(
++                                'Можно восстановить за ${logic.streakRepairCost} 💎 (48 ч)',
++                                style: TextStyle(
++                                  color: Colors.white70,
++                                  fontSize: 12,
++                                ),
++                              ),
++                            ],
++                          ),
++                        ),
++                        const Icon(Icons.chevron_right,
++                            color: Colors.deepOrangeAccent),
++                      ],
++                    ),
++                  ),
++                ),
++                const SizedBox(height: 16),
++              ],
++
+               // Аварийная 2-минутка
+               InkWell(
+                 borderRadius: BorderRadius.circular(14),
+diff --git a/lib/screens/shop_screen.dart b/lib/screens/shop_screen.dart
+--- a/lib/screens/shop_screen.dart
++++ b/lib/screens/shop_screen.dart
+@@ -1,17 +1,65 @@
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++import '../logic/streak_logic.dart' as logic;
+ import '../providers/streak_provider.dart';
++import '../services/ad_service.dart';
++import '../services/subscription_service.dart';
+ 
+-class ShopScreen extends ConsumerWidget {
++class ShopScreen extends ConsumerStatefulWidget {
+   final Color primaryColor;
+   final Color secondaryColor;
+ 
+-  const ShopScreen({super.key, required this.primaryColor, required this.secondaryColor});
++  const ShopScreen({
++    super.key,
++    required this.primaryColor,
++    required this.secondaryColor,
++  });
+ 
+   @override
+-  Widget build(BuildContext context, WidgetRef ref) {
++  ConsumerState<ShopScreen> createState() => _ShopScreenState();
++}
++
++class _ShopScreenState extends ConsumerState<ShopScreen> {
++  bool _loadingAd = false;
++
++  Future<void> _watchAdForCrystals() async {
++    if (_loadingAd) return;
++    setState(() => _loadingAd = true);
++    final messenger = ScaffoldMessenger.of(context);
++    try {
++      final earned = await AdService.showRewardedAd();
++      if (!mounted) return;
++      if (earned) {
++        final credited =
++            await ref.read(streakProvider.notifier).claimAdReward();
++        if (credited) {
++          messenger.showSnackBar(
++            const SnackBar(
++              content: Text('+${logic.rewardedAdCrystals} 💎 начислено!'),
++              backgroundColor: Colors.green,
++            ),
++          );
++        }
++      } else {
++        messenger.showSnackBar(
++          const SnackBar(
++            content: Text('Видео недоступно или просмотр не завершён.'),
++          ),
++        );
++      }
++    } finally {
++      if (mounted) setState(() => _loadingAd = false);
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
+     final state = ref.watch(streakProvider);
+     final notifier = ref.read(streakProvider.notifier);
++    final isPro = ref.watch(subscriptionProvider).isPro;
++    final canRepair = notifier.canRepairStreak;
++    final adsLeft = notifier.remainingAdRewardsToday;
+ 
+     return Scaffold(
+       backgroundColor: const Color(0xFF121212),
+@@ -27,7 +75,14 @@
+                 children: [
+                   const Icon(Icons.diamond, color: Colors.cyanAccent, size: 20),
+                   const SizedBox(width: 4),
+-                  Text('${state.crystals}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.cyanAccent)),
++                  Text(
++                    '${state.crystals}',
++                    style: const TextStyle(
++                      fontWeight: FontWeight.bold,
++                      fontSize: 18,
++                      color: Colors.cyanAccent,
++                    ),
++                  ),
+                 ],
+               ),
+             ),
+@@ -37,17 +92,36 @@
+       body: ListView(
+         padding: const EdgeInsets.all(24),
+         children: [
++          if (canRepair) ...[
++            _buildShopItem(
++              context: context,
++              title: 'Восстановить стрик (${state.lostStreakCount} дн.) 🔥',
++              description:
++                  'Верните сгоревший стрик в течение 48 часов и продолжите серию без потерь.',
++              price: logic.streakRepairCost,
++              icon: Icons.restore,
++              color: Colors.deepOrangeAccent,
++              isBought: false,
++              onBuy: () async {
++                final ok = await notifier.repairStreak();
++                if (!context.mounted) return;
++                _showMessage(context, ok, 'Стрик восстановлен! 🔥');
++              },
++            ),
++            const SizedBox(height: 16),
++          ],
+           _buildShopItem(
+             context: context,
+             title: 'Заморозка стрика 🛡️',
+-            description: 'Спасает твой стрик, если ты пропустишь один день тренировок.',
++            description:
++                'Спасает твой стрик, если ты пропустишь один день тренировок.',
+             price: 100,
+             icon: Icons.ac_unit,
+             color: Colors.lightBlueAccent,
+             isBought: false,
+             onBuy: () async {
+               final success = await notifier.buyItem('freeze');
+-              if (!context.mounted) return; // <-- ПРОВЕРКА
++              if (!context.mounted) return;
+               _showMessage(context, success, 'Заморозка куплена!');
+             },
+           ),
+@@ -55,17 +129,106 @@
+           _buildShopItem(
+             context: context,
+             title: 'Двойной опыт (одна тренировка) ⚡',
+-            description: 'Следующая тренировка принесет в 2 раза больше XP.',
++            description:
++                'Следующая тренировка принесёт в 2 раза больше XP.',
+             price: 150,
+             icon: Icons.flash_on,
+             color: Colors.amberAccent,
+             isBought: state.hasXpBoost,
+             onBuy: () async {
+               final success = await notifier.buyItem('xp_boost');
+-              if (!context.mounted) return; // <-- ПРОВЕРКА
++              if (!context.mounted) return;
+               _showMessage(context, success, 'Буст активирован!');
+             },
+           ),
++          if (!isPro) ...[
++            const SizedBox(height: 16),
++            Container(
++              padding: const EdgeInsets.all(16),
++              decoration: BoxDecoration(
++                color: const Color(0xFF1E1E1E),
++                borderRadius: BorderRadius.circular(16),
++                border: Border.all(
++                  color: Colors.cyanAccent.withValues(alpha: 0.4),
++                ),
++              ),
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Row(
++                    children: [
++                      Container(
++                        padding: const EdgeInsets.all(12),
++                        decoration: BoxDecoration(
++                          color: Colors.cyanAccent.withValues(alpha: 0.18),
++                          shape: BoxShape.circle,
++                        ),
++                        child: const Icon(
++                          Icons.play_circle_outline,
++                          color: Colors.cyanAccent,
++                          size: 28,
++                        ),
++                      ),
++                      const SizedBox(width: 16),
++                      Expanded(
++                        child: Column(
++                          crossAxisAlignment: CrossAxisAlignment.start,
++                          children: [
++                            const Text(
++                              'Бесплатные кристаллы 💎',
++                              style: TextStyle(
++                                fontSize: 16,
++                                fontWeight: FontWeight.bold,
++                                color: Colors.white,
++                              ),
++                            ),
++                            const SizedBox(height: 4),
++                            Text(
++                              'Посмотрите короткое видео и получите +${logic.rewardedAdCrystals} 💎 (осталось сегодня: $adsLeft)',
++                              style: const TextStyle(
++                                fontSize: 12,
++                                color: Colors.white54,
++                              ),
++                            ),
++                          ],
++                        ),
++                      ),
++                    ],
++                  ),
++                  const SizedBox(height: 16),
++                  SizedBox(
++                    width: double.infinity,
++                    child: OutlinedButton(
++                      style: OutlinedButton.styleFrom(
++                        foregroundColor: Colors.cyanAccent,
++                        side: const BorderSide(color: Colors.cyanAccent),
++                        padding: const EdgeInsets.symmetric(vertical: 12),
++                        shape: RoundedRectangleBorder(
++                          borderRadius: BorderRadius.circular(12),
++                        ),
++                      ),
++                      onPressed: (adsLeft <= 0 || _loadingAd)
++                          ? null
++                          : _watchAdForCrystals,
++                      child: _loadingAd
++                          ? const SizedBox(
++                              width: 18,
++                              height: 18,
++                              child: CircularProgressIndicator(strokeWidth: 2),
++                            )
++                          : Text(
++                              adsLeft > 0
++                                  ? 'Посмотреть видео → +${logic.rewardedAdCrystals} 💎'
++                                  : 'Лимит на сегодня исчерпан',
++                              style:
++                                  const TextStyle(fontWeight: FontWeight.bold),
++                            ),
++                    ),
++                  ),
++                ],
++              ),
++            ),
++          ],
+         ],
+       ),
+     );
+@@ -104,7 +267,10 @@
+             children: [
+               Container(
+                 padding: const EdgeInsets.all(12),
+-                decoration: BoxDecoration(color: color.withValues(alpha: 0.2), shape: BoxShape.circle),
++                decoration: BoxDecoration(
++                  color: color.withValues(alpha: 0.2),
++                  shape: BoxShape.circle,
++                ),
+                 child: Icon(icon, color: color, size: 28),
+               ),
+               const SizedBox(width: 16),
+@@ -112,9 +278,22 @@
+                 child: Column(
+                   crossAxisAlignment: CrossAxisAlignment.start,
+                   children: [
+-                    Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
++                    Text(
++                      title,
++                      style: const TextStyle(
++                        fontSize: 16,
++                        fontWeight: FontWeight.bold,
++                        color: Colors.white,
++                      ),
++                    ),
+                     const SizedBox(height: 4),
+-                    Text(description, style: const TextStyle(fontSize: 12, color: Colors.white54)),
++                    Text(
++                      description,
++                      style: const TextStyle(
++                        fontSize: 12,
++                        color: Colors.white54,
++                      ),
++                    ),
+                   ],
+                 ),
+               ),
+@@ -125,10 +304,12 @@
+             width: double.infinity,
+             child: ElevatedButton(
+               style: ElevatedButton.styleFrom(
+-                backgroundColor: isBought ? Colors.grey[800] : primaryColor,
++                backgroundColor: isBought ? Colors.grey[800] : widget.primaryColor,
+                 foregroundColor: Colors.white,
+                 padding: const EdgeInsets.symmetric(vertical: 12),
+-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
++                shape: RoundedRectangleBorder(
++                  borderRadius: BorderRadius.circular(12),
++                ),
+               ),
+               onPressed: isBought ? null : onBuy,
+               child: Text(
+@@ -141,4 +322,4 @@
+       ),
+     );
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/lib/services/ad_service.dart b/lib/services/ad_service.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/services/ad_service.dart
+@@ -0,0 +1,78 @@
++import 'dart:async';
++import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
++import 'package:flutter/material.dart';
++import 'package:google_mobile_ads/google_mobile_ads.dart';
++
++/// Обёртка над AdMob Rewarded Ads (только добровольный просмотр за кристаллы).
++class AdService {
++  static const String _prodRewardedId =
++      String.fromEnvironment('ADMOB_REWARDED_ANDROID_ID');
++
++  // Официальный тестовый ID Google AdMob для Android Rewarded Video
++  static const String _testRewardedId = 'ca-app-pub-3940256099942544/5224354917';
++
++  static String get _adUnitId =>
++      (!kDebugMode && _prodRewardedId.isNotEmpty)
++          ? _prodRewardedId
++          : _testRewardedId;
++
++  static bool _initialized = false;
++
++  static Future<void> init() async {
++    if (kIsWeb || _initialized) return;
++    try {
++      await MobileAds.instance.initialize();
++      _initialized = true;
++    } catch (e) {
++      debugPrint('AdMob init error: $e');
++    }
++  }
++
++  /// Загружает и показывает Rewarded-видео. Возвращает true, если награда заработана.
++  static Future<bool> showRewardedAd() async {
++    if (kIsWeb) return false;
++    await init();
++
++    final completer = Completer<bool>();
++    var rewarded = false;
++
++    try {
++      await RewardedAd.load(
++        adUnitId: _adUnitId,
++        request: const AdRequest(),
++        rewardedAdLoadCallback: RewardedAdLoadCallback(
++          onAdLoaded: (ad) {
++            ad.fullScreenContentCallback = FullScreenContentCallback(
++              onAdDismissedFullScreenContent: (ad) {
++                ad.dispose();
++                if (!completer.isCompleted) completer.complete(rewarded);
++              },
++              onAdFailedToShowFullScreenContent: (ad, err) {
++                debugPrint('AdMob show error: $err');
++                ad.dispose();
++                if (!completer.isCompleted) completer.complete(false);
++              },
++            );
++            ad.show(
++              onUserEarnedReward: (_, _) {
++                rewarded = true;
++              },
++            );
++          },
++          onAdFailedToLoad: (err) {
++            debugPrint('AdMob load error: $err');
++            if (!completer.isCompleted) completer.complete(false);
++          },
++        ),
++      );
++    } catch (e) {
++      debugPrint('AdMob exception: $e');
++      if (!completer.isCompleted) completer.complete(false);
++    }
++
++    return completer.future.timeout(
++      const Duration(seconds: 20),
++      onTimeout: () => false,
++    );
++  }
++}
+diff --git a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -51,6 +51,7 @@
+   flutter_timezone: ^5.1.1
+   url_launcher: ^6.3.1
+   purchases_flutter: ^8.2.0
++  google_mobile_ads: ^5.2.0
+ 
+ dev_dependencies:
+   flutter_test:
+diff --git a/test/monetization_extra_test.dart b/test/monetization_extra_test.dart
+new file mode 100644
+--- /dev/null
++++ b/test/monetization_extra_test.dart
+@@ -0,0 +1,92 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:fitstreak/logic/streak_logic.dart';
++import 'package:fitstreak/models/streak_state.dart';
++import 'package:fitstreak/providers/streak_provider.dart';
++import 'package:fitstreak/screens/shop_screen.dart';
++import 'package:fitstreak/services/subscription_service.dart';
++
++class _FakeStreakNotifier extends StreakNotifier {
++  @override
++  StreakState build() => const StreakState(crystals: 250);
++}
++
++class _ProSubNotifier extends SubscriptionNotifier {
++  @override
++  SubscriptionState build() => const SubscriptionState(isPro: true);
++}
++
++void main() {
++  group('Восстановление стрика (canRepairStreak)', () {
++    test('доступно в течение 48 часов и недоступно после', () {
++      final lostAt = DateTime(2026, 12, 5, 10, 0);
++
++      expect(
++        canRepairStreak(
++          lostStreak: 12,
++          lostAt: lostAt,
++          now: DateTime(2026, 12, 6, 10, 0),
++        ),
++        isTrue,
++      );
++
++      expect(
++        canRepairStreak(
++          lostStreak: 12,
++          lostAt: lostAt,
++          now: DateTime(2026, 12, 7, 10, 1),
++        ),
++        isFalse,
++      );
++
++      expect(
++        canRepairStreak(
++          lostStreak: 0,
++          lostAt: lostAt,
++          now: DateTime(2026, 12, 5, 11, 0),
++        ),
++        isFalse,
++      );
++    });
++  });
++
++  group('ShopScreen и Rewarded Ads', () {
++    testWidgets('показывает рекламу бесплатным пользователям и скрывает для Pro',
++        (tester) async {
++      await tester.pumpWidget(
++        ProviderScope(
++          overrides: [
++            streakProvider.overrideWith(_FakeStreakNotifier.new),
++          ],
++          child: const MaterialApp(
++            home: ShopScreen(
++              primaryColor: Colors.orange,
++              secondaryColor: Colors.deepOrange,
++            ),
++          ),
++        ),
++      );
++
++      expect(find.textContaining('Посмотреть видео'), findsOneWidget);
++
++      await tester.pumpWidget(
++        ProviderScope(
++          overrides: [
++            streakProvider.overrideWith(_FakeStreakNotifier.new),
++            subscriptionProvider.overrideWith(_ProSubNotifier.new),
++          ],
++          child: const MaterialApp(
++            home: ShopScreen(
++              primaryColor: Colors.orange,
++              secondaryColor: Colors.deepOrange,
++            ),
++          ),
++        ),
++      );
++      await tester.pump();
++
++      expect(find.textContaining('Посмотреть видео'), findsNothing);
++    });
++  });
++}
