@@ -16,6 +16,7 @@ import '../models/streak_state.dart';
 import '../models/user_profile.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
+import '../services/backend_service.dart';
 import '../services/notification_service.dart';
 import '../services/storage_service.dart';
 
@@ -198,6 +199,7 @@ class StreakNotifier extends Notifier<StreakState> {
   /// Немедленно отправляет отложенные изменения (вызывать при сворачивании
   /// приложения). Ничего не делает, если отправлять нечего.
   Future<void> flushCloud() async {
+    await BackendService.flushQueue();
     if (_cloudTimer == null || !_cloudTimer!.isActive) return;
     _cloudTimer!.cancel();
     await _pushToCloud();
@@ -604,6 +606,8 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     await saveAll();
+    // Синхронизируем тренировку через серверную функцию (или кладём в оффлайн-очередь)
+    unawaited(BackendService.completeWorkout(seconds: seconds, type: type));
     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
     if (!kIsWeb) {
       try {
@@ -638,6 +642,11 @@ class StreakNotifier extends Notifier<StreakState> {
         xp: state.xp + quest.xpReward,
         weeklyXp: state.weeklyXp + quest.xpReward);
     await saveAll();
+    unawaited(BackendService.claimQuestChest(
+      questId: quest.id,
+      rarity: quest.chestRarity!.name,
+      xpReward: quest.xpReward,
+    ));
     return (gems: gems, leveledUp: level > oldLevel);
   }
 
@@ -649,6 +658,7 @@ class StreakNotifier extends Notifier<StreakState> {
         streakFreezes: state.streakFreezes + 1,
       );
       await saveAll();
+      unawaited(BackendService.purchaseShopItem(itemId: itemId));
       return true;
     }
 
@@ -656,6 +666,7 @@ class StreakNotifier extends Notifier<StreakState> {
       if (state.crystals < 150 || state.hasXpBoost) return false;
       state = state.copyWith(crystals: state.crystals - 150, hasXpBoost: true);
       await saveAll();
+      unawaited(BackendService.purchaseShopItem(itemId: itemId));
       return true;
     }
 
@@ -790,10 +801,26 @@ class StreakNotifier extends Notifier<StreakState> {
     return const JsonEncoder.withIndent('  ').convert(state.toJson());
   }
 
+  /// Безопасный импорт: восстанавливает только пользовательские настройки
+  /// (кастомные круги, типы тренировок, заметки, план и напоминания),
+  /// не позволяя накрутить XP, кристаллы или стрик через правку JSON.
+  static StreakState mergeSafeImport(StreakState current, StreakState imported) {
+    return current.copyWith(
+      customCircuit: imported.customCircuit,
+      customLaps: imported.customLaps,
+      customWorkoutTypes: imported.customWorkoutTypes,
+      plannedWorkouts: imported.plannedWorkouts,
+      reminderTimes: imported.reminderTimes,
+      notes: imported.notes,
+      userName: imported.userName,
+      avatarIndex: imported.avatarIndex,
+    );
+  }
+
   Future<void> importJson(String jsonString) async {
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final imported = StreakState.fromJson(data); // бросит исключение до изменения state
-    state = imported;
+    state = mergeSafeImport(state, imported);
     _setLoadFailed(false); // импорт — осознанное восстановление, разблокируем сохранение
     _checkWeekReset();
     await saveAll();

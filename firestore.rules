@@ -10,49 +10,49 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function validInt(val, min, max) {
-      return val is int && val >= min && val <= max;
+    // Поля экономики изменяются только через Firebase Cloud Functions (Admin SDK).
+    function economyFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'xp',
+        'weekly_xp',
+        'crystals',
+        'streak_count',
+        'max_streak',
+        'streak_freezes',
+        'has_xp_boost',
+        '_daily_xp_date',
+        '_daily_xp_earned',
+        '_claimed_quests_date',
+        '_claimed_quest_ids'
+      ]);
     }
 
-    // Личный профиль и прогресс пользователя
+    // Личный профиль и настройки пользователя
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow delete: if isOwner(userId);
 
+      // Первичное создание документа разрешено только с нулевой экономикой
       allow create: if isOwner(userId)
         && request.resource.data.user_name is string
         && request.resource.data.user_name.size() <= 30
-        && validInt(request.resource.data.xp, 0, 10000000)
-        && validInt(request.resource.data.weekly_xp, 0, 1000000)
-        && validInt(request.resource.data.crystals, 0, 1000000)
-        && validInt(request.resource.data.streak_count, 0, 10000)
-        && validInt(request.resource.data.streak_freezes, 0, 99);
+        && request.resource.data.get('xp', 0) == 0
+        && request.resource.data.get('weekly_xp', 0) == 0
+        && request.resource.data.get('crystals', 0) == 0
+        && request.resource.data.get('streak_count', 0) == 0
+        && request.resource.data.get('streak_freezes', 1) <= 1;
 
+      // Клиент может обновлять только настройки профиля, круги, заметки и план
       allow update: if isOwner(userId)
         && request.resource.data.user_name is string
         && request.resource.data.user_name.size() <= 30
-        && validInt(request.resource.data.xp, 0, 10000000)
-        && validInt(request.resource.data.weekly_xp, 0, 1000000)
-        && validInt(request.resource.data.crystals, 0, 1000000)
-        && validInt(request.resource.data.streak_count, 0, 10000)
-        && validInt(request.resource.data.streak_freezes, 0, 99)
-        && (request.resource.data.xp - resource.data.xp) <= 5000
-        && (request.resource.data.crystals - resource.data.crystals) <= 1000;
+        && economyFieldsUnchanged();
     }
 
-    // Таблица лидеров: читать могут все авторизованные, писать — только свой документ
+    // Таблица лидеров: запись с клиента полностью запрещена (пишет только Cloud Functions)
     match /leaderboard/{userId} {
       allow read: if isSignedIn();
-      allow delete: if isOwner(userId);
-
-      allow create, update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['user_name', 'xp', 'weekly_xp', 'avatar_index'])
-        && request.resource.data.user_name is string
-        && request.resource.data.user_name.size() <= 30
-        && validInt(request.resource.data.xp, 0, 10000000)
-        && validInt(request.resource.data.weekly_xp, 0, 1000000)
-        && request.resource.data.weekly_xp <= request.resource.data.xp
-        && validInt(request.resource.data.avatar_index, 0, 20);
+      allow write: if false;
     }
 
     // Всё остальное закрыто по умолчанию
