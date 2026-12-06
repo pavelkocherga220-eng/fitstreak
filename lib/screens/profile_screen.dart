@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/legal_config.dart';
+import '../l10n/app_strings.dart';
 import '../providers/streak_provider.dart';
 import '../models/achievement.dart';
 import '../services/auth_service.dart';
@@ -152,6 +153,60 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Локальные данные сброшены.')),
+    );
+  }
+
+  void _showLanguageSelector() {
+    final currentLocale = ref.read(localeProvider);
+    final s = AppStrings.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              s.languageTitle,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 16),
+            for (final opt in [
+              (code: null, label: s.languageSystem),
+              (code: 'ru', label: s.languageRu),
+              (code: 'en', label: s.languageEn),
+            ])
+              ListTile(
+                title: Text(
+                  opt.label,
+                  style: TextStyle(
+                    color: currentLocale?.languageCode == opt.code
+                        ? widget.primaryColor
+                        : Colors.white,
+                    fontWeight: currentLocale?.languageCode == opt.code
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                trailing: currentLocale?.languageCode == opt.code
+                    ? Icon(Icons.check_circle, color: widget.primaryColor)
+                    : null,
+                onTap: () {
+                  ref.read(localeProvider.notifier).setLocaleCode(opt.code);
+                  Navigator.pop(sheetCtx);
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -419,6 +474,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       title: const Text('Тема оформления', style: TextStyle(color: Colors.white)),
                       trailing: const Icon(Icons.chevron_right, color: Colors.white54),
                       onTap: widget.onTheme,
+                    ),
+                    const Divider(height: 1, color: Colors.black26),
+                    Builder(
+                      builder: (ctx) {
+                        final s = AppStrings.of(ctx);
+                        final loc = ref.watch(localeProvider);
+                        final label = loc == null
+                            ? s.languageSystem
+                            : (loc.languageCode == 'en' ? s.languageEn : s.languageRu);
+                        return ListTile(
+                          leading: const Icon(Icons.language, color: Colors.lightBlueAccent),
+                          title: Text(s.languageTitle, style: const TextStyle(color: Colors.white)),
+                          subtitle: Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                          trailing: const Icon(Icons.chevron_right, color: Colors.white54),
+                          onTap: _showLanguageSelector,
+                        );
+                      },
                     ),
                     const Divider(height: 1, color: Colors.black26),
                     ListTile(

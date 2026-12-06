@@ -1,0 +1,710 @@
+{
+  "exercises": [
+    {
+      "id": "neck_rolls",
+      "name": "Gentle Neck Tilts",
+      "muscle_group": "Neck & Shoulders",
+      "tips": [
+        "Move slowly without sudden jerks.",
+        "Keep your shoulders relaxed and down.",
+        "Breathe steadily throughout the movement."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "shoulder_circles",
+      "name": "Shoulder Circles",
+      "muscle_group": "Shoulders & Upper Back",
+      "tips": [
+        "Draw wide circles with your shoulders backward and forward.",
+        "Keep your spine tall and neutral."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "arm_swings",
+      "name": "Arm Swings & Chest Opener",
+      "muscle_group": "Chest & Shoulders",
+      "tips": [
+        "Inhale as you open your arms wide and squeeze shoulder blades.",
+        "Exhale as you gently hug your shoulders."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "march_in_place",
+      "name": "High-Knee March in Place",
+      "muscle_group": "Cardio & Legs",
+      "tips": [
+        "Lift knees to a comfortable height at a steady pace.",
+        "Swing your arms naturally like brisk walking."
+      ],
+      "icon": "cardio"
+    },
+    {
+      "id": "step_jacks",
+      "name": "Low-Impact Step Jacks",
+      "muscle_group": "No-Jump Cardio",
+      "tips": [
+        "Step side to side while raising your arms overhead.",
+        "Zero jumping — gentle on knees and quiet for neighbors."
+      ],
+      "icon": "cardio"
+    },
+    {
+      "id": "half_squats",
+      "name": "Half Squats",
+      "muscle_group": "Legs & Glutes",
+      "tips": [
+        "Push your hips back as if sitting on a high chair.",
+        "Keep knees aligned with toes and heels planted."
+      ],
+      "icon": "squat"
+    },
+    {
+      "id": "squats",
+      "name": "Bodyweight Squats",
+      "muscle_group": "Legs & Glutes",
+      "tips": [
+        "Feet slightly wider than shoulders, chest upright.",
+        "Lower until thighs are parallel to the floor on inhale, rise on exhale.",
+        "Keep weight across the whole foot."
+      ],
+      "regression_id": "half_squats",
+      "icon": "squat"
+    },
+    {
+      "id": "wall_pushups",
+      "name": "Wall Push-Ups",
+      "muscle_group": "Chest & Arms",
+      "tips": [
+        "Place palms on the wall at chest height.",
+        "Keep your body in a straight line without arching your lower back."
+      ],
+      "icon": "pushup"
+    },
+    {
+      "id": "knee_pushups",
+      "name": "Knee Push-Ups",
+      "muscle_group": "Chest & Arms",
+      "tips": [
+        "Rest on knees and palms with a straight line from knees to head.",
+        "Keep elbows at about a 45-degree angle to your torso."
+      ],
+      "regression_id": "wall_pushups",
+      "icon": "pushup"
+    },
+    {
+      "id": "pushups",
+      "name": "Classic Push-Ups",
+      "muscle_group": "Chest, Shoulders & Core",
+      "tips": [
+        "Brace your core and glutes so hips do not sag.",
+        "Lower your chest on inhale and press up on exhale."
+      ],
+      "regression_id": "knee_pushups",
+      "icon": "pushup"
+    },
+    {
+      "id": "knee_plank",
+      "name": "Knee Plank",
+      "muscle_group": "Abs & Core",
+      "tips": [
+        "Elbows directly under shoulders, belly gently braced.",
+        "Breathe calmly without holding your breath."
+      ],
+      "icon": "plank"
+    },
+    {
+      "id": "plank",
+      "name": "Forearm Plank",
+      "muscle_group": "Core, Back & Shoulders",
+      "tips": [
+        "Maintain a straight line from heels to head.",
+        "Avoid lifting hips too high or dropping the lower back."
+      ],
+      "regression_id": "knee_plank",
+      "icon": "plank"
+    },
+    {
+      "id": "glute_bridge",
+      "name": "Glute Bridge",
+      "muscle_group": "Glutes & Lower Back",
+      "tips": [
+        "Lie on your back with knees bent and feet flat on the floor.",
+        "Lift hips on exhale and squeeze glutes at the top."
+      ],
+      "icon": "core"
+    },
+    {
+      "id": "cat_cow",
+      "name": "Cat — Cow Stretch",
+      "muscle_group": "Spine & Back",
+      "tips": [
+        "On all fours, gently arch on inhale and round your back on exhale.",
+        "Move smoothly in rhythm with your breath."
+      ],
+      "icon": "back"
+    },
+    {
+      "id": "bird_dog",
+      "name": "Bird-Dog",
+      "muscle_group": "Back & Balance",
+      "tips": [
+        "From all fours extend opposite arm and leg, then switch sides.",
+        "Keep hips level and avoid twisting."
+      ],
+      "regression_id": "cat_cow",
+      "icon": "back"
+    },
+    {
+      "id": "child_pose",
+      "name": "Child's Pose",
+      "muscle_group": "Back Relaxation",
+      "tips": [
+        "Sit hips back toward heels and reach arms forward.",
+        "Take deep breaths to relax your lower back."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "static_lunges",
+      "name": "Shallow Static Lunges",
+      "muscle_group": "Legs & Balance",
+      "tips": [
+        "Take a comfortable step forward and lower your back knee gently.",
+        "Hold a wall or chair if you need extra balance."
+      ],
+      "icon": "squat"
+    },
+    {
+      "id": "lunges",
+      "name": "Alternating Lunges",
+      "muscle_group": "Legs & Glutes",
+      "tips": [
+        "Step forward keeping front knee over ankle.",
+        "Push through the front heel to return to standing."
+      ],
+      "regression_id": "static_lunges",
+      "icon": "squat"
+    },
+    {
+      "id": "dead_bug",
+      "name": "Dead Bug",
+      "muscle_group": "Deep Core & Back",
+      "tips": [
+        "Lie on your back and press your lower back gently into the floor.",
+        "Slowly lower opposite arm and leg with full core control."
+      ],
+      "regression_id": "glute_bridge",
+      "icon": "core"
+    },
+    {
+      "id": "side_bends",
+      "name": "Standing Side Bends",
+      "muscle_group": "Obliques & Waist",
+      "tips": [
+        "Reach one arm overhead and bend gently to the opposite side.",
+        "Stay in one plane without leaning forward."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "shadow_boxing",
+      "name": "Light Shadow Boxing",
+      "muscle_group": "Cardio, Arms & Core",
+      "tips": [
+        "Throw light punches forward with gentle torso rotation.",
+        "Keep knees soft and avoid snapping elbows."
+      ],
+      "icon": "cardio"
+    },
+    {
+      "id": "calf_raises",
+      "name": "Standing Calf Raises",
+      "muscle_group": "Calves & Ankles",
+      "tips": [
+        "Rise onto your toes, pause for a second, and lower smoothly.",
+        "Use a chair back for balance if needed."
+      ],
+      "icon": "squat"
+    }
+  ],
+  "emergency_lesson": {
+    "id": "emergency_2min",
+    "title": "Emergency 2-Min Rescue",
+    "subtitle": "Minimum effort to honestly keep your streak alive",
+    "workout_type": "Растяжка",
+    "xp_reward": 30,
+    "laps": 1,
+    "steps": [
+      {
+        "exercise_id": "shoulder_circles",
+        "work_seconds": 25,
+        "rest_seconds": 5
+      },
+      {
+        "exercise_id": "march_in_place",
+        "work_seconds": 30,
+        "rest_seconds": 5
+      },
+      {
+        "exercise_id": "half_squats",
+        "work_seconds": 30,
+        "rest_seconds": 5
+      },
+      {
+        "exercise_id": "arm_swings",
+        "work_seconds": 25,
+        "rest_seconds": 0
+      }
+    ]
+  },
+  "courses": [
+    {
+      "id": "starter_habit",
+      "title": "Zero to Habit",
+      "description": "Step-by-step start for beginners: 7 short equipment-free lessons (4–7 min).",
+      "level": "beginner",
+      "goal_tag": "habit",
+      "is_pro": false,
+      "lessons": [
+        {
+          "id": "starter_d1",
+          "title": "Day 1: Wake Up the Body",
+          "subtitle": "Gentle joint mobility without overload",
+          "workout_type": "Растяжка",
+          "xp_reward": 50,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "neck_rolls",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shoulder_circles",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "arm_swings",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "side_bends",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 40,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "starter_d2",
+          "title": "Day 2: First Squats",
+          "subtitle": "Introduce legs and back to basic movement",
+          "workout_type": "Силовая",
+          "xp_reward": 60,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "half_squats",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "wall_pushups",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "glute_bridge",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 30,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "starter_d3",
+          "title": "Day 3: Easy Cardio",
+          "subtitle": "Raise your pulse with zero jumping",
+          "workout_type": "Кардио",
+          "xp_reward": 65,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shadow_boxing",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "starter_d4",
+          "title": "Day 4: Back & Core",
+          "subtitle": "Strengthen your center and release tension",
+          "workout_type": "Йога",
+          "xp_reward": 70,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "cat_cow",
+              "work_seconds": 40,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "bird_dog",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "knee_plank",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "glute_bridge",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 40,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "starter_d5",
+          "title": "Day 5: Basic Strength",
+          "subtitle": "Squats, push-ups, and plank in one circuit",
+          "workout_type": "Силовая",
+          "xp_reward": 80,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "squats",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "knee_pushups",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "plank",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "starter_d6",
+          "title": "Day 6: Balance & Legs",
+          "subtitle": "Lunges, calves, and core stability",
+          "workout_type": "Силовая",
+          "xp_reward": 85,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "static_lunges",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "calf_raises",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "dead_bug",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "starter_d7",
+          "title": "Day 7: Week Finale",
+          "subtitle": "Complete 6-minute full-body session",
+          "workout_type": "Силовая",
+          "xp_reward": 100,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "squats",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "pushups",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "plank",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "healthy_back",
+      "title": "Healthy Back",
+      "description": "Relieve desk fatigue and strengthen muscles along your spine.",
+      "level": "all",
+      "goal_tag": "back",
+      "is_pro": true,
+      "lessons": [
+        {
+          "id": "back_d1",
+          "title": "Neck & Shoulder Relief",
+          "subtitle": "Ideal after a day at the computer",
+          "workout_type": "Растяжка",
+          "xp_reward": 55,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "neck_rolls",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shoulder_circles",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "arm_swings",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 45,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "back_d2",
+          "title": "Spine Mobility",
+          "subtitle": "Smooth movement and stable core",
+          "workout_type": "Йога",
+          "xp_reward": 65,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "cat_cow",
+              "work_seconds": 40,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "bird_dog",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "glute_bridge",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "back_d3",
+          "title": "Strong Core, Healthy Back",
+          "subtitle": "Deep core work without lower-back strain",
+          "workout_type": "Йога",
+          "xp_reward": 75,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "dead_bug",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "knee_plank",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "morning_charge",
+      "title": "Morning Boost",
+      "description": "Fast 4-minute routines to wake up better than coffee.",
+      "level": "all",
+      "goal_tag": "morning",
+      "is_pro": false,
+      "lessons": [
+        {
+          "id": "morning_d1",
+          "title": "Gentle Wake-Up",
+          "subtitle": "Get blood flowing in 4 minutes",
+          "workout_type": "Растяжка",
+          "xp_reward": 50,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "neck_rolls",
+              "work_seconds": 30,
+              "rest_seconds": 5
+            },
+            {
+              "exercise_id": "shoulder_circles",
+              "work_seconds": 30,
+              "rest_seconds": 5
+            },
+            {
+              "exercise_id": "side_bends",
+              "work_seconds": 35,
+              "rest_seconds": 5
+            },
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 40,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "calf_raises",
+              "work_seconds": 30,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "morning_d2",
+          "title": "Energetic Start",
+          "subtitle": "Tone legs, shoulders, and back",
+          "workout_type": "Кардио",
+          "xp_reward": 60,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "half_squats",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "arm_swings",
+              "work_seconds": 25,
+              "rest_seconds": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quiet_cardio",
+      "title": "No-Jump Cardio",
+      "description": "Burn calories at home: joint-friendly and quiet for downstairs neighbors.",
+      "level": "basic",
+      "goal_tag": "cardio",
+      "is_pro": true,
+      "lessons": [
+        {
+          "id": "cardio_d1",
+          "title": "Quiet Warm-Up Pace",
+          "subtitle": "Steady rhythm for the whole body",
+          "workout_type": "Кардио",
+          "xp_reward": 75,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shadow_boxing",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "cardio_d2",
+          "title": "Home Endurance",
+          "subtitle": "Cardio mixed with basic squats and lunges",
+          "workout_type": "Кардио",
+          "xp_reward": 90,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "squats",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "shadow_boxing",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "lunges",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

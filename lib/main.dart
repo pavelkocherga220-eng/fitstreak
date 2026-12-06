@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
 import 'models/user_profile.dart';
 import 'providers/streak_provider.dart';
@@ -189,9 +191,21 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       );
     }
 
+    final appLocale = ref.watch(localeProvider);
+
     return MaterialApp(
       title: 'FitStreak',
       debugShowCheckedModeBanner: false,
+      locale: appLocale,
+      supportedLocales: const [
+        Locale('ru'),
+        Locale('en'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: currentTheme.background,

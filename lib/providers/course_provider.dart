@@ -2,12 +2,20 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:ui' show PlatformDispatcher;
+import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/workout_lesson.dart';
 
-/// Загружает каталог курсов и упражнений из assets/data/courses_ru.json.
+/// Загружает каталог курсов и упражнений под выбранный или системный язык (RU / EN).
 final courseCatalogProvider = FutureProvider<CourseCatalog>((ref) async {
-  final raw = await rootBundle.loadString('assets/data/courses_ru.json');
+  final selectedLocale = ref.watch(localeProvider);
+  final langCode =
+      selectedLocale?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
+  final assetPath = langCode == 'en'
+      ? 'assets/data/courses_en.json'
+      : 'assets/data/courses_ru.json';
+  final raw = await rootBundle.loadString(assetPath);
   final map = jsonDecode(raw) as Map<String, dynamic>;
   return CourseCatalog.fromJson(map);
 });
