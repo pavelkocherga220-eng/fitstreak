@@ -11,6 +11,7 @@ import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
+import '../widgets/exercise_visual.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -69,6 +70,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
 
   int _earnedXp = 0;
   bool _leveledUp = false;
+  bool _skippedAnyStep = false;
 
   @override
   void initState() {
@@ -221,7 +223,10 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     }
   }
 
-  void _advanceStep() {
+  void _advanceStep({bool skipped = false}) {
+    if (skipped && _currentStep != null && !_currentStep!.isRest) {
+      _skippedAnyStep = true;
+    }
     if (_idx >= _queue.length - 1) {
       _finishLesson(completedAll: true);
       return;
@@ -315,6 +320,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       seconds,
       'Урок: ${widget.lesson.title}',
       type: widget.lesson.workoutType,
+      isLesson: true,
+      skippedAnyStep: _skippedAnyStep,
     );
     notifier.markLessonCompleted(widget.lesson.id);
 
@@ -353,26 +360,6 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       ),
     );
     return exit ?? false;
-  }
-
-  IconData _iconFor(String name) {
-    switch (name) {
-      case 'cardio':
-        return Icons.directions_run;
-      case 'squat':
-        return Icons.accessibility_new;
-      case 'pushup':
-        return Icons.fitness_center;
-      case 'plank':
-        return Icons.horizontal_rule;
-      case 'back':
-      case 'stretch':
-        return Icons.self_improvement;
-      case 'core':
-        return Icons.bolt;
-      default:
-        return Icons.sports_gymnastics;
-    }
   }
 
   String _formatTime(int s) =>
@@ -481,14 +468,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              CircleAvatar(
-                                radius: 42,
-                                backgroundColor: accent.withValues(alpha: 0.2),
-                                child: Icon(
-                                  _iconFor(exercise?.iconName ?? 'fitness'),
-                                  size: 46,
-                                  color: accent,
-                                ),
+                              ExerciseVisual(
+                                iconName: exercise?.iconName ?? 'fitness',
+                                accentColor: accent,
+                                isAnimating:
+                                    !_isPaused && !_isPreparing && !isRest,
                               ),
                               const SizedBox(height: 16),
                               Text(
@@ -625,7 +609,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: _isPreparing ? null : _advanceStep,
+                        onPressed: _isPreparing
+                            ? null
+                            : () => _advanceStep(skipped: true),
                         icon: const Icon(Icons.skip_next),
                         label: const Text('Пропустить'),
                         style: ElevatedButton.styleFrom(

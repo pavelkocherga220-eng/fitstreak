@@ -4,6 +4,8 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter/material.dart';
 
+import '../logic/streak_logic.dart' as logic;
+
 final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
 Future<void> initNotifications() async {
@@ -61,7 +63,10 @@ void showNotification(String title, String body) async {
   }
 }
 
-Future<void> scheduleReminders(List<TimeOfDay> times) async {
+Future<void> scheduleReminders(
+  List<TimeOfDay> times, {
+  bool skipToday = false,
+}) async {
   try {
     // Отменяем старые запланированные уведомления
     await _localNotifications.cancelAll();
@@ -73,14 +78,20 @@ Future<void> scheduleReminders(List<TimeOfDay> times) async {
     for (int i = 0; i < times.length; i++) {
       final time = times[i];
       final now = tz.TZDateTime.now(tz.local);
-      var scheduledDate = tz.TZDateTime(
-        tz.local, now.year, now.month, now.day, time.hour, time.minute,
+      final target = logic.nextReminderDate(
+        now,
+        time.hour,
+        time.minute,
+        skipToday: skipToday,
       );
-      
-      // Если время уже прошло сегодня, планируем на завтра
-      if (scheduledDate.isBefore(now)) {
-        scheduledDate = scheduledDate.add(const Duration(days: 1));
-      }
+      final scheduledDate = tz.TZDateTime(
+        tz.local,
+        target.year,
+        target.month,
+        target.day,
+        target.hour,
+        target.minute,
+      );
 
       await _localNotifications.zonedSchedule(
         i,

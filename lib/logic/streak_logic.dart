@@ -84,3 +84,19 @@ GapResult processGap({
   }
   return (missed: missed, streak: 0, freezes: 0, streakLost: true);
 }
+
+/// Возвращает ближайшую дату/время срабатывания напоминания.
+/// Если [skipToday] == true (тренировка сегодня уже выполнена) или время уже прошло,
+/// переносит напоминание на завтра.
+DateTime nextReminderDate(
+  DateTime now,
+  int hour,
+  int minute, {
+  bool skipToday = false,
+}) {
+  final todayTarget = DateTime(now.year, now.month, now.day, hour, minute);
+  if (skipToday || !todayTarget.isAfter(now)) {
+    return DateTime(now.year, now.month, now.day + 1, hour, minute);
+  }
+  return todayTarget;
+}

@@ -102,8 +102,9 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   Future<void> _rescheduleReminders() async {
     if (!mounted) return;
     final state = ref.read(streakProvider);
+    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
     try {
-      await scheduleReminders(state.reminderTimes);
+      await scheduleReminders(state.reminderTimes, skipToday: doneToday);
     } catch (e) {
       debugPrint('scheduleReminders error: $e');
     }

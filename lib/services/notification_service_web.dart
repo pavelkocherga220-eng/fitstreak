@@ -1,5 +1,5 @@
 import 'dart:js_interop';
-import 'package:flutter/foundation.dart'; // <-- ДОБАВИТЬ ИМПОРТ
+import 'package:flutter/material.dart';
 
 @JS('Notification')
 extension type JSNotification._(JSObject _) implements JSObject {
@@ -32,3 +32,7 @@ void showNotification(String title, String body) {
     debugPrint('Ошибка при показе уведомления: $e'); // <-- ИСПРАВЛЕНО
   }
 }
+Future<void> scheduleReminders(
+  List<TimeOfDay> times, {
+  bool skipToday = false,
+}) async {}

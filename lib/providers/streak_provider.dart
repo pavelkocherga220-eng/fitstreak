@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -15,6 +16,7 @@ import '../models/streak_state.dart';
 import '../models/user_profile.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
+import '../services/notification_service.dart';
 import '../services/storage_service.dart';
 
 final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
@@ -393,6 +395,8 @@ class StreakNotifier extends Notifier<StreakState> {
     if (state.questDate == todayStr && state.dailyQuests.length == 3) return;
 
     final pool = [
+      {'id': 'lesson_1', 'title': 'Пройди 1 урок на карте пути', 'xp': 60},
+      {'id': 'lesson_clean', 'title': 'Пройди урок без пропусков', 'xp': 75},
       {'id': 'min_15', 'title': 'Тренируйся 15 минут', 'xp': 50},
       {'id': 'min_30', 'title': 'Тренируйся 30 минут', 'xp': 100},
       {'id': 'double', 'title': 'Заверши 2 тренировки за день', 'xp': 150},
@@ -445,7 +449,10 @@ class StreakNotifier extends Notifier<StreakState> {
     saveAll(cloud: syncCloud);
   }
 
-  void evaluateQuests() {
+  void evaluateQuests({
+    bool completedLesson = false,
+    bool skippedAnyStep = false,
+  }) {
     bool changed = false;
     final today = DateTime.now();
     final todaySessions = state.sessions
@@ -462,7 +469,11 @@ class StreakNotifier extends Notifier<StreakState> {
       if (quest.isCompleted) return quest;
 
       bool completed = false;
-      if (quest.id == 'min_15') {
+      if (quest.id == 'lesson_1') {
+        completed = completedLesson;
+      } else if (quest.id == 'lesson_clean') {
+        completed = completedLesson && !skippedAnyStep;
+      } else if (quest.id == 'min_15') {
         completed = todaySeconds >= 15 * 60;
       } else if (quest.id == 'min_30') {
         completed = todaySeconds >= 30 * 60;
@@ -506,7 +517,13 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   Future<({bool leveledUp, List<Achievement> newAchievements, bool boostApplied})>
-      finishWorkout(int seconds, String note, {required String type}) async {
+      finishWorkout(
+    int seconds,
+    String note, {
+    required String type,
+    bool isLesson = false,
+    bool skippedAnyStep = false,
+  }) async {
     _checkWeekReset();
     processGapIfNeeded();
     seconds = seconds.clamp(0, maxWorkoutSeconds);
@@ -549,7 +566,10 @@ class StreakNotifier extends Notifier<StreakState> {
       workoutTypeCounts: counts,
     );
 
-    evaluateQuests();
+    evaluateQuests(
+      completedLesson: isLesson,
+      skippedAnyStep: skippedAnyStep,
+    );
 
     final newlyUnlocked = <Achievement>[];
     final nowTime = DateTime.now();
@@ -584,6 +604,12 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     await saveAll();
+    // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
+    if (!kIsWeb) {
+      try {
+        await scheduleReminders(state.reminderTimes, skipToday: true);
+      } catch (_) {}
+    }
     return (
       leveledUp: level > oldLevel,
       newAchievements: newlyUnlocked,

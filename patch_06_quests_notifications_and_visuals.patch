@@ -1,0 +1,452 @@
+diff --git a/lib/logic/streak_logic.dart b/lib/logic/streak_logic.dart
+--- a/lib/logic/streak_logic.dart
++++ b/lib/logic/streak_logic.dart
+@@ -84,3 +84,19 @@
+   }
+   return (missed: missed, streak: 0, freezes: 0, streakLost: true);
+ }
++
++/// Возвращает ближайшую дату/время срабатывания напоминания.
++/// Если [skipToday] == true (тренировка сегодня уже выполнена) или время уже прошло,
++/// переносит напоминание на завтра.
++DateTime nextReminderDate(
++  DateTime now,
++  int hour,
++  int minute, {
++  bool skipToday = false,
++}) {
++  final todayTarget = DateTime(now.year, now.month, now.day, hour, minute);
++  if (skipToday || !todayTarget.isAfter(now)) {
++    return DateTime(now.year, now.month, now.day + 1, hour, minute);
++  }
++  return todayTarget;
++}
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -1,6 +1,7 @@
+ import 'dart:async';
+ import 'dart:convert';
+ import 'dart:math';
++import 'package:flutter/foundation.dart' show kIsWeb;
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:cloud_firestore/cloud_firestore.dart';
+@@ -15,6 +16,7 @@
+ import '../models/user_profile.dart';
+ import '../models/workout_note.dart';
+ import '../models/workout_session.dart';
++import '../services/notification_service.dart';
+ import '../services/storage_service.dart';
+ 
+ final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
+@@ -393,6 +395,8 @@
+     if (state.questDate == todayStr && state.dailyQuests.length == 3) return;
+ 
+     final pool = [
++      {'id': 'lesson_1', 'title': 'Пройди 1 урок на карте пути', 'xp': 60},
++      {'id': 'lesson_clean', 'title': 'Пройди урок без пропусков', 'xp': 75},
+       {'id': 'min_15', 'title': 'Тренируйся 15 минут', 'xp': 50},
+       {'id': 'min_30', 'title': 'Тренируйся 30 минут', 'xp': 100},
+       {'id': 'double', 'title': 'Заверши 2 тренировки за день', 'xp': 150},
+@@ -445,7 +449,10 @@
+     saveAll(cloud: syncCloud);
+   }
+ 
+-  void evaluateQuests() {
++  void evaluateQuests({
++    bool completedLesson = false,
++    bool skippedAnyStep = false,
++  }) {
+     bool changed = false;
+     final today = DateTime.now();
+     final todaySessions = state.sessions
+@@ -462,7 +469,11 @@
+       if (quest.isCompleted) return quest;
+ 
+       bool completed = false;
+-      if (quest.id == 'min_15') {
++      if (quest.id == 'lesson_1') {
++        completed = completedLesson;
++      } else if (quest.id == 'lesson_clean') {
++        completed = completedLesson && !skippedAnyStep;
++      } else if (quest.id == 'min_15') {
+         completed = todaySeconds >= 15 * 60;
+       } else if (quest.id == 'min_30') {
+         completed = todaySeconds >= 30 * 60;
+@@ -506,7 +517,13 @@
+   // ============================================================
+ 
+   Future<({bool leveledUp, List<Achievement> newAchievements, bool boostApplied})>
+-      finishWorkout(int seconds, String note, {required String type}) async {
++      finishWorkout(
++    int seconds,
++    String note, {
++    required String type,
++    bool isLesson = false,
++    bool skippedAnyStep = false,
++  }) async {
+     _checkWeekReset();
+     processGapIfNeeded();
+     seconds = seconds.clamp(0, maxWorkoutSeconds);
+@@ -549,7 +566,10 @@
+       workoutTypeCounts: counts,
+     );
+ 
+-    evaluateQuests();
++    evaluateQuests(
++      completedLesson: isLesson,
++      skippedAnyStep: skippedAnyStep,
++    );
+ 
+     final newlyUnlocked = <Achievement>[];
+     final nowTime = DateTime.now();
+@@ -584,6 +604,12 @@
+     }
+ 
+     await saveAll();
++    // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
++    if (!kIsWeb) {
++      try {
++        await scheduleReminders(state.reminderTimes, skipToday: true);
++      } catch (_) {}
++    }
+     return (
+       leveledUp: level > oldLevel,
+       newAchievements: newlyUnlocked,
+diff --git a/lib/screens/home_screen.dart b/lib/screens/home_screen.dart
+--- a/lib/screens/home_screen.dart
++++ b/lib/screens/home_screen.dart
+@@ -102,8 +102,9 @@
+   Future<void> _rescheduleReminders() async {
+     if (!mounted) return;
+     final state = ref.read(streakProvider);
++    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
+     try {
+-      await scheduleReminders(state.reminderTimes);
++      await scheduleReminders(state.reminderTimes, skipToday: doneToday);
+     } catch (e) {
+       debugPrint('scheduleReminders error: $e');
+     }
+diff --git a/lib/screens/workout_player_screen.dart b/lib/screens/workout_player_screen.dart
+--- a/lib/screens/workout_player_screen.dart
++++ b/lib/screens/workout_player_screen.dart
+@@ -11,6 +11,7 @@
+ import '../providers/streak_provider.dart';
+ import '../services/voice_service.dart';
+ import '../sound/sound_player.dart';
++import '../widgets/exercise_visual.dart';
+ 
+ class _PlayerStep {
+   String exerciseId;
+@@ -69,6 +70,7 @@
+ 
+   int _earnedXp = 0;
+   bool _leveledUp = false;
++  bool _skippedAnyStep = false;
+ 
+   @override
+   void initState() {
+@@ -221,7 +223,10 @@
+     }
+   }
+ 
+-  void _advanceStep() {
++  void _advanceStep({bool skipped = false}) {
++    if (skipped && _currentStep != null && !_currentStep!.isRest) {
++      _skippedAnyStep = true;
++    }
+     if (_idx >= _queue.length - 1) {
+       _finishLesson(completedAll: true);
+       return;
+@@ -315,6 +320,8 @@
+       seconds,
+       'Урок: ${widget.lesson.title}',
+       type: widget.lesson.workoutType,
++      isLesson: true,
++      skippedAnyStep: _skippedAnyStep,
+     );
+     notifier.markLessonCompleted(widget.lesson.id);
+ 
+@@ -355,26 +362,6 @@
+     return exit ?? false;
+   }
+ 
+-  IconData _iconFor(String name) {
+-    switch (name) {
+-      case 'cardio':
+-        return Icons.directions_run;
+-      case 'squat':
+-        return Icons.accessibility_new;
+-      case 'pushup':
+-        return Icons.fitness_center;
+-      case 'plank':
+-        return Icons.horizontal_rule;
+-      case 'back':
+-      case 'stretch':
+-        return Icons.self_improvement;
+-      case 'core':
+-        return Icons.bolt;
+-      default:
+-        return Icons.sports_gymnastics;
+-    }
+-  }
+-
+   String _formatTime(int s) =>
+       '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+ 
+@@ -481,14 +468,11 @@
+                                 ),
+                               ),
+                               const SizedBox(height: 16),
+-                              CircleAvatar(
+-                                radius: 42,
+-                                backgroundColor: accent.withValues(alpha: 0.2),
+-                                child: Icon(
+-                                  _iconFor(exercise?.iconName ?? 'fitness'),
+-                                  size: 46,
+-                                  color: accent,
+-                                ),
++                              ExerciseVisual(
++                                iconName: exercise?.iconName ?? 'fitness',
++                                accentColor: accent,
++                                isAnimating:
++                                    !_isPaused && !_isPreparing && !isRest,
+                               ),
+                               const SizedBox(height: 16),
+                               Text(
+@@ -625,7 +609,9 @@
+                     const SizedBox(width: 12),
+                     Expanded(
+                       child: ElevatedButton.icon(
+-                        onPressed: _isPreparing ? null : _advanceStep,
++                        onPressed: _isPreparing
++                            ? null
++                            : () => _advanceStep(skipped: true),
+                         icon: const Icon(Icons.skip_next),
+                         label: const Text('Пропустить'),
+                         style: ElevatedButton.styleFrom(
+diff --git a/lib/services/notification_service_stub.dart b/lib/services/notification_service_stub.dart
+--- a/lib/services/notification_service_stub.dart
++++ b/lib/services/notification_service_stub.dart
+@@ -4,6 +4,8 @@
+ import 'package:flutter_timezone/flutter_timezone.dart';
+ import 'package:flutter/material.dart';
+ 
++import '../logic/streak_logic.dart' as logic;
++
+ final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+ 
+ Future<void> initNotifications() async {
+@@ -61,7 +63,10 @@
+   }
+ }
+ 
+-Future<void> scheduleReminders(List<TimeOfDay> times) async {
++Future<void> scheduleReminders(
++  List<TimeOfDay> times, {
++  bool skipToday = false,
++}) async {
+   try {
+     // Отменяем старые запланированные уведомления
+     await _localNotifications.cancelAll();
+@@ -73,14 +78,20 @@
+     for (int i = 0; i < times.length; i++) {
+       final time = times[i];
+       final now = tz.TZDateTime.now(tz.local);
+-      var scheduledDate = tz.TZDateTime(
+-        tz.local, now.year, now.month, now.day, time.hour, time.minute,
++      final target = logic.nextReminderDate(
++        now,
++        time.hour,
++        time.minute,
++        skipToday: skipToday,
++      );
++      final scheduledDate = tz.TZDateTime(
++        tz.local,
++        target.year,
++        target.month,
++        target.day,
++        target.hour,
++        target.minute,
+       );
+-      
+-      // Если время уже прошло сегодня, планируем на завтра
+-      if (scheduledDate.isBefore(now)) {
+-        scheduledDate = scheduledDate.add(const Duration(days: 1));
+-      }
+ 
+       await _localNotifications.zonedSchedule(
+         i,
+diff --git a/lib/services/notification_service_web.dart b/lib/services/notification_service_web.dart
+--- a/lib/services/notification_service_web.dart
++++ b/lib/services/notification_service_web.dart
+@@ -1,5 +1,5 @@
+ import 'dart:js_interop';
+-import 'package:flutter/foundation.dart'; // <-- ДОБАВИТЬ ИМПОРТ
++import 'package:flutter/material.dart';
+ 
+ @JS('Notification')
+ extension type JSNotification._(JSObject _) implements JSObject {
+@@ -31,4 +31,8 @@
+   } catch (e) {
+     debugPrint('Ошибка при показе уведомления: $e'); // <-- ИСПРАВЛЕНО
+   }
+-}
+\ No newline at end of file
++}
++Future<void> scheduleReminders(
++  List<TimeOfDay> times, {
++  bool skipToday = false,
++}) async {}
+diff --git a/lib/widgets/exercise_visual.dart b/lib/widgets/exercise_visual.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/widgets/exercise_visual.dart
+@@ -0,0 +1,77 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_animate/flutter_animate.dart';
++
++/// Визуальная карточка упражнения с ритмичной анимацией в плеере урока.
++class ExerciseVisual extends StatelessWidget {
++  final String iconName;
++  final Color accentColor;
++  final bool isAnimating;
++
++  const ExerciseVisual({
++    super.key,
++    required this.iconName,
++    required this.accentColor,
++    required this.isAnimating,
++  });
++
++  static IconData iconFor(String name) {
++    switch (name) {
++      case 'cardio':
++        return Icons.directions_run;
++      case 'squat':
++        return Icons.accessibility_new;
++      case 'pushup':
++        return Icons.fitness_center;
++      case 'plank':
++        return Icons.horizontal_rule;
++      case 'back':
++      case 'stretch':
++        return Icons.self_improvement;
++      case 'core':
++        return Icons.bolt;
++      default:
++        return Icons.sports_gymnastics;
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final badge = Container(
++      width: 96,
++      height: 96,
++      decoration: BoxDecoration(
++        shape: BoxShape.circle,
++        color: accentColor.withValues(alpha: 0.2),
++        border: Border.all(
++          color: accentColor.withValues(alpha: 0.7),
++          width: 2.5,
++        ),
++        boxShadow: isAnimating
++            ? [
++                BoxShadow(
++                  color: accentColor.withValues(alpha: 0.35),
++                  blurRadius: 18,
++                  spreadRadius: 3,
++                ),
++              ]
++            : const [],
++      ),
++      child: Icon(
++        iconFor(iconName),
++        size: 48,
++        color: accentColor,
++      ),
++    );
++
++    if (!isAnimating) return badge;
++
++    return badge
++        .animate(onPlay: (controller) => controller.repeat(reverse: true))
++        .scaleXY(
++          begin: 0.94,
++          end: 1.06,
++          duration: 900.ms,
++          curve: Curves.easeInOut,
++        );
++  }
++}
+diff --git a/test/gamification_and_reminders_test.dart b/test/gamification_and_reminders_test.dart
+new file mode 100644
+--- /dev/null
++++ b/test/gamification_and_reminders_test.dart
+@@ -0,0 +1,64 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:fitstreak/logic/streak_logic.dart';
++import 'package:fitstreak/widgets/exercise_visual.dart';
++
++void main() {
++  group('Умные напоминания (nextReminderDate)', () {
++    test('если время ещё не наступило и skipToday=false — ставит на сегодня', () {
++      final now = DateTime(2026, 12, 6, 10, 0);
++      final target = nextReminderDate(now, 19, 30);
++      expect(target, DateTime(2026, 12, 6, 19, 30));
++    });
++
++    test('если время уже прошло — переносит на завтра', () {
++      final now = DateTime(2026, 12, 6, 20, 0);
++      final target = nextReminderDate(now, 19, 30);
++      expect(target, DateTime(2026, 12, 7, 19, 30));
++    });
++
++    test('если тренировка сегодня сделана (skipToday=true) — переносит на завтра', () {
++      final now = DateTime(2026, 12, 6, 10, 0);
++      final target = nextReminderDate(now, 19, 30, skipToday: true);
++      expect(target, DateTime(2026, 12, 7, 19, 30));
++    });
++
++    test('корректно переходит через конец месяца и года', () {
++      final now = DateTime(2026, 12, 31, 15, 0);
++      final target = nextReminderDate(now, 19, 0, skipToday: true);
++      expect(target, DateTime(2027, 1, 1, 19, 0));
++    });
++  });
++
++  group('ExerciseVisual', () {
++    testWidgets('отображает иконку упражнения в статичном и активном режиме',
++        (tester) async {
++      await tester.pumpWidget(
++        const MaterialApp(
++          home: Scaffold(
++            body: ExerciseVisual(
++              iconName: 'squat',
++              accentColor: Colors.orange,
++              isAnimating: false,
++            ),
++          ),
++        ),
++      );
++      expect(find.byIcon(Icons.accessibility_new), findsOneWidget);
++
++      await tester.pumpWidget(
++        const MaterialApp(
++          home: Scaffold(
++            body: ExerciseVisual(
++              iconName: 'cardio',
++              accentColor: Colors.orange,
++              isAnimating: true,
++            ),
++          ),
++        ),
++      );
++      await tester.pump(const Duration(milliseconds: 200));
++      expect(find.byIcon(Icons.directions_run), findsOneWidget);
++    });
++  });
++}
