@@ -3,6 +3,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 
 admin.initializeApp();
 export { processWeeklyLeagues } from "./leagues";
+export { revenueCatWebhook } from "./revenuecat";
 const db = admin.firestore();
 
 const MAX_WORKOUT_SECONDS = 3 * 60 * 60;

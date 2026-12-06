@@ -5,6 +5,8 @@ import '../models/course.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../services/subscription_service.dart';
+import 'paywall_screen.dart';
 import 'workout_player_screen.dart';
 
 /// Главная вкладка «Путь» в стиле Duolingo: карта уроков активного курса
@@ -115,8 +117,18 @@ class PathScreen extends ConsumerWidget {
                     ? Icon(Icons.check_circle, color: primaryColor)
                     : const Icon(Icons.chevron_right, color: Colors.white38),
                 onTap: () {
-                  ref.read(streakProvider.notifier).setActiveCourse(course.id);
+                  final isPro = ref.read(subscriptionProvider).isPro;
                   Navigator.pop(sheetCtx);
+                  if (course.isPro && !isPro) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PaywallScreen(primaryColor: primaryColor),
+                      ),
+                    );
+                    return;
+                  }
+                  ref.read(streakProvider.notifier).setActiveCourse(course.id);
                 },
               ),
           ],

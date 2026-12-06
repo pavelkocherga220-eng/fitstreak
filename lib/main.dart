@@ -13,6 +13,7 @@ import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
+import 'services/subscription_service.dart';
 import 'sound/sound_player.dart';
 
 void main() async {
@@ -89,6 +90,7 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   void initState() {
     super.initState();
     _loadAppPrefs();
+    Future.microtask(() => ref.read(subscriptionProvider.notifier).init());
   }
 
   Future<void> _loadAppPrefs() async {

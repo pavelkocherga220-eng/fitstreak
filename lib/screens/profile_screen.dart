@@ -7,6 +7,8 @@ import '../providers/streak_provider.dart';
 import '../models/achievement.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
+import '../services/subscription_service.dart';
+import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
 const List<Map<String, dynamic>> avatars = [
@@ -385,6 +387,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 color: const Color(0xFF1E1E1E),
                 child: Column(
                   children: [
+                    ListTile(
+                      leading: const Icon(Icons.workspace_premium, color: Colors.amber),
+                      title: Text(
+                        ref.watch(subscriptionProvider).isPro
+                            ? 'FitStreak Pro активен'
+                            : 'FitStreak Pro (7 дней бесплатно)',
+                        style: const TextStyle(
+                          color: Colors.amber,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right, color: Colors.amber),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PaywallScreen(primaryColor: widget.primaryColor),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1, color: Colors.black26),
                     ListTile(
                       leading: const Icon(Icons.storefront, color: Colors.greenAccent),
                       title: const Text('Магазин', style: TextStyle(color: Colors.white)),
