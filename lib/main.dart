@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'models/app_theme.dart';
+import 'screens/disclaimer_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
@@ -45,7 +46,11 @@ class FitStreakApp extends StatefulWidget {
 
 class _FitStreakAppState extends State<FitStreakApp> {
   static const String _themeKey = 'theme_index';
+  static const String _disclaimerKey = 'disclaimer_accepted';
+
   int _selectedThemeIndex = 0;
+  bool _disclaimerAccepted = false;
+  bool _prefsLoaded = false;
 
   final List<AppThemeData> _themes = const [
     AppThemeData(
@@ -71,19 +76,33 @@ class _FitStreakAppState extends State<FitStreakApp> {
   @override
   void initState() {
     super.initState();
-    _loadThemeIndex();
+    _loadAppPrefs();
   }
 
-  Future<void> _loadThemeIndex() async {
+  Future<void> _loadAppPrefs() async {
     try {
       final box = await StorageService.open();
       if (!mounted) return;
-      final saved = (box.get(_themeKey) as int?) ?? 0;
+      final savedTheme = (box.get(_themeKey) as int?) ?? 0;
+      final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
       setState(() {
-        _selectedThemeIndex = saved.clamp(0, _themes.length - 1);
+        _selectedThemeIndex = savedTheme.clamp(0, _themes.length - 1);
+        _disclaimerAccepted = accepted;
+        _prefsLoaded = true;
       });
     } catch (e) {
-      debugPrint('theme load error: $e');
+      debugPrint('app prefs load error: $e');
+      if (mounted) setState(() => _prefsLoaded = true);
+    }
+  }
+
+  Future<void> _acceptDisclaimer() async {
+    setState(() => _disclaimerAccepted = true);
+    try {
+      final box = await StorageService.open();
+      await box.put(_disclaimerKey, true);
+    } catch (e) {
+      debugPrint('disclaimer save error: $e');
     }
   }
 
@@ -111,12 +130,21 @@ class _FitStreakAppState extends State<FitStreakApp> {
         primaryColor: currentTheme.primary,
         useMaterial3: true,
       ),
-      home: StreakHomeScreen(
-        currentTheme: currentTheme,
-        themes: _themes,
-        selectedThemeIndex: _selectedThemeIndex,
-        onThemeChanged: _changeTheme,
-      ),
+      home: !_prefsLoaded
+          ? const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            )
+          : (!_disclaimerAccepted
+              ? DisclaimerScreen(
+                  primaryColor: currentTheme.primary,
+                  onAccepted: _acceptDisclaimer,
+                )
+              : StreakHomeScreen(
+                  currentTheme: currentTheme,
+                  themes: _themes,
+                  selectedThemeIndex: _selectedThemeIndex,
+                  onThemeChanged: _changeTheme,
+                )),
     );
   }
 }

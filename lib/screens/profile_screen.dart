@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../config/legal_config.dart';
 import '../providers/streak_provider.dart';
 import '../models/achievement.dart';
 import '../services/auth_service.dart';
@@ -38,11 +40,117 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late final Stream<User?> _userStream;
+  bool _isProcessingAccount = false;
 
   @override
   void initState() {
     super.initState();
     _userStream = AuthService().userStream; 
+  }
+
+  Future<void> _openUrl(Uri url) async {
+    try {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось открыть ссылку')),
+      );
+    }
+  }
+
+  Future<void> _handleSignOut() async {
+    if (_isProcessingAccount) return;
+    setState(() => _isProcessingAccount = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final notifier = ref.read(streakProvider.notifier);
+      await notifier.flushCloud();
+      await AuthService().signOut();
+      await notifier.resetLocalData();
+      try {
+        await scheduleReminders(ref.read(streakProvider).reminderTimes);
+      } catch (_) {}
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Вы вышли из аккаунта. Локальные данные очищены.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isProcessingAccount = false);
+    }
+  }
+
+  Future<void> _handleDeleteAccount() async {
+    if (_isProcessingAccount) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isProcessingAccount = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final result = await AuthService().deleteAccount();
+      if (!mounted) return;
+
+      switch (result) {
+        case DeleteAccountResult.success:
+          await ref.read(streakProvider.notifier).resetLocalData();
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('Аккаунт и все данные успешно удалены.'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        case DeleteAccountResult.cancelled:
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Удаление отменено.')),
+          );
+        case DeleteAccountResult.requiresRecentLogin:
+        case DeleteAccountResult.failed:
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Не удалось удалить аккаунт. Проверьте интернет и попробуйте снова.'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _isProcessingAccount = false);
+    }
+  }
+
+  Future<void> _handleResetLocalOnly() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Сбросить локальные данные?',
+            style: TextStyle(color: Colors.white)),
+        content: const Text(
+          'Стрик, опыт, квесты и заметки на этом устройстве будут удалены без возможности восстановления.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Сбросить', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(streakProvider.notifier).resetLocalData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Локальные данные сброшены.')),
+    );
   }
 
   String _formatTime(int totalSeconds) {
@@ -179,7 +287,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () => AuthService().signOut(),
+                          onPressed: _isProcessingAccount ? null : _handleSignOut,
                           child: const Text('Выйти', style: TextStyle(color: Colors.redAccent)),
                         ),
                       ],
@@ -347,11 +455,58 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       trailing: const Icon(Icons.chevron_right, color: Colors.white54),
                       onTap: widget.onImport,
                     ),
+                    const Divider(height: 1, color: Colors.black26),
+                    ListTile(
+                      leading: const Icon(Icons.privacy_tip_outlined, color: Colors.white70),
+                      title: const Text('Политика конфиденциальности', style: TextStyle(color: Colors.white)),
+                      trailing: const Icon(Icons.open_in_new, color: Colors.white54, size: 18),
+                      onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                    ),
+                    const Divider(height: 1, color: Colors.black26),
+                    ListTile(
+                      leading: const Icon(Icons.description_outlined, color: Colors.white70),
+                      title: const Text('Условия использования', style: TextStyle(color: Colors.white)),
+                      trailing: const Icon(Icons.open_in_new, color: Colors.white54, size: 18),
+                      onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                    ),
+                    const Divider(height: 1, color: Colors.black26),
+                    StreamBuilder<User?>(
+                      stream: _userStream,
+                      builder: (context, snapshot) {
+                        final isSignedIn = snapshot.data != null;
+                        return ListTile(
+                          leading: const Icon(Icons.delete_forever, color: Colors.redAccent),
+                          title: Text(
+                            isSignedIn
+                                ? 'Удалить аккаунт и все данные'
+                                : 'Сбросить локальные данные',
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                          trailing: _isProcessingAccount
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.chevron_right, color: Colors.redAccent),
+                          onTap: _isProcessingAccount
+                              ? null
+                              : (isSignedIn
+                                  ? _handleDeleteAccount
+                                  : _handleResetLocalOnly),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 20),
+            const Text(
+              'FitStreak v${LegalConfig.appVersion}',
+              style: TextStyle(color: Colors.white38, fontSize: 12),
+            ),
+            const SizedBox(height: 24),
           ],
         ),
       ),
@@ -450,6 +605,71 @@ class _EditNameDialogState extends State<_EditNameDialog> {
           style: ElevatedButton.styleFrom(backgroundColor: widget.primaryColor),
           onPressed: () => Navigator.pop(context, _controller.text),
           child: const Text('Сохранить', style: TextStyle(color: Colors.white)),
+        ),
+      ],
+    );
+  }
+}
+
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  bool _understood = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1E1E1E),
+      title: const Text(
+        'Удалить аккаунт?',
+        style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Будут безвозвратно удалены:\n'
+            '• ваш аккаунт FitStreak;\n'
+            '• весь облачный прогресс и запись в лиге;\n'
+            '• все локальные данные на этом устройстве.',
+            style: TextStyle(color: Colors.white70, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          CheckboxListTile(
+            value: _understood,
+            onChanged: (v) => setState(() => _understood = v ?? false),
+            activeColor: Colors.redAccent,
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text(
+              'Я понимаю, что данные нельзя восстановить',
+              style: TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.redAccent,
+            disabledBackgroundColor: Colors.grey[800],
+          ),
+          onPressed: _understood ? () => Navigator.pop(context, true) : null,
+          child: const Text(
+            'Удалить навсегда',
+            style: TextStyle(color: Colors.white),
+          ),
         ),
       ],
     );

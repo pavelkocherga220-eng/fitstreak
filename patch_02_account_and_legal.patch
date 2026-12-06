@@ -1,0 +1,808 @@
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -88,5 +88,9 @@
+             <action android:name="android.intent.action.PROCESS_TEXT"/>
+             <data android:mimeType="text/plain"/>
+         </intent>
++        <intent>
++            <action android:name="android.intent.action.VIEW"/>
++            <data android:scheme="https"/>
++        </intent>
+     </queries>
+ </manifest>
+\ No newline at end of file
+diff --git a/lib/config/legal_config.dart b/lib/config/legal_config.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/config/legal_config.dart
+@@ -0,0 +1,18 @@
++/// Юридические ссылки и версия приложения.
++/// Перед публикацией в Google Play разместите страницы политики и условий
++/// (например, через GitHub Pages) и при необходимости обновите URL ниже.
++class LegalConfig {
++  static const String appVersion = '1.0.0';
++
++  static final Uri privacyPolicyUrl = Uri.parse(
++    'https://pavelkocherga220-eng.github.io/fitstreak/privacy-policy.html',
++  );
++
++  static final Uri termsOfUseUrl = Uri.parse(
++    'https://pavelkocherga220-eng.github.io/fitstreak/terms-of-use.html',
++  );
++
++  static final Uri accountDeletionUrl = Uri.parse(
++    'https://pavelkocherga220-eng.github.io/fitstreak/delete-account.html',
++  );
++}
+diff --git a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -5,6 +5,7 @@
+ import 'package:firebase_core/firebase_core.dart';
+ 
+ import 'models/app_theme.dart';
++import 'screens/disclaimer_screen.dart';
+ import 'screens/home_screen.dart';
+ import 'services/notification_service.dart';
+ import 'services/storage_service.dart';
+@@ -45,7 +46,11 @@
+ 
+ class _FitStreakAppState extends State<FitStreakApp> {
+   static const String _themeKey = 'theme_index';
++  static const String _disclaimerKey = 'disclaimer_accepted';
++
+   int _selectedThemeIndex = 0;
++  bool _disclaimerAccepted = false;
++  bool _prefsLoaded = false;
+ 
+   final List<AppThemeData> _themes = const [
+     AppThemeData(
+@@ -71,19 +76,33 @@
+   @override
+   void initState() {
+     super.initState();
+-    _loadThemeIndex();
++    _loadAppPrefs();
+   }
+ 
+-  Future<void> _loadThemeIndex() async {
++  Future<void> _loadAppPrefs() async {
+     try {
+       final box = await StorageService.open();
+       if (!mounted) return;
+-      final saved = (box.get(_themeKey) as int?) ?? 0;
++      final savedTheme = (box.get(_themeKey) as int?) ?? 0;
++      final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
+       setState(() {
+-        _selectedThemeIndex = saved.clamp(0, _themes.length - 1);
++        _selectedThemeIndex = savedTheme.clamp(0, _themes.length - 1);
++        _disclaimerAccepted = accepted;
++        _prefsLoaded = true;
+       });
+     } catch (e) {
+-      debugPrint('theme load error: $e');
++      debugPrint('app prefs load error: $e');
++      if (mounted) setState(() => _prefsLoaded = true);
++    }
++  }
++
++  Future<void> _acceptDisclaimer() async {
++    setState(() => _disclaimerAccepted = true);
++    try {
++      final box = await StorageService.open();
++      await box.put(_disclaimerKey, true);
++    } catch (e) {
++      debugPrint('disclaimer save error: $e');
+     }
+   }
+ 
+@@ -111,12 +130,21 @@
+         primaryColor: currentTheme.primary,
+         useMaterial3: true,
+       ),
+-      home: StreakHomeScreen(
+-        currentTheme: currentTheme,
+-        themes: _themes,
+-        selectedThemeIndex: _selectedThemeIndex,
+-        onThemeChanged: _changeTheme,
+-      ),
++      home: !_prefsLoaded
++          ? const Scaffold(
++              body: Center(child: CircularProgressIndicator()),
++            )
++          : (!_disclaimerAccepted
++              ? DisclaimerScreen(
++                  primaryColor: currentTheme.primary,
++                  onAccepted: _acceptDisclaimer,
++                )
++              : StreakHomeScreen(
++                  currentTheme: currentTheme,
++                  themes: _themes,
++                  selectedThemeIndex: _selectedThemeIndex,
++                  onThemeChanged: _changeTheme,
++                )),
+     );
+   }
+ }
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -382,7 +382,7 @@
+     }
+   }
+ 
+-  void generateDailyQuests() {
++  void generateDailyQuests({bool syncCloud = true}) {
+     final now = DateTime.now();
+     final todayStr = '${now.year}-${now.month}-${now.day}';
+     if (state.questDate == todayStr && state.dailyQuests.length == 3) return;
+@@ -437,7 +437,7 @@
+       xp: state.xp + autoXp,
+       weeklyXp: state.weeklyXp + autoXp,
+     );
+-    saveAll();
++    saveAll(cloud: syncCloud);
+   }
+ 
+   void evaluateQuests() {
+@@ -686,6 +686,32 @@
+   }
+ 
+   // ============================================================
++  // СБРОС ЛОКАЛЬНЫХ ДАННЫХ (ВЫХОД / УДАЛЕНИЕ АККАУНТА)
++  // ============================================================
++
++  /// Очищает локальный прогресс и привязку к аккаунту без отправки в облако.
++  Future<void> resetLocalData({bool clearOwner = true}) async {
++    _cloudTimer?.cancel();
++    _pendingAutoClaim = null;
++    _setLoadFailed(false);
++
++    try {
++      final box = await StorageService.open();
++      await box.delete('fitstreak_data');
++      await box.delete('fitstreak_data_backup');
++      await box.delete('fitstreak_data_prev_owner');
++      if (clearOwner) {
++        await box.delete(_ownerKey);
++      }
++    } catch (e) {
++      debugPrint('resetLocalData error: $e');
++    }
++
++    state = const StreakState();
++    generateDailyQuests(syncCloud: false);
++  }
++
++  // ============================================================
+   // ЭКСПОРТ / ИМПОРТ
+   // ============================================================
+ 
+diff --git a/lib/screens/disclaimer_screen.dart b/lib/screens/disclaimer_screen.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/screens/disclaimer_screen.dart
+@@ -0,0 +1,147 @@
++import 'package:flutter/material.dart';
++import 'package:url_launcher/url_launcher.dart';
++
++import '../config/legal_config.dart';
++
++/// Обязательный медицинский и правовой дисклеймер при первом запуске.
++class DisclaimerScreen extends StatefulWidget {
++  final Color primaryColor;
++  final VoidCallback onAccepted;
++
++  const DisclaimerScreen({
++    super.key,
++    required this.primaryColor,
++    required this.onAccepted,
++  });
++
++  @override
++  State<DisclaimerScreen> createState() => _DisclaimerScreenState();
++}
++
++class _DisclaimerScreenState extends State<DisclaimerScreen> {
++  bool _accepted = false;
++
++  Future<void> _openLink(Uri url) async {
++    try {
++      await launchUrl(url, mode: LaunchMode.externalApplication);
++    } catch (_) {
++      if (!mounted) return;
++      ScaffoldMessenger.of(context).showSnackBar(
++        const SnackBar(content: Text('Не удалось открыть ссылку')),
++      );
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return Scaffold(
++      backgroundColor: const Color(0xFF121212),
++      body: SafeArea(
++        child: Padding(
++          padding: const EdgeInsets.all(24),
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.stretch,
++            children: [
++              const SizedBox(height: 16),
++              Icon(
++                Icons.health_and_safety_outlined,
++                size: 64,
++                color: widget.primaryColor,
++              ),
++              const SizedBox(height: 16),
++              const Text(
++                'Перед началом тренировок',
++                textAlign: TextAlign.center,
++                style: TextStyle(
++                  fontSize: 24,
++                  fontWeight: FontWeight.bold,
++                  color: Colors.white,
++                ),
++              ),
++              const SizedBox(height: 16),
++              Expanded(
++                child: SingleChildScrollView(
++                  child: Container(
++                    padding: const EdgeInsets.all(16),
++                    decoration: BoxDecoration(
++                      color: const Color(0xFF1E1E1E),
++                      borderRadius: BorderRadius.circular(16),
++                      border: Border.all(color: Colors.grey[850]!),
++                    ),
++                    child: const Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: [
++                        Text(
++                          '• FitStreak не является медицинским приложением и не заменяет консультацию врача или тренера.',
++                          style: TextStyle(color: Colors.white70, height: 1.5),
++                        ),
++                        SizedBox(height: 12),
++                        Text(
++                          '• Если у вас есть хронические заболевания, травмы суставов, спины или сердечно-сосудистой системы, проконсультируйтесь со специалистом до начала занятий.',
++                          style: TextStyle(color: Colors.white70, height: 1.5),
++                        ),
++                        SizedBox(height: 12),
++                        Text(
++                          '• Немедленно прекратите тренировку при появлении резкой боли, головокружения, тошноты или нехватки дыхания.',
++                          style: TextStyle(color: Colors.white70, height: 1.5),
++                        ),
++                        SizedBox(height: 12),
++                        Text(
++                          '• Вы выполняете физические упражнения добровольно и несёте ответственность за выбор безопасной нагрузки.',
++                          style: TextStyle(color: Colors.white70, height: 1.5),
++                        ),
++                      ],
++                    ),
++                  ),
++                ),
++              ),
++              const SizedBox(height: 12),
++              Row(
++                mainAxisAlignment: MainAxisAlignment.center,
++                children: [
++                  TextButton(
++                    onPressed: () => _openLink(LegalConfig.privacyPolicyUrl),
++                    child: const Text('Политика конфиденциальности'),
++                  ),
++                  const Text('·', style: TextStyle(color: Colors.white38)),
++                  TextButton(
++                    onPressed: () => _openLink(LegalConfig.termsOfUseUrl),
++                    child: const Text('Условия'),
++                  ),
++                ],
++              ),
++              CheckboxListTile(
++                value: _accepted,
++                onChanged: (v) => setState(() => _accepted = v ?? false),
++                activeColor: widget.primaryColor,
++                contentPadding: EdgeInsets.zero,
++                controlAffinity: ListTileControlAffinity.leading,
++                title: const Text(
++                  'Я ознакомлен(а) с предупреждением и принимаю условия использования',
++                  style: TextStyle(color: Colors.white, fontSize: 13),
++                ),
++              ),
++              const SizedBox(height: 12),
++              ElevatedButton(
++                onPressed: _accepted ? widget.onAccepted : null,
++                style: ElevatedButton.styleFrom(
++                  backgroundColor: widget.primaryColor,
++                  disabledBackgroundColor: Colors.grey[800],
++                  foregroundColor: Colors.white,
++                  padding: const EdgeInsets.symmetric(vertical: 16),
++                  shape: RoundedRectangleBorder(
++                    borderRadius: BorderRadius.circular(14),
++                  ),
++                ),
++                child: const Text(
++                  'Принять и продолжить',
++                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
++                ),
++              ),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/screens/profile_screen.dart b/lib/screens/profile_screen.dart
+--- a/lib/screens/profile_screen.dart
++++ b/lib/screens/profile_screen.dart
+@@ -1,6 +1,8 @@
+ import 'package:flutter/material.dart';
+ import 'package:firebase_auth/firebase_auth.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:url_launcher/url_launcher.dart';
++import '../config/legal_config.dart';
+ import '../providers/streak_provider.dart';
+ import '../models/achievement.dart';
+ import '../services/auth_service.dart';
+@@ -38,6 +40,7 @@
+ 
+ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+   late final Stream<User?> _userStream;
++  bool _isProcessingAccount = false;
+ 
+   @override
+   void initState() {
+@@ -45,6 +48,111 @@
+     _userStream = AuthService().userStream; 
+   }
+ 
++  Future<void> _openUrl(Uri url) async {
++    try {
++      await launchUrl(url, mode: LaunchMode.externalApplication);
++    } catch (_) {
++      if (!mounted) return;
++      ScaffoldMessenger.of(context).showSnackBar(
++        const SnackBar(content: Text('Не удалось открыть ссылку')),
++      );
++    }
++  }
++
++  Future<void> _handleSignOut() async {
++    if (_isProcessingAccount) return;
++    setState(() => _isProcessingAccount = true);
++    final messenger = ScaffoldMessenger.of(context);
++    try {
++      final notifier = ref.read(streakProvider.notifier);
++      await notifier.flushCloud();
++      await AuthService().signOut();
++      await notifier.resetLocalData();
++      try {
++        await scheduleReminders(ref.read(streakProvider).reminderTimes);
++      } catch (_) {}
++      messenger.showSnackBar(
++        const SnackBar(content: Text('Вы вышли из аккаунта. Локальные данные очищены.')),
++      );
++    } finally {
++      if (mounted) setState(() => _isProcessingAccount = false);
++    }
++  }
++
++  Future<void> _handleDeleteAccount() async {
++    if (_isProcessingAccount) return;
++    final confirmed = await showDialog<bool>(
++      context: context,
++      builder: (_) => const _DeleteAccountDialog(),
++    );
++    if (confirmed != true || !mounted) return;
++
++    setState(() => _isProcessingAccount = true);
++    final messenger = ScaffoldMessenger.of(context);
++    try {
++      final result = await AuthService().deleteAccount();
++      if (!mounted) return;
++
++      switch (result) {
++        case DeleteAccountResult.success:
++          await ref.read(streakProvider.notifier).resetLocalData();
++          messenger.showSnackBar(
++            const SnackBar(
++              content: Text('Аккаунт и все данные успешно удалены.'),
++              backgroundColor: Colors.green,
++            ),
++          );
++        case DeleteAccountResult.cancelled:
++          messenger.showSnackBar(
++            const SnackBar(content: Text('Удаление отменено.')),
++          );
++        case DeleteAccountResult.requiresRecentLogin:
++        case DeleteAccountResult.failed:
++          messenger.showSnackBar(
++            const SnackBar(
++              content: Text(
++                  'Не удалось удалить аккаунт. Проверьте интернет и попробуйте снова.'),
++              backgroundColor: Colors.redAccent,
++            ),
++          );
++      }
++    } finally {
++      if (mounted) setState(() => _isProcessingAccount = false);
++    }
++  }
++
++  Future<void> _handleResetLocalOnly() async {
++    final confirmed = await showDialog<bool>(
++      context: context,
++      builder: (dialogCtx) => AlertDialog(
++        backgroundColor: const Color(0xFF1E1E1E),
++        title: const Text('Сбросить локальные данные?',
++            style: TextStyle(color: Colors.white)),
++        content: const Text(
++          'Стрик, опыт, квесты и заметки на этом устройстве будут удалены без возможности восстановления.',
++          style: TextStyle(color: Colors.white70),
++        ),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.pop(dialogCtx, false),
++            child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
++          ),
++          ElevatedButton(
++            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
++            onPressed: () => Navigator.pop(dialogCtx, true),
++            child: const Text('Сбросить', style: TextStyle(color: Colors.white)),
++          ),
++        ],
++      ),
++    );
++    if (confirmed != true || !mounted) return;
++    await ref.read(streakProvider.notifier).resetLocalData();
++    if (!mounted) return;
++    ScaffoldMessenger.of(context).showSnackBar(
++      const SnackBar(content: Text('Локальные данные сброшены.')),
++    );
++  }
++
+   String _formatTime(int totalSeconds) {
+     final h = totalSeconds ~/ 3600;
+     final m = (totalSeconds % 3600) ~/ 60;
+@@ -179,7 +287,7 @@
+                           ),
+                         ),
+                         TextButton(
+-                          onPressed: () => AuthService().signOut(),
++                          onPressed: _isProcessingAccount ? null : _handleSignOut,
+                           child: const Text('Выйти', style: TextStyle(color: Colors.redAccent)),
+                         ),
+                       ],
+@@ -347,11 +455,58 @@
+                       trailing: const Icon(Icons.chevron_right, color: Colors.white54),
+                       onTap: widget.onImport,
+                     ),
++                    const Divider(height: 1, color: Colors.black26),
++                    ListTile(
++                      leading: const Icon(Icons.privacy_tip_outlined, color: Colors.white70),
++                      title: const Text('Политика конфиденциальности', style: TextStyle(color: Colors.white)),
++                      trailing: const Icon(Icons.open_in_new, color: Colors.white54, size: 18),
++                      onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
++                    ),
++                    const Divider(height: 1, color: Colors.black26),
++                    ListTile(
++                      leading: const Icon(Icons.description_outlined, color: Colors.white70),
++                      title: const Text('Условия использования', style: TextStyle(color: Colors.white)),
++                      trailing: const Icon(Icons.open_in_new, color: Colors.white54, size: 18),
++                      onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
++                    ),
++                    const Divider(height: 1, color: Colors.black26),
++                    StreamBuilder<User?>(
++                      stream: _userStream,
++                      builder: (context, snapshot) {
++                        final isSignedIn = snapshot.data != null;
++                        return ListTile(
++                          leading: const Icon(Icons.delete_forever, color: Colors.redAccent),
++                          title: Text(
++                            isSignedIn
++                                ? 'Удалить аккаунт и все данные'
++                                : 'Сбросить локальные данные',
++                            style: const TextStyle(color: Colors.redAccent),
++                          ),
++                          trailing: _isProcessingAccount
++                              ? const SizedBox(
++                                  width: 20,
++                                  height: 20,
++                                  child: CircularProgressIndicator(strokeWidth: 2),
++                                )
++                              : const Icon(Icons.chevron_right, color: Colors.redAccent),
++                          onTap: _isProcessingAccount
++                              ? null
++                              : (isSignedIn
++                                  ? _handleDeleteAccount
++                                  : _handleResetLocalOnly),
++                        );
++                      },
++                    ),
+                   ],
+                 ),
+               ),
+             ),
+-            const SizedBox(height: 32),
++            const SizedBox(height: 20),
++            const Text(
++              'FitStreak v${LegalConfig.appVersion}',
++              style: TextStyle(color: Colors.white38, fontSize: 12),
++            ),
++            const SizedBox(height: 24),
+           ],
+         ),
+       ),
+@@ -453,5 +608,73 @@
+         ),
+       ],
+     );
++  }
++}
++
++
++class _DeleteAccountDialog extends StatefulWidget {
++  const _DeleteAccountDialog();
++
++  @override
++  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
++}
++
++class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
++  bool _understood = false;
++
++  @override
++  Widget build(BuildContext context) {
++    return AlertDialog(
++      backgroundColor: const Color(0xFF1E1E1E),
++      title: const Text(
++        'Удалить аккаунт?',
++        style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold),
++      ),
++      content: Column(
++        mainAxisSize: MainAxisSize.min,
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          const Text(
++            'Будут безвозвратно удалены:
++'
++            '• ваш аккаунт FitStreak;
++'
++            '• весь облачный прогресс и запись в лиге;
++'
++            '• все локальные данные на этом устройстве.',
++            style: TextStyle(color: Colors.white70, height: 1.4),
++          ),
++          const SizedBox(height: 12),
++          CheckboxListTile(
++            value: _understood,
++            onChanged: (v) => setState(() => _understood = v ?? false),
++            activeColor: Colors.redAccent,
++            contentPadding: EdgeInsets.zero,
++            controlAffinity: ListTileControlAffinity.leading,
++            title: const Text(
++              'Я понимаю, что данные нельзя восстановить',
++              style: TextStyle(color: Colors.white, fontSize: 13),
++            ),
++          ),
++        ],
++      ),
++      actions: [
++        TextButton(
++          onPressed: () => Navigator.pop(context, false),
++          child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
++        ),
++        ElevatedButton(
++          style: ElevatedButton.styleFrom(
++            backgroundColor: Colors.redAccent,
++            disabledBackgroundColor: Colors.grey[800],
++          ),
++          onPressed: _understood ? () => Navigator.pop(context, true) : null,
++          child: const Text(
++            'Удалить навсегда',
++            style: TextStyle(color: Colors.white),
++          ),
++        ),
++      ],
++    );
+   }
+ }
+diff --git a/lib/services/auth_service.dart b/lib/services/auth_service.dart
+--- a/lib/services/auth_service.dart
++++ b/lib/services/auth_service.dart
+@@ -1,12 +1,20 @@
++import 'package:cloud_firestore/cloud_firestore.dart';
+ import 'package:firebase_auth/firebase_auth.dart';
+-import 'package:google_sign_in/google_sign_in.dart';
+ import 'package:flutter/foundation.dart';
++import 'package:google_sign_in/google_sign_in.dart';
++
++enum DeleteAccountResult {
++  success,
++  cancelled,
++  requiresRecentLogin,
++  failed,
++}
+ 
+ class AuthService {
+   final FirebaseAuth _auth = FirebaseAuth.instance;
+   final GoogleSignIn _googleSignIn = GoogleSignIn();
+ 
+-  // Поток, который сообщает приложению, вошел пользователь или нет
++  // Поток, который сообщает приложению, вошёл пользователь или нет
+   Stream<User?> get userStream => _auth.authStateChanges();
+ 
+   Future<UserCredential?> signInWithGoogle() async {
+@@ -14,20 +22,101 @@
+       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+       if (googleUser == null) return null; // Пользователь отменил вход
+ 
+-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
++      final GoogleSignInAuthentication googleAuth =
++          await googleUser.authentication;
+       final credential = GoogleAuthProvider.credential(
+         accessToken: googleAuth.accessToken,
+         idToken: googleAuth.idToken,
+       );
+       return await _auth.signInWithCredential(credential);
+     } catch (e) {
+-      debugPrint("Ошибка входа: $e");
++      debugPrint('Ошибка входа: $e');
+       return null;
+     }
+   }
+ 
+   Future<void> signOut() async {
+-    await _googleSignIn.signOut();
++    try {
++      await _googleSignIn.signOut();
++    } catch (e) {
++      debugPrint('Google signOut error: $e');
++    }
+     await _auth.signOut();
+   }
+-}
+\ No newline at end of file
++
++  /// Удаляет облачные данные пользователя в Firestore и сам аккаунт Firebase Auth.
++  /// При необходимости повторной авторизации запрашивает повторный вход через Google.
++  Future<DeleteAccountResult> deleteAccount() async {
++    final user = _auth.currentUser;
++    if (user == null) return DeleteAccountResult.failed;
++
++    final uid = user.uid;
++
++    try {
++      await _deleteCloudData(uid);
++      await user.delete();
++      await _safeGoogleDisconnect();
++      return DeleteAccountResult.success;
++    } on FirebaseAuthException catch (e) {
++      if (e.code == 'requires-recent-login') {
++        final reauthed = await _reauthenticateWithGoogle(user);
++        if (!reauthed) return DeleteAccountResult.cancelled;
++        try {
++          await _deleteCloudData(uid);
++          await user.delete();
++          await _safeGoogleDisconnect();
++          return DeleteAccountResult.success;
++        } catch (retryError) {
++          debugPrint('Ошибка удаления аккаунта после повторного входа: $retryError');
++          return DeleteAccountResult.failed;
++        }
++      }
++      debugPrint('FirebaseAuth delete error (${e.code}): ${e.message}');
++      return DeleteAccountResult.failed;
++    } catch (e) {
++      debugPrint('Ошибка удаления аккаунта: $e');
++      return DeleteAccountResult.failed;
++    }
++  }
++
++  Future<void> _deleteCloudData(String uid) async {
++    final db = FirebaseFirestore.instance;
++    try {
++      await db.collection('users').doc(uid).delete();
++    } catch (e) {
++      debugPrint('delete users/$uid error: $e');
++    }
++    try {
++      await db.collection('leaderboard').doc(uid).delete();
++    } catch (e) {
++      debugPrint('delete leaderboard/$uid error: $e');
++    }
++  }
++
++  Future<bool> _reauthenticateWithGoogle(User user) async {
++    try {
++      final googleUser = await _googleSignIn.signIn();
++      if (googleUser == null) return false;
++      final googleAuth = await googleUser.authentication;
++      final credential = GoogleAuthProvider.credential(
++        accessToken: googleAuth.accessToken,
++        idToken: googleAuth.idToken,
++      );
++      await user.reauthenticateWithCredential(credential);
++      return true;
++    } catch (e) {
++      debugPrint('Re-auth error: $e');
++      return false;
++    }
++  }
++
++  Future<void> _safeGoogleDisconnect() async {
++    try {
++      await _googleSignIn.disconnect();
++    } catch (_) {
++      try {
++        await _googleSignIn.signOut();
++      } catch (_) {}
++    }
++  }
++}
+diff --git a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -47,6 +47,7 @@
+   flutter_tts: ^4.2.0
+   timezone: ^0.9.4
+   flutter_timezone: ^5.1.1
++  url_launcher: ^6.3.1
+ 
+ dev_dependencies:
+   flutter_test:
+diff --git a/test/legal_and_disclaimer_test.dart b/test/legal_and_disclaimer_test.dart
+new file mode 100644
+--- /dev/null
++++ b/test/legal_and_disclaimer_test.dart
+@@ -0,0 +1,51 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:fitstreak/config/legal_config.dart';
++import 'package:fitstreak/screens/disclaimer_screen.dart';
++
++void main() {
++  group('LegalConfig', () {
++    test('все юридические ссылки используют HTTPS и имеют хост', () {
++      for (final uri in [
++        LegalConfig.privacyPolicyUrl,
++        LegalConfig.termsOfUseUrl,
++        LegalConfig.accountDeletionUrl,
++      ]) {
++        expect(uri.scheme, 'https');
++        expect(uri.host.isNotEmpty, true);
++      }
++      expect(LegalConfig.appVersion.isNotEmpty, true);
++    });
++  });
++
++  group('DisclaimerScreen', () {
++    testWidgets('кнопка заблокирована до отметки чекбокса и вызывает onAccepted',
++        (tester) async {
++      var accepted = false;
++      await tester.pumpWidget(
++        MaterialApp(
++          home: DisclaimerScreen(
++            primaryColor: Colors.orange,
++            onAccepted: () => accepted = true,
++          ),
++        ),
++      );
++
++      final buttonFinder = find.widgetWithText(
++        ElevatedButton,
++        'Принять и продолжить',
++      );
++      expect(tester.widget<ElevatedButton>(buttonFinder).onPressed, isNull);
++
++      await tester.tap(find.byType(Checkbox));
++      await tester.pump();
++
++      expect(tester.widget<ElevatedButton>(buttonFinder).onPressed, isNotNull);
++
++      await tester.tap(buttonFinder);
++      await tester.pump();
++
++      expect(accepted, isTrue);
++    });
++  });
++}

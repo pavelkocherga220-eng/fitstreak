@@ -382,7 +382,7 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
-  void generateDailyQuests() {
+  void generateDailyQuests({bool syncCloud = true}) {
     final now = DateTime.now();
     final todayStr = '${now.year}-${now.month}-${now.day}';
     if (state.questDate == todayStr && state.dailyQuests.length == 3) return;
@@ -437,7 +437,7 @@ class StreakNotifier extends Notifier<StreakState> {
       xp: state.xp + autoXp,
       weeklyXp: state.weeklyXp + autoXp,
     );
-    saveAll();
+    saveAll(cloud: syncCloud);
   }
 
   void evaluateQuests() {
@@ -683,6 +683,32 @@ class StreakNotifier extends Notifier<StreakState> {
   void updateAvatar(int index) {
     state = state.copyWith(avatarIndex: index);
     saveAll();
+  }
+
+  // ============================================================
+  // СБРОС ЛОКАЛЬНЫХ ДАННЫХ (ВЫХОД / УДАЛЕНИЕ АККАУНТА)
+  // ============================================================
+
+  /// Очищает локальный прогресс и привязку к аккаунту без отправки в облако.
+  Future<void> resetLocalData({bool clearOwner = true}) async {
+    _cloudTimer?.cancel();
+    _pendingAutoClaim = null;
+    _setLoadFailed(false);
+
+    try {
+      final box = await StorageService.open();
+      await box.delete('fitstreak_data');
+      await box.delete('fitstreak_data_backup');
+      await box.delete('fitstreak_data_prev_owner');
+      if (clearOwner) {
+        await box.delete(_ownerKey);
+      }
+    } catch (e) {
+      debugPrint('resetLocalData error: $e');
+    }
+
+    state = const StreakState();
+    generateDailyQuests(syncCloud: false);
   }
 
   // ============================================================
