@@ -5,8 +5,11 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'models/app_theme.dart';
+import 'models/user_profile.dart';
+import 'providers/streak_provider.dart';
 import 'screens/disclaimer_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
 import 'sound/sound_player.dart';
@@ -37,19 +40,22 @@ void main() async {
   runApp(const ProviderScope(child: FitStreakApp()));
 }
 
-class FitStreakApp extends StatefulWidget {
+class FitStreakApp extends ConsumerStatefulWidget {
   const FitStreakApp({super.key});
 
   @override
-  State<FitStreakApp> createState() => _FitStreakAppState();
+  ConsumerState<FitStreakApp> createState() => _FitStreakAppState();
 }
 
-class _FitStreakAppState extends State<FitStreakApp> {
+class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   static const String _themeKey = 'theme_index';
   static const String _disclaimerKey = 'disclaimer_accepted';
+  static const String _onboardingKey = 'onboarding_completed';
 
   int _selectedThemeIndex = 0;
   bool _disclaimerAccepted = false;
+  bool _onboardingCompleted = false;
+  bool _autoStartIntro = false;
   bool _prefsLoaded = false;
 
   final List<AppThemeData> _themes = const [
@@ -85,9 +91,11 @@ class _FitStreakAppState extends State<FitStreakApp> {
       if (!mounted) return;
       final savedTheme = (box.get(_themeKey) as int?) ?? 0;
       final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
+      final onboarded = (box.get(_onboardingKey) as bool?) ?? false;
       setState(() {
         _selectedThemeIndex = savedTheme.clamp(0, _themes.length - 1);
         _disclaimerAccepted = accepted;
+        _onboardingCompleted = onboarded;
         _prefsLoaded = true;
       });
     } catch (e) {
@@ -106,6 +114,33 @@ class _FitStreakAppState extends State<FitStreakApp> {
     }
   }
 
+  Future<void> _completeOnboarding({
+    required UserProfile profile,
+    required TimeOfDay reminderTime,
+    required bool startIntroWorkout,
+  }) async {
+    await ref.read(streakProvider.notifier).completeOnboarding(
+          profile: profile,
+          reminderTime: reminderTime,
+        );
+    try {
+      await scheduleReminders([reminderTime]);
+    } catch (e) {
+      debugPrint('scheduleReminders onboarding error: $e');
+    }
+    try {
+      final box = await StorageService.open();
+      await box.put(_onboardingKey, true);
+    } catch (e) {
+      debugPrint('onboarding save error: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _autoStartIntro = startIntroWorkout;
+      _onboardingCompleted = true;
+    });
+  }
+
   Future<void> _changeTheme(int index) async {
     final clamped = index.clamp(0, _themes.length - 1);
     setState(() => _selectedThemeIndex = clamped);
@@ -121,6 +156,31 @@ class _FitStreakAppState extends State<FitStreakApp> {
   Widget build(BuildContext context) {
     final currentTheme = _themes[_selectedThemeIndex];
 
+    Widget home;
+    if (!_prefsLoaded) {
+      home = const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    } else if (!_disclaimerAccepted) {
+      home = DisclaimerScreen(
+        primaryColor: currentTheme.primary,
+        onAccepted: _acceptDisclaimer,
+      );
+    } else if (!_onboardingCompleted) {
+      home = OnboardingScreen(
+        primaryColor: currentTheme.primary,
+        onCompleted: _completeOnboarding,
+      );
+    } else {
+      home = StreakHomeScreen(
+        currentTheme: currentTheme,
+        themes: _themes,
+        selectedThemeIndex: _selectedThemeIndex,
+        onThemeChanged: _changeTheme,
+        autoStartIntroWorkout: _autoStartIntro,
+      );
+    }
+
     return MaterialApp(
       title: 'FitStreak',
       debugShowCheckedModeBanner: false,
@@ -130,21 +190,7 @@ class _FitStreakAppState extends State<FitStreakApp> {
         primaryColor: currentTheme.primary,
         useMaterial3: true,
       ),
-      home: !_prefsLoaded
-          ? const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            )
-          : (!_disclaimerAccepted
-              ? DisclaimerScreen(
-                  primaryColor: currentTheme.primary,
-                  onAccepted: _acceptDisclaimer,
-                )
-              : StreakHomeScreen(
-                  currentTheme: currentTheme,
-                  themes: _themes,
-                  selectedThemeIndex: _selectedThemeIndex,
-                  onThemeChanged: _changeTheme,
-                )),
+      home: home,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'custom_interval.dart';
 import 'daily_quest.dart';
+import 'user_profile.dart';
 import 'workout_note.dart';
 import 'workout_session.dart';
 
@@ -33,6 +34,9 @@ class StreakState {
   final Map<String, int> workoutTypeCounts;
   final String userName;
   final int avatarIndex;
+  final String activeCourseId;
+  final Set<String> completedLessonIds;
+  final UserProfile userProfile;
 
   const StreakState({
     this.streakCount = 0,
@@ -63,6 +67,9 @@ class StreakState {
     this.workoutTypeCounts = const {},
     this.userName = 'Атлет',
     this.avatarIndex = 0,
+    this.activeCourseId = 'starter_habit',
+    this.completedLessonIds = const {},
+    this.userProfile = const UserProfile(),
   });
 
   StreakState copyWith({
@@ -94,6 +101,9 @@ class StreakState {
     Map<String, int>? workoutTypeCounts,
     String? userName,
     int? avatarIndex,
+    String? activeCourseId,
+    Set<String>? completedLessonIds,
+    UserProfile? userProfile,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -124,6 +134,9 @@ class StreakState {
       workoutTypeCounts: workoutTypeCounts ?? this.workoutTypeCounts,
       userName: userName ?? this.userName,
       avatarIndex: avatarIndex ?? this.avatarIndex,
+      activeCourseId: activeCourseId ?? this.activeCourseId,
+      completedLessonIds: completedLessonIds ?? this.completedLessonIds,
+      userProfile: userProfile ?? this.userProfile,
     );
   }
 
@@ -143,6 +156,9 @@ class StreakState {
         'has_xp_boost': hasXpBoost,
         'user_name': userName,
         'avatar_index': avatarIndex,
+        'active_course_id': activeCourseId,
+        'completed_lesson_ids': completedLessonIds.toList(),
+        'user_profile': userProfile.toJson(),
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -228,6 +244,15 @@ class StreakState {
           .map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
       userName: (data['user_name'] as String?) ?? 'Атлет',
       avatarIndex: (data['avatar_index'] as num?)?.toInt() ?? 0,
+      activeCourseId: (data['active_course_id'] as String?) ?? 'starter_habit',
+      completedLessonIds: ((data['completed_lesson_ids'] as List?) ?? [])
+          .map((e) => e.toString())
+          .toSet(),
+      userProfile: data['user_profile'] is Map
+          ? UserProfile.fromJson(
+              Map<String, dynamic>.from(data['user_profile'] as Map),
+            )
+          : const UserProfile(),
     );
   }
 }

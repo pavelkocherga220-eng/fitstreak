@@ -12,6 +12,7 @@ import '../models/achievement.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/streak_state.dart';
+import '../models/user_profile.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
 import '../services/storage_service.dart';
@@ -312,6 +313,10 @@ class StreakNotifier extends Notifier<StreakState> {
           regularUnlocked: {
             ...cloudState.regularUnlocked,
             ...state.regularUnlocked,
+          },
+          completedLessonIds: {
+            ...cloudState.completedLessonIds,
+            ...state.completedLessonIds,
           },
         );
       }
@@ -683,6 +688,33 @@ class StreakNotifier extends Notifier<StreakState> {
   void updateAvatar(int index) {
     state = state.copyWith(avatarIndex: index);
     saveAll();
+  }
+
+  void setActiveCourse(String courseId) {
+    if (courseId.isEmpty || state.activeCourseId == courseId) return;
+    state = state.copyWith(activeCourseId: courseId);
+    saveAll();
+  }
+
+  void markLessonCompleted(String lessonId) {
+    if (lessonId.isEmpty || state.completedLessonIds.contains(lessonId)) return;
+    state = state.copyWith(
+      completedLessonIds: {...state.completedLessonIds, lessonId},
+    );
+    saveAll();
+  }
+
+  Future<void> completeOnboarding({
+    required UserProfile profile,
+    required TimeOfDay reminderTime,
+  }) async {
+    final completedProfile = profile.copyWith(onboardingCompleted: true);
+    state = state.copyWith(
+      userProfile: completedProfile,
+      activeCourseId: completedProfile.recommendedCourseId,
+      reminderTimes: [reminderTime],
+    );
+    await saveAll();
   }
 
   // ============================================================

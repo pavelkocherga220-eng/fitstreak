@@ -1,0 +1,710 @@
+{
+  "exercises": [
+    {
+      "id": "neck_rolls",
+      "name": "Мягкие наклоны головы",
+      "muscle_group": "Шея и плечи",
+      "tips": [
+        "Двигайтесь плавно, без резких рывков.",
+        "Плечи опущены и расслаблены.",
+        "Дышите ровно, не задерживайте дыхание."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "shoulder_circles",
+      "name": "Вращения плечами",
+      "muscle_group": "Плечи и верх спины",
+      "tips": [
+        "Описывайте плечами широкие круги назад и вперёд.",
+        "Спину держите ровно, макушкой тянитесь вверх."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "arm_swings",
+      "name": "Махи руками и раскрытие груди",
+      "muscle_group": "Грудь и плечи",
+      "tips": [
+        "На вдохе раскрывайте руки в стороны, сводя лопатки.",
+        "На выдохе мягко обнимайте себя за плечи."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "march_in_place",
+      "name": "Шаг на месте с высоким коленом",
+      "muscle_group": "Кардио и ноги",
+      "tips": [
+        "Поднимайте колени комфортно высоко в ровном темпе.",
+        "Активно помогайте руками, как при быстрой ходьбе."
+      ],
+      "icon": "cardio"
+    },
+    {
+      "id": "step_jacks",
+      "name": "Шаги в стороны с подъёмом рук",
+      "muscle_group": "Кардио без прыжков",
+      "tips": [
+        "Делайте шаг в сторону и одновременно поднимайте руки вверх.",
+        "Без прыжков — мягко для коленей и тихо для соседей."
+      ],
+      "icon": "cardio"
+    },
+    {
+      "id": "half_squats",
+      "name": "Полуприседания",
+      "muscle_group": "Ноги и ягодицы",
+      "tips": [
+        "Отводите таз назад, словно садитесь на высокий стул.",
+        "Колени смотрят в сторону носков, пятки не отрываются от пола."
+      ],
+      "icon": "squat"
+    },
+    {
+      "id": "squats",
+      "name": "Приседания",
+      "muscle_group": "Ноги и ягодицы",
+      "tips": [
+        "Стопы чуть шире плеч, спина прямая.",
+        "Опускайтесь до параллели бёдер с полом на вдохе, вставайте на выдохе.",
+        "Держите вес на всей стопе, не заваливайте колени внутрь."
+      ],
+      "regression_id": "half_squats",
+      "icon": "squat"
+    },
+    {
+      "id": "wall_pushups",
+      "name": "Отжимания от стены",
+      "muscle_group": "Грудь и руки",
+      "tips": [
+        "Поставьте ладони на стену на уровне груди.",
+        "Тело держите прямой линией, не прогибайте поясницу."
+      ],
+      "icon": "pushup"
+    },
+    {
+      "id": "knee_pushups",
+      "name": "Отжимания с колен",
+      "muscle_group": "Грудь и руки",
+      "tips": [
+        "Опора на колени и ладони, корпус — прямая линия от колен до макушки.",
+        "Локти отводите под углом 45° к корпусу."
+      ],
+      "regression_id": "wall_pushups",
+      "icon": "pushup"
+    },
+    {
+      "id": "pushups",
+      "name": "Классические отжимания",
+      "muscle_group": "Грудь, плечи и кор",
+      "tips": [
+        "Напрягите пресс и ягодицы, чтобы поясница не провисала.",
+        "Опускайтесь грудью к полу на вдохе, выжимайте себя на выдохе."
+      ],
+      "regression_id": "knee_pushups",
+      "icon": "pushup"
+    },
+    {
+      "id": "knee_plank",
+      "name": "Планка с колен",
+      "muscle_group": "Пресс и кор",
+      "tips": [
+        "Локти строго под плечами, живот подтянут.",
+        "Дышите спокойно, не задерживайте воздух."
+      ],
+      "icon": "plank"
+    },
+    {
+      "id": "plank",
+      "name": "Планка на предплечьях",
+      "muscle_group": "Пресс, спина и плечи",
+      "tips": [
+        "Тело — ровная прямая от пяток до макушки.",
+        "Не поднимайте таз слишком высоко и не проваливайте поясницу."
+      ],
+      "regression_id": "knee_plank",
+      "icon": "plank"
+    },
+    {
+      "id": "glute_bridge",
+      "name": "Ягодичный мостик",
+      "muscle_group": "Ягодицы и поясница",
+      "tips": [
+        "Лёжа на спине, согните колени и упритесь стопами в пол.",
+        "Поднимайте таз вверх на выдохе, сжимая ягодицы в верхней точке."
+      ],
+      "icon": "core"
+    },
+    {
+      "id": "cat_cow",
+      "name": "Кошка — Корова",
+      "muscle_group": "Позвоночник и спина",
+      "tips": [
+        "Стоя на четвереньках, на вдохе мягко прогнитесь, на выдохе округлите спину.",
+        "Двигайтесь в ритме дыхания, без боли."
+      ],
+      "icon": "back"
+    },
+    {
+      "id": "bird_dog",
+      "name": "Птица-собака",
+      "muscle_group": "Спина и баланс",
+      "tips": [
+        "На четвереньках вытяните правую руку и левую ногу, затем поменяйте сторону.",
+        "Держите таз параллельно полу, не заваливайтесь вбок."
+      ],
+      "regression_id": "cat_cow",
+      "icon": "back"
+    },
+    {
+      "id": "child_pose",
+      "name": "Поза ребёнка",
+      "muscle_group": "Расслабление спины",
+      "tips": [
+        "Опустите таз на пятки, вытяните руки вперёд по полу.",
+        "Делайте глубокие вдохи, чувствуя, как расслабляется поясница."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "static_lunges",
+      "name": "Выпады на месте (неглубокие)",
+      "muscle_group": "Ноги и баланс",
+      "tips": [
+        "Сделайте комфортный шаг вперёд и мягко опускайте заднее колено.",
+        "Держите корпус ровно, можно придерживаться рукой за стену."
+      ],
+      "icon": "squat"
+    },
+    {
+      "id": "lunges",
+      "name": "Поочерёдные выпады",
+      "muscle_group": "Ноги и ягодицы",
+      "tips": [
+        "Шагайте вперёд, сохраняя прямой угол в переднем колене.",
+        "Отталкивайтесь пяткой передней ноги, возвращаясь в исходное положение."
+      ],
+      "regression_id": "static_lunges",
+      "icon": "squat"
+    },
+    {
+      "id": "dead_bug",
+      "name": "Мёртвый жук",
+      "muscle_group": "Глубокий пресс и спина",
+      "tips": [
+        "Лёжа на спине, прижмите поясницу к полу.",
+        "Медленно опускайте разноимённые руку и ногу, контролируя пресс."
+      ],
+      "regression_id": "glute_bridge",
+      "icon": "core"
+    },
+    {
+      "id": "side_bends",
+      "name": "Наклоны корпуса в стороны",
+      "muscle_group": "Бока и талия",
+      "tips": [
+        "Тянитесь одной рукой вверх и мягко наклоняйтесь в противоположную сторону.",
+        "Не заваливайтесь вперёд — движение в одной плоскости."
+      ],
+      "icon": "stretch"
+    },
+    {
+      "id": "shadow_boxing",
+      "name": "Бой с тенью (лёгкие удары)",
+      "muscle_group": "Кардио, руки и кор",
+      "tips": [
+        "Выбрасывайте руки вперёд в лёгком ритме, слегка подкручивая корпус.",
+        "Держите колени мягкими, не выпрямляйте локти до щелчка."
+      ],
+      "icon": "cardio"
+    },
+    {
+      "id": "calf_raises",
+      "name": "Подъёмы на носки",
+      "muscle_group": "Икры и голеностоп",
+      "tips": [
+        "Плавно поднимайтесь на носки, задерживайтесь на секунду и опускайтесь.",
+        "При необходимости держитесь за спинку стула для баланса."
+      ],
+      "icon": "squat"
+    }
+  ],
+  "emergency_lesson": {
+    "id": "emergency_2min",
+    "title": "Аварийная 2-минутка",
+    "subtitle": "Минимум усилий, чтобы честно сохранить стрик",
+    "workout_type": "Растяжка",
+    "xp_reward": 30,
+    "laps": 1,
+    "steps": [
+      {
+        "exercise_id": "shoulder_circles",
+        "work_seconds": 25,
+        "rest_seconds": 5
+      },
+      {
+        "exercise_id": "march_in_place",
+        "work_seconds": 30,
+        "rest_seconds": 5
+      },
+      {
+        "exercise_id": "half_squats",
+        "work_seconds": 30,
+        "rest_seconds": 5
+      },
+      {
+        "exercise_id": "arm_swings",
+        "work_seconds": 25,
+        "rest_seconds": 0
+      }
+    ]
+  },
+  "courses": [
+    {
+      "id": "starter_habit",
+      "title": "С нуля к привычке",
+      "description": "Пошаговый старт для тех, кто давно хотел начать: 7 коротких уроков по 4–7 минут без инвентаря.",
+      "level": "beginner",
+      "goal_tag": "habit",
+      "is_pro": false,
+      "lessons": [
+        {
+          "id": "starter_d1",
+          "title": "День 1: Включаем тело",
+          "subtitle": "Мягкая суставная разминка без перегрузки",
+          "workout_type": "Растяжка",
+          "xp_reward": 50,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "neck_rolls",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shoulder_circles",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "arm_swings",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "side_bends",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 40,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "starter_d2",
+          "title": "День 2: Первые приседания",
+          "subtitle": "Знакомим ноги и спину с базовой нагрузкой",
+          "workout_type": "Силовая",
+          "xp_reward": 60,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "half_squats",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "wall_pushups",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "glute_bridge",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 30,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "starter_d3",
+          "title": "День 3: Лёгкое кардио",
+          "subtitle": "Разгоняем пульс без прыжков и одышки",
+          "workout_type": "Кардио",
+          "xp_reward": 65,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shadow_boxing",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "starter_d4",
+          "title": "День 4: Спина и кор",
+          "subtitle": "Укрепляем центр тела и снимаем зажимы",
+          "workout_type": "Йога",
+          "xp_reward": 70,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "cat_cow",
+              "work_seconds": 40,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "bird_dog",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "knee_plank",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "glute_bridge",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 40,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "starter_d5",
+          "title": "День 5: Базовая сила",
+          "subtitle": "Приседания, отжимания и планка в одном круге",
+          "workout_type": "Силовая",
+          "xp_reward": 80,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "squats",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "knee_pushups",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "plank",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "starter_d6",
+          "title": "День 6: Баланс и ноги",
+          "subtitle": "Выпады, икры и контроль корпуса",
+          "workout_type": "Силовая",
+          "xp_reward": 85,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "static_lunges",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "calf_raises",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "dead_bug",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "starter_d7",
+          "title": "День 7: Финал недели",
+          "subtitle": "Полноценная 6-минутная тренировка на всё тело",
+          "workout_type": "Силовая",
+          "xp_reward": 100,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "squats",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "pushups",
+              "work_seconds": 25,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "plank",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "healthy_back",
+      "title": "Здоровая спина",
+      "description": "Снимаем усталость после сидячей работы и укрепляем мышцы вдоль позвоночника.",
+      "level": "all",
+      "goal_tag": "back",
+      "is_pro": true,
+      "lessons": [
+        {
+          "id": "back_d1",
+          "title": "Разгрузка шеи и плеч",
+          "subtitle": "Идеально после дня за компьютером",
+          "workout_type": "Растяжка",
+          "xp_reward": 55,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "neck_rolls",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shoulder_circles",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "arm_swings",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 45,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "back_d2",
+          "title": "Мобильность позвоночника",
+          "subtitle": "Мягкое движение и стабильный кор",
+          "workout_type": "Йога",
+          "xp_reward": 65,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "cat_cow",
+              "work_seconds": 40,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "bird_dog",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "glute_bridge",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "back_d3",
+          "title": "Сильный кор — здоровая спина",
+          "subtitle": "Глубокие мышцы без нагрузки на поясницу",
+          "workout_type": "Йога",
+          "xp_reward": 75,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "dead_bug",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "knee_plank",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "child_pose",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "morning_charge",
+      "title": "Утренняя зарядка",
+      "description": "Быстрые 4-минутные комплексы, чтобы проснуться лучше любого кофе.",
+      "level": "all",
+      "goal_tag": "morning",
+      "is_pro": false,
+      "lessons": [
+        {
+          "id": "morning_d1",
+          "title": "Мягкое пробуждение",
+          "subtitle": "Запускаем кровообращение за 4 минуты",
+          "workout_type": "Растяжка",
+          "xp_reward": 50,
+          "laps": 1,
+          "steps": [
+            {
+              "exercise_id": "neck_rolls",
+              "work_seconds": 30,
+              "rest_seconds": 5
+            },
+            {
+              "exercise_id": "shoulder_circles",
+              "work_seconds": 30,
+              "rest_seconds": 5
+            },
+            {
+              "exercise_id": "side_bends",
+              "work_seconds": 35,
+              "rest_seconds": 5
+            },
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 40,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "calf_raises",
+              "work_seconds": 30,
+              "rest_seconds": 0
+            }
+          ]
+        },
+        {
+          "id": "morning_d2",
+          "title": "Бодрый старт",
+          "subtitle": "Тонус ног, плеч и спины",
+          "workout_type": "Кардио",
+          "xp_reward": 60,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "half_squats",
+              "work_seconds": 30,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "arm_swings",
+              "work_seconds": 25,
+              "rest_seconds": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quiet_cardio",
+      "title": "Кардио без прыжков",
+      "description": "Сжигаем калории дома: без ударной нагрузки на колени и без шума для соседей снизу.",
+      "level": "basic",
+      "goal_tag": "cardio",
+      "is_pro": true,
+      "lessons": [
+        {
+          "id": "cardio_d1",
+          "title": "Тихий разгон",
+          "subtitle": "Ровный темп и работа всего тела",
+          "workout_type": "Кардио",
+          "xp_reward": 75,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "march_in_place",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "shadow_boxing",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            }
+          ]
+        },
+        {
+          "id": "cardio_d2",
+          "title": "Домашняя выносливость",
+          "subtitle": "Сочетание кардио и базовых приседаний",
+          "workout_type": "Кардио",
+          "xp_reward": 90,
+          "laps": 2,
+          "steps": [
+            {
+              "exercise_id": "step_jacks",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "squats",
+              "work_seconds": 35,
+              "rest_seconds": 15
+            },
+            {
+              "exercise_id": "shadow_boxing",
+              "work_seconds": 35,
+              "rest_seconds": 10
+            },
+            {
+              "exercise_id": "lunges",
+              "work_seconds": 30,
+              "rest_seconds": 15
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

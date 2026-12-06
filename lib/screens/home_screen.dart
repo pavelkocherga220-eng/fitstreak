@@ -37,6 +37,7 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
   final List<AppThemeData> themes;
   final int selectedThemeIndex;
   final ValueChanged<int> onThemeChanged;
+  final bool autoStartIntroWorkout;
 
   const StreakHomeScreen({
     super.key,
@@ -44,6 +45,7 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
     required this.themes,
     required this.selectedThemeIndex,
     required this.onThemeChanged,
+    this.autoStartIntroWorkout = false,
   });
 
   @override
@@ -68,6 +70,11 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     VoiceService.instance.load();
     // initNotifications() уже вызван в main.dart — здесь не дублируем.
     _onAppStart();
+    if (widget.autoStartIntroWorkout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startIntroTwoMinuteWorkout();
+      });
+    }
   }
 
   // Ждём реальной загрузки Hive (а не фиксированную задержку), затем
@@ -162,6 +169,23 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
       ),
       1,
     );
+  }
+
+  void _startIntroTwoMinuteWorkout() {
+    const introCircuit = [
+      CustomInterval(name: 'Вращения плечами', workSeconds: 25, restSeconds: 5),
+      CustomInterval(
+          name: 'Шаг на месте с высоким коленом', workSeconds: 30, restSeconds: 5),
+      CustomInterval(name: 'Полуприседания', workSeconds: 30, restSeconds: 5),
+      CustomInterval(
+          name: 'Махи руками и раскрытие груди', workSeconds: 25, restSeconds: 0),
+    ];
+    ref.read(streakProvider.notifier).selectWorkoutType('Растяжка');
+    setState(() {
+      _workoutMode = 'Свои раунды';
+      _activePhases = IntervalPhase.build(introCircuit, 1);
+      _isWorkoutActive = true;
+    });
   }
 
   void _startWorkout() {

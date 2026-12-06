@@ -1,0 +1,1233 @@
+diff --git a/assets/data/courses_ru.json b/assets/data/courses_ru.json
+new file mode 100644
+--- /dev/null
++++ b/assets/data/courses_ru.json
+@@ -0,0 +1,710 @@
++{
++  "exercises": [
++    {
++      "id": "neck_rolls",
++      "name": "Мягкие наклоны головы",
++      "muscle_group": "Шея и плечи",
++      "tips": [
++        "Двигайтесь плавно, без резких рывков.",
++        "Плечи опущены и расслаблены.",
++        "Дышите ровно, не задерживайте дыхание."
++      ],
++      "icon": "stretch"
++    },
++    {
++      "id": "shoulder_circles",
++      "name": "Вращения плечами",
++      "muscle_group": "Плечи и верх спины",
++      "tips": [
++        "Описывайте плечами широкие круги назад и вперёд.",
++        "Спину держите ровно, макушкой тянитесь вверх."
++      ],
++      "icon": "stretch"
++    },
++    {
++      "id": "arm_swings",
++      "name": "Махи руками и раскрытие груди",
++      "muscle_group": "Грудь и плечи",
++      "tips": [
++        "На вдохе раскрывайте руки в стороны, сводя лопатки.",
++        "На выдохе мягко обнимайте себя за плечи."
++      ],
++      "icon": "stretch"
++    },
++    {
++      "id": "march_in_place",
++      "name": "Шаг на месте с высоким коленом",
++      "muscle_group": "Кардио и ноги",
++      "tips": [
++        "Поднимайте колени комфортно высоко в ровном темпе.",
++        "Активно помогайте руками, как при быстрой ходьбе."
++      ],
++      "icon": "cardio"
++    },
++    {
++      "id": "step_jacks",
++      "name": "Шаги в стороны с подъёмом рук",
++      "muscle_group": "Кардио без прыжков",
++      "tips": [
++        "Делайте шаг в сторону и одновременно поднимайте руки вверх.",
++        "Без прыжков — мягко для коленей и тихо для соседей."
++      ],
++      "icon": "cardio"
++    },
++    {
++      "id": "half_squats",
++      "name": "Полуприседания",
++      "muscle_group": "Ноги и ягодицы",
++      "tips": [
++        "Отводите таз назад, словно садитесь на высокий стул.",
++        "Колени смотрят в сторону носков, пятки не отрываются от пола."
++      ],
++      "icon": "squat"
++    },
++    {
++      "id": "squats",
++      "name": "Приседания",
++      "muscle_group": "Ноги и ягодицы",
++      "tips": [
++        "Стопы чуть шире плеч, спина прямая.",
++        "Опускайтесь до параллели бёдер с полом на вдохе, вставайте на выдохе.",
++        "Держите вес на всей стопе, не заваливайте колени внутрь."
++      ],
++      "regression_id": "half_squats",
++      "icon": "squat"
++    },
++    {
++      "id": "wall_pushups",
++      "name": "Отжимания от стены",
++      "muscle_group": "Грудь и руки",
++      "tips": [
++        "Поставьте ладони на стену на уровне груди.",
++        "Тело держите прямой линией, не прогибайте поясницу."
++      ],
++      "icon": "pushup"
++    },
++    {
++      "id": "knee_pushups",
++      "name": "Отжимания с колен",
++      "muscle_group": "Грудь и руки",
++      "tips": [
++        "Опора на колени и ладони, корпус — прямая линия от колен до макушки.",
++        "Локти отводите под углом 45° к корпусу."
++      ],
++      "regression_id": "wall_pushups",
++      "icon": "pushup"
++    },
++    {
++      "id": "pushups",
++      "name": "Классические отжимания",
++      "muscle_group": "Грудь, плечи и кор",
++      "tips": [
++        "Напрягите пресс и ягодицы, чтобы поясница не провисала.",
++        "Опускайтесь грудью к полу на вдохе, выжимайте себя на выдохе."
++      ],
++      "regression_id": "knee_pushups",
++      "icon": "pushup"
++    },
++    {
++      "id": "knee_plank",
++      "name": "Планка с колен",
++      "muscle_group": "Пресс и кор",
++      "tips": [
++        "Локти строго под плечами, живот подтянут.",
++        "Дышите спокойно, не задерживайте воздух."
++      ],
++      "icon": "plank"
++    },
++    {
++      "id": "plank",
++      "name": "Планка на предплечьях",
++      "muscle_group": "Пресс, спина и плечи",
++      "tips": [
++        "Тело — ровная прямая от пяток до макушки.",
++        "Не поднимайте таз слишком высоко и не проваливайте поясницу."
++      ],
++      "regression_id": "knee_plank",
++      "icon": "plank"
++    },
++    {
++      "id": "glute_bridge",
++      "name": "Ягодичный мостик",
++      "muscle_group": "Ягодицы и поясница",
++      "tips": [
++        "Лёжа на спине, согните колени и упритесь стопами в пол.",
++        "Поднимайте таз вверх на выдохе, сжимая ягодицы в верхней точке."
++      ],
++      "icon": "core"
++    },
++    {
++      "id": "cat_cow",
++      "name": "Кошка — Корова",
++      "muscle_group": "Позвоночник и спина",
++      "tips": [
++        "Стоя на четвереньках, на вдохе мягко прогнитесь, на выдохе округлите спину.",
++        "Двигайтесь в ритме дыхания, без боли."
++      ],
++      "icon": "back"
++    },
++    {
++      "id": "bird_dog",
++      "name": "Птица-собака",
++      "muscle_group": "Спина и баланс",
++      "tips": [
++        "На четвереньках вытяните правую руку и левую ногу, затем поменяйте сторону.",
++        "Держите таз параллельно полу, не заваливайтесь вбок."
++      ],
++      "regression_id": "cat_cow",
++      "icon": "back"
++    },
++    {
++      "id": "child_pose",
++      "name": "Поза ребёнка",
++      "muscle_group": "Расслабление спины",
++      "tips": [
++        "Опустите таз на пятки, вытяните руки вперёд по полу.",
++        "Делайте глубокие вдохи, чувствуя, как расслабляется поясница."
++      ],
++      "icon": "stretch"
++    },
++    {
++      "id": "static_lunges",
++      "name": "Выпады на месте (неглубокие)",
++      "muscle_group": "Ноги и баланс",
++      "tips": [
++        "Сделайте комфортный шаг вперёд и мягко опускайте заднее колено.",
++        "Держите корпус ровно, можно придерживаться рукой за стену."
++      ],
++      "icon": "squat"
++    },
++    {
++      "id": "lunges",
++      "name": "Поочерёдные выпады",
++      "muscle_group": "Ноги и ягодицы",
++      "tips": [
++        "Шагайте вперёд, сохраняя прямой угол в переднем колене.",
++        "Отталкивайтесь пяткой передней ноги, возвращаясь в исходное положение."
++      ],
++      "regression_id": "static_lunges",
++      "icon": "squat"
++    },
++    {
++      "id": "dead_bug",
++      "name": "Мёртвый жук",
++      "muscle_group": "Глубокий пресс и спина",
++      "tips": [
++        "Лёжа на спине, прижмите поясницу к полу.",
++        "Медленно опускайте разноимённые руку и ногу, контролируя пресс."
++      ],
++      "regression_id": "glute_bridge",
++      "icon": "core"
++    },
++    {
++      "id": "side_bends",
++      "name": "Наклоны корпуса в стороны",
++      "muscle_group": "Бока и талия",
++      "tips": [
++        "Тянитесь одной рукой вверх и мягко наклоняйтесь в противоположную сторону.",
++        "Не заваливайтесь вперёд — движение в одной плоскости."
++      ],
++      "icon": "stretch"
++    },
++    {
++      "id": "shadow_boxing",
++      "name": "Бой с тенью (лёгкие удары)",
++      "muscle_group": "Кардио, руки и кор",
++      "tips": [
++        "Выбрасывайте руки вперёд в лёгком ритме, слегка подкручивая корпус.",
++        "Держите колени мягкими, не выпрямляйте локти до щелчка."
++      ],
++      "icon": "cardio"
++    },
++    {
++      "id": "calf_raises",
++      "name": "Подъёмы на носки",
++      "muscle_group": "Икры и голеностоп",
++      "tips": [
++        "Плавно поднимайтесь на носки, задерживайтесь на секунду и опускайтесь.",
++        "При необходимости держитесь за спинку стула для баланса."
++      ],
++      "icon": "squat"
++    }
++  ],
++  "emergency_lesson": {
++    "id": "emergency_2min",
++    "title": "Аварийная 2-минутка",
++    "subtitle": "Минимум усилий, чтобы честно сохранить стрик",
++    "workout_type": "Растяжка",
++    "xp_reward": 30,
++    "laps": 1,
++    "steps": [
++      {
++        "exercise_id": "shoulder_circles",
++        "work_seconds": 25,
++        "rest_seconds": 5
++      },
++      {
++        "exercise_id": "march_in_place",
++        "work_seconds": 30,
++        "rest_seconds": 5
++      },
++      {
++        "exercise_id": "half_squats",
++        "work_seconds": 30,
++        "rest_seconds": 5
++      },
++      {
++        "exercise_id": "arm_swings",
++        "work_seconds": 25,
++        "rest_seconds": 0
++      }
++    ]
++  },
++  "courses": [
++    {
++      "id": "starter_habit",
++      "title": "С нуля к привычке",
++      "description": "Пошаговый старт для тех, кто давно хотел начать: 7 коротких уроков по 4–7 минут без инвентаря.",
++      "level": "beginner",
++      "goal_tag": "habit",
++      "is_pro": false,
++      "lessons": [
++        {
++          "id": "starter_d1",
++          "title": "День 1: Включаем тело",
++          "subtitle": "Мягкая суставная разминка без перегрузки",
++          "workout_type": "Растяжка",
++          "xp_reward": 50,
++          "laps": 1,
++          "steps": [
++            {
++              "exercise_id": "neck_rolls",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "shoulder_circles",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "arm_swings",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "side_bends",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "march_in_place",
++              "work_seconds": 40,
++              "rest_seconds": 0
++            }
++          ]
++        },
++        {
++          "id": "starter_d2",
++          "title": "День 2: Первые приседания",
++          "subtitle": "Знакомим ноги и спину с базовой нагрузкой",
++          "workout_type": "Силовая",
++          "xp_reward": 60,
++          "laps": 1,
++          "steps": [
++            {
++              "exercise_id": "march_in_place",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "half_squats",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "wall_pushups",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "glute_bridge",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "child_pose",
++              "work_seconds": 30,
++              "rest_seconds": 0
++            }
++          ]
++        },
++        {
++          "id": "starter_d3",
++          "title": "День 3: Лёгкое кардио",
++          "subtitle": "Разгоняем пульс без прыжков и одышки",
++          "workout_type": "Кардио",
++          "xp_reward": 65,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "march_in_place",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "step_jacks",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "shadow_boxing",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            }
++          ]
++        },
++        {
++          "id": "starter_d4",
++          "title": "День 4: Спина и кор",
++          "subtitle": "Укрепляем центр тела и снимаем зажимы",
++          "workout_type": "Йога",
++          "xp_reward": 70,
++          "laps": 1,
++          "steps": [
++            {
++              "exercise_id": "cat_cow",
++              "work_seconds": 40,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "bird_dog",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "knee_plank",
++              "work_seconds": 25,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "glute_bridge",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "child_pose",
++              "work_seconds": 40,
++              "rest_seconds": 0
++            }
++          ]
++        },
++        {
++          "id": "starter_d5",
++          "title": "День 5: Базовая сила",
++          "subtitle": "Приседания, отжимания и планка в одном круге",
++          "workout_type": "Силовая",
++          "xp_reward": 80,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "squats",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "knee_pushups",
++              "work_seconds": 25,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "plank",
++              "work_seconds": 25,
++              "rest_seconds": 15
++            }
++          ]
++        },
++        {
++          "id": "starter_d6",
++          "title": "День 6: Баланс и ноги",
++          "subtitle": "Выпады, икры и контроль корпуса",
++          "workout_type": "Силовая",
++          "xp_reward": 85,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "static_lunges",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "calf_raises",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "dead_bug",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            }
++          ]
++        },
++        {
++          "id": "starter_d7",
++          "title": "День 7: Финал недели",
++          "subtitle": "Полноценная 6-минутная тренировка на всё тело",
++          "workout_type": "Силовая",
++          "xp_reward": 100,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "step_jacks",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "squats",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "pushups",
++              "work_seconds": 25,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "plank",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            }
++          ]
++        }
++      ]
++    },
++    {
++      "id": "healthy_back",
++      "title": "Здоровая спина",
++      "description": "Снимаем усталость после сидячей работы и укрепляем мышцы вдоль позвоночника.",
++      "level": "all",
++      "goal_tag": "back",
++      "is_pro": true,
++      "lessons": [
++        {
++          "id": "back_d1",
++          "title": "Разгрузка шеи и плеч",
++          "subtitle": "Идеально после дня за компьютером",
++          "workout_type": "Растяжка",
++          "xp_reward": 55,
++          "laps": 1,
++          "steps": [
++            {
++              "exercise_id": "neck_rolls",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "shoulder_circles",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "arm_swings",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "child_pose",
++              "work_seconds": 45,
++              "rest_seconds": 0
++            }
++          ]
++        },
++        {
++          "id": "back_d2",
++          "title": "Мобильность позвоночника",
++          "subtitle": "Мягкое движение и стабильный кор",
++          "workout_type": "Йога",
++          "xp_reward": 65,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "cat_cow",
++              "work_seconds": 40,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "bird_dog",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "glute_bridge",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            }
++          ]
++        },
++        {
++          "id": "back_d3",
++          "title": "Сильный кор — здоровая спина",
++          "subtitle": "Глубокие мышцы без нагрузки на поясницу",
++          "workout_type": "Йога",
++          "xp_reward": 75,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "dead_bug",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "knee_plank",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "child_pose",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            }
++          ]
++        }
++      ]
++    },
++    {
++      "id": "morning_charge",
++      "title": "Утренняя зарядка",
++      "description": "Быстрые 4-минутные комплексы, чтобы проснуться лучше любого кофе.",
++      "level": "all",
++      "goal_tag": "morning",
++      "is_pro": false,
++      "lessons": [
++        {
++          "id": "morning_d1",
++          "title": "Мягкое пробуждение",
++          "subtitle": "Запускаем кровообращение за 4 минуты",
++          "workout_type": "Растяжка",
++          "xp_reward": 50,
++          "laps": 1,
++          "steps": [
++            {
++              "exercise_id": "neck_rolls",
++              "work_seconds": 30,
++              "rest_seconds": 5
++            },
++            {
++              "exercise_id": "shoulder_circles",
++              "work_seconds": 30,
++              "rest_seconds": 5
++            },
++            {
++              "exercise_id": "side_bends",
++              "work_seconds": 35,
++              "rest_seconds": 5
++            },
++            {
++              "exercise_id": "march_in_place",
++              "work_seconds": 40,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "calf_raises",
++              "work_seconds": 30,
++              "rest_seconds": 0
++            }
++          ]
++        },
++        {
++          "id": "morning_d2",
++          "title": "Бодрый старт",
++          "subtitle": "Тонус ног, плеч и спины",
++          "workout_type": "Кардио",
++          "xp_reward": 60,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "step_jacks",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "half_squats",
++              "work_seconds": 30,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "arm_swings",
++              "work_seconds": 25,
++              "rest_seconds": 10
++            }
++          ]
++        }
++      ]
++    },
++    {
++      "id": "quiet_cardio",
++      "title": "Кардио без прыжков",
++      "description": "Сжигаем калории дома: без ударной нагрузки на колени и без шума для соседей снизу.",
++      "level": "basic",
++      "goal_tag": "cardio",
++      "is_pro": true,
++      "lessons": [
++        {
++          "id": "cardio_d1",
++          "title": "Тихий разгон",
++          "subtitle": "Ровный темп и работа всего тела",
++          "workout_type": "Кардио",
++          "xp_reward": 75,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "march_in_place",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "step_jacks",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "shadow_boxing",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            }
++          ]
++        },
++        {
++          "id": "cardio_d2",
++          "title": "Домашняя выносливость",
++          "subtitle": "Сочетание кардио и базовых приседаний",
++          "workout_type": "Кардио",
++          "xp_reward": 90,
++          "laps": 2,
++          "steps": [
++            {
++              "exercise_id": "step_jacks",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "squats",
++              "work_seconds": 35,
++              "rest_seconds": 15
++            },
++            {
++              "exercise_id": "shadow_boxing",
++              "work_seconds": 35,
++              "rest_seconds": 10
++            },
++            {
++              "exercise_id": "lunges",
++              "work_seconds": 30,
++              "rest_seconds": 15
++            }
++          ]
++        }
++      ]
++    }
++  ]
++}
+diff --git a/lib/models/course.dart b/lib/models/course.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/models/course.dart
+@@ -0,0 +1,105 @@
++import 'exercise.dart';
++import 'workout_lesson.dart';
++
++/// Программа тренировок, состоящая из последовательных уроков.
++class Course {
++  final String id;
++  final String title;
++  final String description;
++  final String level;
++  final String goalTag;
++  final bool isPro;
++  final List<WorkoutLesson> lessons;
++
++  const Course({
++    required this.id,
++    required this.title,
++    required this.description,
++    required this.level,
++    required this.goalTag,
++    required this.lessons,
++    this.isPro = false,
++  });
++
++  Map<String, dynamic> toJson() => {
++        'id': id,
++        'title': title,
++        'description': description,
++        'level': level,
++        'goal_tag': goalTag,
++        'is_pro': isPro,
++        'lessons': lessons.map((l) => l.toJson()).toList(),
++      };
++
++  factory Course.fromJson(Map<String, dynamic> json) => Course(
++        id: json['id'] as String,
++        title: json['title'] as String,
++        description: (json['description'] as String?) ?? '',
++        level: (json['level'] as String?) ?? 'beginner',
++        goalTag: (json['goal_tag'] as String?) ?? 'habit',
++        isPro: json['is_pro'] as bool? ?? false,
++        lessons: ((json['lessons'] as List?) ?? const [])
++            .map((e) => WorkoutLesson.fromJson(Map<String, dynamic>.from(e as Map)))
++            .toList(),
++      );
++}
++
++/// Полный каталог упражнений, курсов и аварийной 2-минутной тренировки.
++class CourseCatalog {
++  final Map<String, Exercise> exercises;
++  final List<Course> courses;
++  final WorkoutLesson emergencyLesson;
++
++  const CourseCatalog({
++    required this.exercises,
++    required this.courses,
++    required this.emergencyLesson,
++  });
++
++  Exercise? exerciseById(String id) => exercises[id];
++
++  /// Возвращает облегчённый вариант упражнения, если он задан.
++  Exercise? regressionFor(String exerciseId) {
++    final ex = exercises[exerciseId];
++    if (ex?.regressionId == null) return null;
++    return exercises[ex!.regressionId!];
++  }
++
++  Course? courseById(String id) {
++    for (final c in courses) {
++      if (c.id == id) return c;
++    }
++    return courses.isNotEmpty ? courses.first : null;
++  }
++
++  WorkoutLesson? lessonById(String id) {
++    if (emergencyLesson.id == id) return emergencyLesson;
++    for (final c in courses) {
++      for (final l in c.lessons) {
++        if (l.id == id) return l;
++      }
++    }
++    return null;
++  }
++
++  factory CourseCatalog.fromJson(Map<String, dynamic> json) {
++    final exercisesList = ((json['exercises'] as List?) ?? const [])
++        .map((e) => Exercise.fromJson(Map<String, dynamic>.from(e as Map)))
++        .toList();
++    final exercisesMap = {for (final e in exercisesList) e.id: e};
++
++    final coursesList = ((json['courses'] as List?) ?? const [])
++        .map((e) => Course.fromJson(Map<String, dynamic>.from(e as Map)))
++        .toList();
++
++    final emergency = WorkoutLesson.fromJson(
++      Map<String, dynamic>.from(json['emergency_lesson'] as Map),
++    );
++
++    return CourseCatalog(
++      exercises: Map.unmodifiable(exercisesMap),
++      courses: List.unmodifiable(coursesList),
++      emergencyLesson: emergency,
++    );
++  }
++}
+diff --git a/lib/models/exercise.dart b/lib/models/exercise.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/models/exercise.dart
+@@ -0,0 +1,42 @@
++/// Описание одного упражнения из каталога.
++class Exercise {
++  final String id;
++  final String name;
++  final String muscleGroup;
++  final List<String> tips;
++  final String? regressionId;
++  final String iconName;
++  final String? animationAsset;
++
++  const Exercise({
++    required this.id,
++    required this.name,
++    required this.muscleGroup,
++    required this.tips,
++    this.regressionId,
++    this.iconName = 'fitness',
++    this.animationAsset,
++  });
++
++  Map<String, dynamic> toJson() => {
++        'id': id,
++        'name': name,
++        'muscle_group': muscleGroup,
++        'tips': tips,
++        if (regressionId != null) 'regression_id': regressionId,
++        'icon': iconName,
++        if (animationAsset != null) 'animation_asset': animationAsset,
++      };
++
++  factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
++        id: json['id'] as String,
++        name: json['name'] as String,
++        muscleGroup: (json['muscle_group'] as String?) ?? 'Всё тело',
++        tips: ((json['tips'] as List?) ?? const [])
++            .map((e) => e.toString())
++            .toList(),
++        regressionId: json['regression_id'] as String?,
++        iconName: (json['icon'] as String?) ?? 'fitness',
++        animationAsset: json['animation_asset'] as String?,
++      );
++}
+diff --git a/lib/models/streak_state.dart b/lib/models/streak_state.dart
+--- a/lib/models/streak_state.dart
++++ b/lib/models/streak_state.dart
+@@ -33,6 +33,8 @@
+   final Map<String, int> workoutTypeCounts;
+   final String userName;
+   final int avatarIndex;
++  final String activeCourseId;
++  final Set<String> completedLessonIds;
+ 
+   const StreakState({
+     this.streakCount = 0,
+@@ -63,6 +65,8 @@
+     this.workoutTypeCounts = const {},
+     this.userName = 'Атлет',
+     this.avatarIndex = 0,
++    this.activeCourseId = 'starter_habit',
++    this.completedLessonIds = const {},
+   });
+ 
+   StreakState copyWith({
+@@ -94,6 +98,8 @@
+     Map<String, int>? workoutTypeCounts,
+     String? userName,
+     int? avatarIndex,
++    String? activeCourseId,
++    Set<String>? completedLessonIds,
+   }) {
+     return StreakState(
+       streakCount: streakCount ?? this.streakCount,
+@@ -124,6 +130,8 @@
+       workoutTypeCounts: workoutTypeCounts ?? this.workoutTypeCounts,
+       userName: userName ?? this.userName,
+       avatarIndex: avatarIndex ?? this.avatarIndex,
++      activeCourseId: activeCourseId ?? this.activeCourseId,
++      completedLessonIds: completedLessonIds ?? this.completedLessonIds,
+     );
+   }
+ 
+@@ -143,6 +151,8 @@
+         'has_xp_boost': hasXpBoost,
+         'user_name': userName,
+         'avatar_index': avatarIndex,
++        'active_course_id': activeCourseId,
++        'completed_lesson_ids': completedLessonIds.toList(),
+         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
+         'quest_date': questDate,
+         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
+@@ -228,6 +238,10 @@
+           .map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
+       userName: (data['user_name'] as String?) ?? 'Атлет',
+       avatarIndex: (data['avatar_index'] as num?)?.toInt() ?? 0,
++      activeCourseId: (data['active_course_id'] as String?) ?? 'starter_habit',
++      completedLessonIds: ((data['completed_lesson_ids'] as List?) ?? [])
++          .map((e) => e.toString())
++          .toSet(),
+     );
+   }
+ }
+\ No newline at end of file
+diff --git a/lib/models/workout_lesson.dart b/lib/models/workout_lesson.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/models/workout_lesson.dart
+@@ -0,0 +1,85 @@
++/// Один шаг (упражнение) внутри урока.
++class LessonStep {
++  final String exerciseId;
++  final int workSeconds;
++  final int restSeconds;
++
++  const LessonStep({
++    required this.exerciseId,
++    required this.workSeconds,
++    this.restSeconds = 10,
++  });
++
++  Map<String, dynamic> toJson() => {
++        'exercise_id': exerciseId,
++        'work_seconds': workSeconds,
++        'rest_seconds': restSeconds,
++      };
++
++  factory LessonStep.fromJson(Map<String, dynamic> json) => LessonStep(
++        exerciseId: json['exercise_id'] as String,
++        workSeconds: ((json['work_seconds'] as num?)?.toInt() ?? 30).clamp(5, 600),
++        restSeconds: ((json['rest_seconds'] as num?)?.toInt() ?? 10).clamp(0, 300),
++      );
++}
++
++/// Структурированный урок (узел на карте пути).
++class WorkoutLesson {
++  final String id;
++  final String title;
++  final String subtitle;
++  final String workoutType;
++  final int xpReward;
++  final int laps;
++  final List<LessonStep> steps;
++
++  const WorkoutLesson({
++    required this.id,
++    required this.title,
++    required this.subtitle,
++    required this.workoutType,
++    required this.xpReward,
++    required this.steps,
++    this.laps = 1,
++  });
++
++  /// Общая длительность урока в секундах (без отдыха после последнего шага).
++  int get estimatedSeconds {
++    if (steps.isEmpty || laps <= 0) return 0;
++    var total = 0;
++    for (var lap = 0; lap < laps; lap++) {
++      for (var i = 0; i < steps.length; i++) {
++        total += steps[i].workSeconds;
++        final isLast = lap == laps - 1 && i == steps.length - 1;
++        if (!isLast) {
++          total += steps[i].restSeconds;
++        }
++      }
++    }
++    return total;
++  }
++
++  int get estimatedMinutes => (estimatedSeconds / 60).ceil().clamp(1, 180);
++
++  Map<String, dynamic> toJson() => {
++        'id': id,
++        'title': title,
++        'subtitle': subtitle,
++        'workout_type': workoutType,
++        'xp_reward': xpReward,
++        'laps': laps,
++        'steps': steps.map((s) => s.toJson()).toList(),
++      };
++
++  factory WorkoutLesson.fromJson(Map<String, dynamic> json) => WorkoutLesson(
++        id: json['id'] as String,
++        title: json['title'] as String,
++        subtitle: (json['subtitle'] as String?) ?? '',
++        workoutType: (json['workout_type'] as String?) ?? 'Силовая',
++        xpReward: ((json['xp_reward'] as num?)?.toInt() ?? 50).clamp(10, 1000),
++        laps: ((json['laps'] as num?)?.toInt() ?? 1).clamp(1, 10),
++        steps: ((json['steps'] as List?) ?? const [])
++            .map((e) => LessonStep.fromJson(Map<String, dynamic>.from(e as Map)))
++            .toList(),
++      );
++}
+diff --git a/lib/providers/course_provider.dart b/lib/providers/course_provider.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/providers/course_provider.dart
+@@ -0,0 +1,53 @@
++import 'dart:convert';
++import 'package:flutter/services.dart' show rootBundle;
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++import '../models/course.dart';
++import '../models/workout_lesson.dart';
++
++/// Загружает каталог курсов и упражнений из assets/data/courses_ru.json.
++final courseCatalogProvider = FutureProvider<CourseCatalog>((ref) async {
++  final raw = await rootBundle.loadString('assets/data/courses_ru.json');
++  final map = jsonDecode(raw) as Map<String, dynamic>;
++  return CourseCatalog.fromJson(map);
++});
++
++/// Чистые правила прогрессии по курсу (удобно покрывать unit-тестами).
++class CourseProgressHelper {
++  /// Первый урок открыт всегда; следующий открывается после завершения предыдущего.
++  static bool isLessonUnlocked(
++    Course course,
++    int index,
++    Set<String> completedLessonIds,
++  ) {
++    if (index < 0 || index >= course.lessons.length) return false;
++    if (index == 0) return true;
++    final currentId = course.lessons[index].id;
++    final prevId = course.lessons[index - 1].id;
++    return completedLessonIds.contains(currentId) ||
++        completedLessonIds.contains(prevId);
++  }
++
++  /// Следующий непройденный урок курса (или null, если курс пройден полностью).
++  static WorkoutLesson? nextLessonForCourse(
++    Course course,
++    Set<String> completedLessonIds,
++  ) {
++    for (final lesson in course.lessons) {
++      if (!completedLessonIds.contains(lesson.id)) return lesson;
++    }
++    return null;
++  }
++
++  /// Доля завершённых уроков курса от 0.0 до 1.0.
++  static double completionRatio(
++    Course course,
++    Set<String> completedLessonIds,
++  ) {
++    if (course.lessons.isEmpty) return 0.0;
++    final done = course.lessons
++        .where((l) => completedLessonIds.contains(l.id))
++        .length;
++    return done / course.lessons.length;
++  }
++}
+diff --git a/lib/providers/streak_provider.dart b/lib/providers/streak_provider.dart
+--- a/lib/providers/streak_provider.dart
++++ b/lib/providers/streak_provider.dart
+@@ -313,6 +313,10 @@
+             ...cloudState.regularUnlocked,
+             ...state.regularUnlocked,
+           },
++          completedLessonIds: {
++            ...cloudState.completedLessonIds,
++            ...state.completedLessonIds,
++          },
+         );
+       }
+ 
+@@ -685,6 +689,20 @@
+     saveAll();
+   }
+ 
++  void setActiveCourse(String courseId) {
++    if (courseId.isEmpty || state.activeCourseId == courseId) return;
++    state = state.copyWith(activeCourseId: courseId);
++    saveAll();
++  }
++
++  void markLessonCompleted(String lessonId) {
++    if (lessonId.isEmpty || state.completedLessonIds.contains(lessonId)) return;
++    state = state.copyWith(
++      completedLessonIds: {...state.completedLessonIds, lessonId},
++    );
++    saveAll();
++  }
++
+   // ============================================================
+   // СБРОС ЛОКАЛЬНЫХ ДАННЫХ (ВЫХОД / УДАЛЕНИЕ АККАУНТА)
+   // ============================================================
+diff --git a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -68,6 +68,7 @@
+   uses-material-design: true
+   assets:
+     - assets/audio/
++    - assets/data/
+   # To add assets to your application, add an assets section, like this:
+   # assets:
+   #   - images/a_dot_burr.jpeg
+diff --git a/test/course_catalog_test.dart b/test/course_catalog_test.dart
+new file mode 100644
+--- /dev/null
++++ b/test/course_catalog_test.dart
+@@ -0,0 +1,102 @@
++import 'dart:convert';
++import 'dart:io';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:fitstreak/models/course.dart';
++import 'package:fitstreak/models/streak_state.dart';
++import 'package:fitstreak/providers/course_provider.dart';
++
++void main() {
++  late CourseCatalog catalog;
++
++  setUpAll(() {
++    final raw = File('assets/data/courses_ru.json').readAsStringSync();
++    catalog = CourseCatalog.fromJson(jsonDecode(raw) as Map<String, dynamic>);
++  });
++
++  group('Каталог курсов и упражнений (courses_ru.json)', () {
++    test('содержит упражнения, стартовый курс и аварийную 2-минутку', () {
++      expect(catalog.exercises.length, greaterThanOrEqualTo(15));
++      expect(catalog.courses.length, greaterThanOrEqualTo(3));
++      expect(catalog.courseById('starter_habit'), isNotNull);
++      expect(catalog.emergencyLesson.steps, isNotEmpty);
++      expect(catalog.emergencyLesson.estimatedSeconds, inInclusiveRange(90, 150));
++    });
++
++    test('все ссылки на упражнения и их упрощения валидны', () {
++      // Проверка регрессий
++      for (final ex in catalog.exercises.values) {
++        expect(ex.tips, isNotEmpty, reason: 'У ${ex.id} должны быть подсказки');
++        if (ex.regressionId != null) {
++          expect(ex.regressionId, isNot(ex.id),
++              reason: '${ex.id} не может ссылаться само на себя');
++          expect(catalog.exercises.containsKey(ex.regressionId), isTrue,
++              reason: 'Не найдена регрессия ${ex.regressionId} для ${ex.id}');
++        }
++      }
++
++      // Проверка шагов в курсах и аварийной тренировке
++      final allLessons = [
++        catalog.emergencyLesson,
++        for (final c in catalog.courses) ...c.lessons,
++      ];
++      final seenLessonIds = <String>{};
++      for (final lesson in allLessons) {
++        expect(seenLessonIds.add(lesson.id), isTrue,
++            reason: 'Дублируется id урока: ${lesson.id}');
++        expect(lesson.steps, isNotEmpty);
++        expect(lesson.estimatedSeconds, greaterThan(0));
++        for (final step in lesson.steps) {
++          expect(catalog.exercises.containsKey(step.exerciseId), isTrue,
++              reason:
++                  'Урок ${lesson.id} ссылается на несуществующее упражнение ${step.exerciseId}');
++        }
++      }
++    });
++  });
++
++  group('Прогрессия по курсу (CourseProgressHelper)', () {
++    test('разблокировка узлов и расчёт прогресса', () {
++      final starter = catalog.courseById('starter_habit')!;
++      final firstId = starter.lessons[0].id;
++      final secondId = starter.lessons[1].id;
++
++      // До прохождения открыт только первый урок
++      expect(CourseProgressHelper.isLessonUnlocked(starter, 0, const {}), isTrue);
++      expect(CourseProgressHelper.isLessonUnlocked(starter, 1, const {}), isFalse);
++      expect(CourseProgressHelper.nextLessonForCourse(starter, const {})?.id, firstId);
++      expect(CourseProgressHelper.completionRatio(starter, const {}), 0.0);
++
++      // После первого открывается второй
++      final doneOne = {firstId};
++      expect(CourseProgressHelper.isLessonUnlocked(starter, 1, doneOne), isTrue);
++      expect(CourseProgressHelper.isLessonUnlocked(starter, 2, doneOne), isFalse);
++      expect(CourseProgressHelper.nextLessonForCourse(starter, doneOne)?.id, secondId);
++
++      // Полное прохождение курса
++      final doneAll = starter.lessons.map((l) => l.id).toSet();
++      expect(CourseProgressHelper.nextLessonForCourse(starter, doneAll), isNull);
++      expect(CourseProgressHelper.completionRatio(starter, doneAll), 1.0);
++    });
++  });
++
++  group('StreakState: сохранение прогресса курсов', () {
++    test('старые данные без полей курсов получают значения по умолчанию', () {
++      final json = const StreakState().toJson()
++        ..remove('active_course_id')
++        ..remove('completed_lesson_ids');
++      final restored = StreakState.fromJson(json);
++      expect(restored.activeCourseId, 'starter_habit');
++      expect(restored.completedLessonIds, isEmpty);
++    });
++
++    test('activeCourseId и completedLessonIds переживают toJson/fromJson', () {
++      final state = const StreakState().copyWith(
++        activeCourseId: 'morning_charge',
++        completedLessonIds: {'starter_d1', 'morning_d1'},
++      );
++      final restored = StreakState.fromJson(state.toJson());
++      expect(restored.activeCourseId, 'morning_charge');
++      expect(restored.completedLessonIds, {'starter_d1', 'morning_d1'});
++    });
++  });
++}
