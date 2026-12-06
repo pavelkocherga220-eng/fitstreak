@@ -66,23 +66,9 @@ Future<void> scheduleReminders(List<TimeOfDay> times) async {
     // Отменяем старые запланированные уведомления
     await _localNotifications.cancelAll();
 
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-        
-    // Проверяем, разрешил ли пользователь точные будильники (Android 12+)
-    bool canExact = false;
-    if (androidPlugin != null) {
-      try {
-        canExact = await androidPlugin.canScheduleExactNotifications() ?? false;
-      } catch (e) {
-        debugPrint('Ошибка проверки точных будильников: $e');
-      }
-    }
-
-    // Если точные разрешены — используем их, иначе — неточные (система сама разбудит телефон)
-    final scheduleMode = canExact
-        ? AndroidScheduleMode.exactAllowWhileIdle
-        : AndroidScheduleMode.inexactAllowWhileIdle;
+    // Используем inexactAllowWhileIdle — разрешение SCHEDULE_EXACT_ALARM не требуется
+    // и не вызывает отказ на модерации Google Play для фитнес-приложений.
+    const scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
 
     for (int i = 0; i < times.length; i++) {
       final time = times[i];

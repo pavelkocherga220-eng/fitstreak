@@ -8,6 +8,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../logic/streak_logic.dart' as logic;
 import '../models/achievement.dart';
 import '../models/app_theme.dart';
 import '../models/custom_interval.dart';
@@ -214,6 +215,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   /// Небольшая пауза, чтобы голос не перекрывал звуковой сигнал.
   void _speakAfterBeep(String text) {
     Future.delayed(const Duration(milliseconds: 700), () {
+      if (!mounted || !_isWorkoutActive) return;
       VoiceService.instance.speak(text);
     });
   }
@@ -231,13 +233,16 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     }
   }
 
-  void _signalPhaseChange() {
-    Vibration.hasVibrator().then((hasVibrator) {
-      if (hasVibrator == true) {
-        Vibration.vibrate(pattern: [0, 500, 200, 500]);
-      }
-    });
+  Future<void> _signalPhaseChange() async {
     playSound('beep');
+    if (!kIsWeb) {
+      try {
+        final hasVibrator = await Vibration.hasVibrator();
+        if (hasVibrator == true) {
+          Vibration.vibrate(pattern: [0, 500, 200, 500]);
+        }
+      } catch (_) {}
+    }
   }
 
   /// Переключает фазы, если время текущей истекло. Возвращает true, если
@@ -344,6 +349,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
 
   Future<void> _finishWorkout() async {
     _workoutTimer?.cancel();
+    VoiceService.instance.stop();
     try {
       WakelockPlus.disable();
     } catch (_) {}
@@ -636,17 +642,23 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     final todayIndex = (DateTime.now().weekday - 1).clamp(0, 6);
 
     if (!kIsWeb) {
-      ref.listen(streakProvider, (previous, next) {
-        HomeWidget.renderFlutterWidget(
-          FitStreakWidgetUI(
-              state: next, primaryColor: widget.currentTheme.primary),
-          logicalSize: const Size(400, 200),
-          key: 'widget_image',
-        ).then((_) {
-          HomeWidget.updateWidget(
-              name: 'FitStreakWidget', androidName: 'FitStreakWidget');
-        }).catchError((e) => debugPrint('Ошибка виджета: $e'));
-      });
+      ref.listen(
+        streakProvider.select(
+          (s) => (s.userName, s.streakCount, s.crystals, s.avatarIndex),
+        ),
+        (previous, next) {
+          final fullState = ref.read(streakProvider);
+          HomeWidget.renderFlutterWidget(
+            FitStreakWidgetUI(
+                state: fullState, primaryColor: widget.currentTheme.primary),
+            logicalSize: const Size(400, 200),
+            key: 'widget_image',
+          ).then((_) {
+            HomeWidget.updateWidget(
+                name: 'FitStreakWidget', androidName: 'FitStreakWidget');
+          }).catchError((e) => debugPrint('Ошибка виджета: $e'));
+        },
+      );
     }
 
     return Scaffold(
@@ -941,8 +953,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(_weekDays.length, (index) {
-                final monday = DateTime.now()
-                    .subtract(Duration(days: DateTime.now().weekday - 1));
+                final monday = logic.weekStart(DateTime.now());
                 final target =
                     DateTime(monday.year, monday.month, monday.day + index);
                 final isDone = completedDates

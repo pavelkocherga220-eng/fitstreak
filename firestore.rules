@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function validInt(val, min, max) {
+      return val is int && val >= min && val <= max;
+    }
+
+    // Личный профиль и прогресс пользователя
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && request.resource.data.user_name is string
+        && request.resource.data.user_name.size() <= 30
+        && validInt(request.resource.data.xp, 0, 10000000)
+        && validInt(request.resource.data.weekly_xp, 0, 1000000)
+        && validInt(request.resource.data.crystals, 0, 1000000)
+        && validInt(request.resource.data.streak_count, 0, 10000)
+        && validInt(request.resource.data.streak_freezes, 0, 99);
+
+      allow update: if isOwner(userId)
+        && request.resource.data.user_name is string
+        && request.resource.data.user_name.size() <= 30
+        && validInt(request.resource.data.xp, 0, 10000000)
+        && validInt(request.resource.data.weekly_xp, 0, 1000000)
+        && validInt(request.resource.data.crystals, 0, 1000000)
+        && validInt(request.resource.data.streak_count, 0, 10000)
+        && validInt(request.resource.data.streak_freezes, 0, 99)
+        && (request.resource.data.xp - resource.data.xp) <= 5000
+        && (request.resource.data.crystals - resource.data.crystals) <= 1000;
+    }
+
+    // Таблица лидеров: читать могут все авторизованные, писать — только свой документ
+    match /leaderboard/{userId} {
+      allow read: if isSignedIn();
+      allow delete: if isOwner(userId);
+
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['user_name', 'xp', 'weekly_xp', 'avatar_index'])
+        && request.resource.data.user_name is string
+        && request.resource.data.user_name.size() <= 30
+        && validInt(request.resource.data.xp, 0, 10000000)
+        && validInt(request.resource.data.weekly_xp, 0, 1000000)
+        && request.resource.data.weekly_xp <= request.resource.data.xp
+        && validInt(request.resource.data.avatar_index, 0, 20);
+    }
+
+    // Всё остальное закрыто по умолчанию
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

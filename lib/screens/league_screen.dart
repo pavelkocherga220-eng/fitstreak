@@ -64,7 +64,7 @@ class LeagueScreen extends ConsumerWidget {
                     border: Border.all(color: primaryColor),
                   ),
                   child: Text(
-                    'Ваш XP: ${state.xp}',
+                    'Ваш недельный XP: ${state.weeklyXp}',
                     style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -77,31 +77,24 @@ class LeagueScreen extends ConsumerWidget {
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('leaderboard')
-                  .orderBy('xp', descending: true)
+                  .orderBy('weekly_xp', descending: true)
                   .limit(30)
                   .snapshots(),
               builder: (context, snapshot) {
                 // 1. Обработка ошибок (нет интернета, permission-denied и т.д.)
                 if (snapshot.hasError) {
-                  return Padding(
-                    padding: const EdgeInsets.all(24),
+                  debugPrint('League stream error: ${snapshot.error}');
+                  return const Padding(
+                    padding: EdgeInsets.all(24),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.cloud_off, size: 64, color: Colors.white38),
-                        const SizedBox(height: 16),
-                        const Text(
+                        Icon(Icons.cloud_off, size: 64, color: Colors.white38),
+                        SizedBox(height: 16),
+                        Text(
                           'Не удалось загрузить лигу.\nПроверьте подключение к интернету.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white70, fontSize: 15),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${snapshot.error}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white30, fontSize: 11),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
@@ -152,7 +145,7 @@ class LeagueScreen extends ConsumerWidget {
                     }
 
                     final name = (data['user_name'] as String? ?? 'Атлет');
-                    final xp = (data['xp'] as num?)?.toInt() ?? 0;
+                    final xp = (data['weekly_xp'] as num?)?.toInt() ?? 0;
 
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),

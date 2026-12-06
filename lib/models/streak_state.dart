@@ -175,21 +175,21 @@ class StreakState {
     }
 
     return StreakState(
-      streakCount: (data['streak_count'] as num?)?.toInt() ?? 0,
-      maxStreak: (data['max_streak'] as num?)?.toInt() ?? 0,
-      streakFreezes: (data['streak_freezes'] as num?)?.toInt() ?? 1,
+      streakCount: ((data['streak_count'] as num?)?.toInt() ?? 0).clamp(0, 10000),
+      maxStreak: ((data['max_streak'] as num?)?.toInt() ?? 0).clamp(0, 10000),
+      streakFreezes: ((data['streak_freezes'] as num?)?.toInt() ?? 1).clamp(0, 99),
       lastCompletionDate: data['last_completion_date'] != null
           ? DateTime.tryParse(data['last_completion_date'])
           : null,
       lastGapProcessedDate: data['last_gap_processed_date'] != null
           ? DateTime.tryParse(data['last_gap_processed_date'])
           : null,
-      todayWorkoutsCount: (data['today_workouts_count'] as num?)?.toInt() ?? 0,
-      totalWorkoutsCompleted: (data['total_workouts_completed'] as num?)?.toInt() ?? 0,
-      totalSecondsSpent: (data['total_seconds_spent'] as num?)?.toInt() ?? 0,
-      xp: (data['xp'] as num?)?.toInt() ?? 0,
-      crystals: (data['crystals'] as num?)?.toInt() ?? 0,
-      weeklyXp: (data['weekly_xp'] as num?)?.toInt() ?? 0,
+      todayWorkoutsCount: ((data['today_workouts_count'] as num?)?.toInt() ?? 0).clamp(0, 100),
+      totalWorkoutsCompleted: ((data['total_workouts_completed'] as num?)?.toInt() ?? 0).clamp(0, 100000),
+      totalSecondsSpent: ((data['total_seconds_spent'] as num?)?.toInt() ?? 0).clamp(0, 100000000),
+      xp: ((data['xp'] as num?)?.toInt() ?? 0).clamp(0, 10000000),
+      crystals: ((data['crystals'] as num?)?.toInt() ?? 0).clamp(0, 1000000),
+      weeklyXp: ((data['weekly_xp'] as num?)?.toInt() ?? 0).clamp(0, 1000000),
       weekStartDate: data['week_start_date'] != null
           ? DateTime.tryParse(data['week_start_date'])
           : null,

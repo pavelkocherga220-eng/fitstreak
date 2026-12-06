@@ -48,6 +48,12 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // Если keystore нет — собираем на debug-ключе (для теста на чистой машине)
             signingConfig = if (hasKeystore) {
                 signingConfigs.getByName("release")

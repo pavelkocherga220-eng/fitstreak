@@ -138,6 +138,10 @@ void main() {
     test('отрицательный XP не ломает расчёт', () {
       expect(levelFromXp(-50).level, 1);
     });
+
+    test('слишком большой XP ограничивается maxXp и не вешает расчёт', () {
+      expect(levelFromXp(999999999), levelFromXp(maxXp));
+    });
   });
 
   group('Недели', () {

@@ -131,8 +131,7 @@ extension _HomeSheets on _StreakHomeScreenState {
                                 color: Colors.white))),
                     const SizedBox(height: 20),
                     ...List.generate(7, (i) {
-                      final monday = DateTime.now().subtract(
-                          Duration(days: DateTime.now().weekday - 1));
+                      final monday = logic.weekStart(DateTime.now());
                       final target =
                           DateTime(monday.year, monday.month, monday.day + i);
                       final isDone = dates.contains(

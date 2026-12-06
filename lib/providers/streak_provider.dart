@@ -283,25 +283,41 @@ class StreakNotifier extends Notifier<StreakState> {
       final cloudData = doc.data()!;
       final cloudState = StreakState.fromJson(cloudData);
 
-      // Определяем, откуда брать данные:
-      // 1) Больше общий XP
-      // 2) Больше стрик
-      // 3) Свежее дата последней тренировки
+      // Определяем источник по свежести последней тренировки (при равенстве — по XP),
+      // чтобы оффлайн-прогресс не перезатирался устаревшим стриком из облака.
       final localXp = state.xp;
-      final localStreak = state.streakCount;
       final localLastCompletion = state.lastCompletionDate;
       final cloudXp = cloudState.xp;
-      final cloudStreak = cloudState.streakCount;
       final cloudLastCompletion = cloudState.lastCompletionDate;
 
-      final useCloud = (cloudXp > localXp) ||
-          (cloudStreak > localStreak) ||
-          (cloudLastCompletion != null &&
-              (localLastCompletion == null ||
-                  cloudLastCompletion.isAfter(localLastCompletion)));
+      final bool useCloud;
+      if (cloudLastCompletion != null && localLastCompletion != null) {
+        if (cloudLastCompletion.isAfter(localLastCompletion)) {
+          useCloud = true;
+        } else if (localLastCompletion.isAfter(cloudLastCompletion)) {
+          useCloud = false;
+        } else {
+          useCloud = cloudXp >= localXp;
+        }
+      } else if (cloudLastCompletion != null) {
+        useCloud = true;
+      } else if (localLastCompletion != null) {
+        useCloud = false;
+      } else {
+        useCloud = cloudXp >= localXp;
+      }
 
       if (useCloud) {
-        state = cloudState;
+        state = cloudState.copyWith(
+          unlockedAchievements: {
+            ...cloudState.unlockedAchievements,
+            ...state.unlockedAchievements,
+          },
+          regularUnlocked: {
+            ...cloudState.regularUnlocked,
+            ...state.regularUnlocked,
+          },
+        );
       }
 
       _checkWeekReset();
@@ -461,18 +477,19 @@ class StreakNotifier extends Notifier<StreakState> {
       }
 
       if (completed) {
-        quest.isCompleted = true;
         final rand = Random().nextDouble();
+        final ChestRarity rarity;
         if (rand < 0.05) {
-          quest.chestRarity = ChestRarity.legendary;
+          rarity = ChestRarity.legendary;
         } else if (rand < 0.20) {
-          quest.chestRarity = ChestRarity.epic;
+          rarity = ChestRarity.epic;
         } else if (rand < 0.50) {
-          quest.chestRarity = ChestRarity.rare;
+          rarity = ChestRarity.rare;
         } else {
-          quest.chestRarity = ChestRarity.common;
+          rarity = ChestRarity.common;
         }
         changed = true;
+        return quest.copyWith(isCompleted: true, chestRarity: rarity);
       }
       return quest;
     }).toList();
@@ -489,6 +506,8 @@ class StreakNotifier extends Notifier<StreakState> {
 
   Future<({bool leveledUp, List<Achievement> newAchievements, bool boostApplied})>
       finishWorkout(int seconds, String note, {required String type}) async {
+    _checkWeekReset();
+    processGapIfNeeded();
     seconds = seconds.clamp(0, maxWorkoutSeconds);
     final oldLevel = level;
     final now = DateTime.now();
@@ -575,18 +594,24 @@ class StreakNotifier extends Notifier<StreakState> {
   // СУНДУКИ И МАГАЗИН
   // ============================================================
 
-  Future<int> openChest(DailyQuest quest) async {
-    if (quest.chestRarity == null || quest.isRewardClaimed) return 0;
+  Future<({int gems, bool leveledUp})> openChest(DailyQuest quest) async {
+    if (quest.chestRarity == null || quest.isRewardClaimed) {
+      return (gems: 0, leveledUp: false);
+    }
 
+    final oldLevel = level;
     final gems = _rollGems(quest.chestRarity!);
+    final updatedQuests = state.dailyQuests
+        .map((q) => q.id == quest.id ? q.copyWith(isRewardClaimed: true) : q)
+        .toList();
 
-    quest.isRewardClaimed = true;
     state = state.copyWith(
+        dailyQuests: updatedQuests,
         crystals: state.crystals + gems,
         xp: state.xp + quest.xpReward,
         weeklyXp: state.weeklyXp + quest.xpReward);
     await saveAll();
-    return gems;
+    return (gems: gems, leveledUp: level > oldLevel);
   }
 
   Future<bool> buyItem(String itemId) async {

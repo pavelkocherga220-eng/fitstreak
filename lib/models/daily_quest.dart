@@ -17,6 +17,20 @@ class DailyQuest {
     this.chestRarity,
   });
 
+  DailyQuest copyWith({
+    bool? isCompleted,
+    bool? isRewardClaimed,
+    ChestRarity? chestRarity,
+  }) =>
+      DailyQuest(
+        id: id,
+        title: title,
+        xpReward: xpReward,
+        isCompleted: isCompleted ?? this.isCompleted,
+        isRewardClaimed: isRewardClaimed ?? this.isRewardClaimed,
+        chestRarity: chestRarity ?? this.chestRarity,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,

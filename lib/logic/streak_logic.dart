@@ -14,9 +14,12 @@ int xpRequirement(int level) {
   return 6000 + (level - 20) * 1000;
 }
 
+/// Верхний порог XP для защиты цикла расчёта уровня от зависания.
+const int maxXp = 10000000;
+
 ({int level, int currentXp, int requiredXp}) levelFromXp(int xp) {
   var level = 1;
-  var remaining = xp < 0 ? 0 : xp;
+  var remaining = xp.clamp(0, maxXp);
   while (true) {
     final req = xpRequirement(level);
     if (remaining >= req) {

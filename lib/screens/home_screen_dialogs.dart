@@ -130,7 +130,8 @@ extension _HomeDialogs on _StreakHomeScreenState {
   }
 
   void _openChest(DailyQuest quest) async {
-    final gems = await ref.read(streakProvider.notifier).openChest(quest);
+    final result = await ref.read(streakProvider.notifier).openChest(quest);
+    final gems = result.gems;
     if (gems == 0 || !mounted) return;
 
     playSound('achievement');
@@ -142,7 +143,7 @@ extension _HomeDialogs on _StreakHomeScreenState {
                 ? Colors.blueAccent
                 : Colors.grey[400]!;
 
-    showDialog(
+    await showDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: const Color(0xFF1E1E1E),
@@ -195,5 +196,10 @@ extension _HomeDialogs on _StreakHomeScreenState {
           .scaleXY(begin: 0.0, duration: 500.ms, curve: Curves.elasticOut)
           .fadeIn(duration: 200.ms),
     );
+
+    if (result.leveledUp && mounted) {
+      playSound('achievement');
+      await _showLevelUpDialog();
+    }
   }
 }
