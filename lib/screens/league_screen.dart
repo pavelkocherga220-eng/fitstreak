@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -73,7 +74,9 @@ class LeagueScreen extends ConsumerWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 6),
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black26,
                         borderRadius: BorderRadius.circular(20),
@@ -91,7 +94,9 @@ class LeagueScreen extends ConsumerWidget {
                     const SizedBox(width: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black26,
                         borderRadius: BorderRadius.circular(20),
@@ -100,8 +105,11 @@ class LeagueScreen extends ConsumerWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.schedule,
-                              size: 14, color: Colors.white70),
+                          const Icon(
+                            Icons.schedule,
+                            size: 14,
+                            color: Colors.white70,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             timeLeft,
@@ -173,7 +181,8 @@ class LeagueScreen extends ConsumerWidget {
                   itemBuilder: (context, index) {
                     final data = users[index].data() as Map<String, dynamic>;
                     final isMe =
-                        currentUser != null && users[index].id == currentUser.uid;
+                        currentUser != null &&
+                        users[index].id == currentUser.uid;
                     final zone = division.zoneForRank(index, users.length);
 
                     Color rankColor = Colors.white70;
@@ -195,10 +204,10 @@ class LeagueScreen extends ConsumerWidget {
                     final borderColor = isMe
                         ? primaryColor
                         : (zone == LeagueZone.promotion
-                            ? Colors.green.withValues(alpha: 0.45)
-                            : (zone == LeagueZone.demotion
-                                ? Colors.redAccent.withValues(alpha: 0.45)
-                                : Colors.grey[850]!));
+                              ? Colors.green.withValues(alpha: 0.45)
+                              : (zone == LeagueZone.demotion
+                                    ? Colors.redAccent.withValues(alpha: 0.45)
+                                    : Colors.grey[850]!));
 
                     return Column(
                       children: [
@@ -209,15 +218,15 @@ class LeagueScreen extends ConsumerWidget {
                           ),
                         if (division.previous != null &&
                             users.length >= 10 &&
-                            index == users.length - LeagueDivision.demotionCount)
-                          _zoneBanner(
-                            '▼ Зона вылета',
-                            Colors.redAccent,
-                          ),
+                            index ==
+                                users.length - LeagueDivision.demotionCount)
+                          _zoneBanner('▼ Зона вылета', Colors.redAccent),
                         Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           decoration: BoxDecoration(
                             color: isMe
                                 ? primaryColor.withValues(alpha: 0.15)

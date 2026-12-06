@@ -1,4 +1,6 @@
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:vibration/vibration.dart';
@@ -79,8 +81,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
     if (_isIntervalMode && widget.phases.isNotEmpty) {
       _totalRounds = widget.phases.last.round;
-      _scheduledSeconds =
-          widget.phases.fold(0, (sum, p) => sum + p.seconds);
+      _scheduledSeconds = widget.phases.fold(0, (sum, p) => sum + p.seconds);
       _phaseIdx = 0;
       _applyPhase();
       _phaseTimeLeft = widget.phases.first.seconds;
@@ -126,7 +127,8 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     if (p.isRest) {
       final next = _nextExerciseLabel;
       _speakAfterBeep(
-          next != null && next.isNotEmpty ? 'Отдых. Далее: $next' : 'Отдых');
+        next != null && next.isNotEmpty ? 'Отдых. Далее: $next' : 'Отдых',
+      );
     } else {
       _speakAfterBeep(p.label.isNotEmpty ? p.label : 'Раунд ${p.round}');
     }
@@ -159,8 +161,9 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
       }
       _phaseIdx++;
       _applyPhase();
-      _phaseEndTime = _phaseEndTime!
-          .add(Duration(seconds: widget.phases[_phaseIdx].seconds));
+      _phaseEndTime = _phaseEndTime!.add(
+        Duration(seconds: widget.phases[_phaseIdx].seconds),
+      );
     }
 
     if (changed) {
@@ -216,8 +219,9 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
         VoiceService.instance.stop();
         if (!_isPreparing) {
           if (_segmentStart != null) {
-            _accumulatedMs +=
-                DateTime.now().difference(_segmentStart!).inMilliseconds;
+            _accumulatedMs += DateTime.now()
+                .difference(_segmentStart!)
+                .inMilliseconds;
             _segmentStart = null;
           }
           if (_isIntervalMode && _phaseEndTime != null) {
@@ -234,8 +238,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
           final now = DateTime.now();
           _segmentStart = now;
           if (_isIntervalMode) {
-            _phaseEndTime =
-                now.add(Duration(milliseconds: _pausedPhaseMsLeft));
+            _phaseEndTime = now.add(Duration(milliseconds: _pausedPhaseMsLeft));
           }
         }
       }
@@ -262,10 +265,10 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     final accentColor = _isPaused
         ? Colors.amber
         : (_isPreparing
-            ? Colors.orange
-            : (_isIntervalMode && _isResting
-                ? Colors.blueAccent
-                : widget.primaryColor));
+              ? Colors.orange
+              : (_isIntervalMode && _isResting
+                    ? Colors.blueAccent
+                    : widget.primaryColor));
 
     return Column(
       children: [
@@ -339,16 +342,17 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
                     ),
                   Text(
                     'Раунд $_currentRound из $_totalRounds',
-                    style:
-                        const TextStyle(fontSize: 12, color: Colors.white54),
+                    style: const TextStyle(fontSize: 12, color: Colors.white54),
                   ),
                   if (_isResting &&
                       _nextExerciseLabel != null &&
                       _nextExerciseLabel!.isNotEmpty)
                     Text(
                       'Далее: $_nextExerciseLabel',
-                      style:
-                          const TextStyle(fontSize: 13, color: Colors.white70),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                      ),
                     ),
                   const SizedBox(height: 8),
                 ],

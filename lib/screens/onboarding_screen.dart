@@ -1,3 +1,5 @@
+import '../l10n/app_strings.dart';
+
 import 'package:flutter/material.dart';
 
 import '../models/user_profile.dart';
@@ -10,7 +12,8 @@ class OnboardingScreen extends StatefulWidget {
     required UserProfile profile,
     required TimeOfDay reminderTime,
     required bool startIntroWorkout,
-  }) onCompleted;
+  })
+  onCompleted;
 
   const OnboardingScreen({
     super.key,
@@ -98,12 +101,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   UserProfile get _currentProfile => UserProfile(
-        goal: _goal,
-        level: _level,
-        limitations: Set.unmodifiable(_limitations),
-        dailyMinutes: _dailyMinutes,
-        onboardingCompleted: true,
-      );
+    goal: _goal,
+    level: _level,
+    limitations: Set.unmodifiable(_limitations),
+    dailyMinutes: _dailyMinutes,
+    onboardingCompleted: true,
+  );
 
   String _courseTitleFor(String courseId) {
     switch (courseId) {
@@ -203,8 +206,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         value: progress,
                         minHeight: 8,
                         backgroundColor: Colors.grey[850],
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(widget.primaryColor),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          widget.primaryColor,
+                        ),
                       ),
                     ),
                   ),
@@ -246,8 +250,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                     child: const Text(
                       'Далее',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -437,10 +443,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: ChoiceChip(
                     label: SizedBox(
                       width: double.infinity,
-                      child: Text(
-                        '$min мин',
-                        textAlign: TextAlign.center,
-                      ),
+                      child: Text('$min мин', textAlign: TextAlign.center),
                     ),
                     selected: selected,
                     selectedColor: widget.primaryColor,
@@ -471,10 +474,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               borderRadius: BorderRadius.circular(14),
               side: BorderSide(color: Colors.grey[800]!),
             ),
-            leading: Icon(Icons.notifications_active,
-                color: widget.primaryColor),
-            title: const Text('Ежедневное напоминание',
-                style: TextStyle(color: Colors.white)),
+            leading: Icon(
+              Icons.notifications_active,
+              color: widget.primaryColor,
+            ),
+            title: const Text(
+              'Ежедневное напоминание',
+              style: TextStyle(color: Colors.white),
+            ),
             trailing: Text(
               timeStr,
               style: TextStyle(
@@ -503,8 +510,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         children: [
           Icon(Icons.rocket_launch, size: 64, color: widget.primaryColor),
           const SizedBox(height: 16),
-          const Text(
-            'Ваш план готов!',
+          Text(
+            AppStrings.of(context).t('Ваш план готов!', 'Your plan is ready!'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 26,
@@ -525,13 +532,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               color: const Color(0xFF1E1E1E),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                  color: widget.primaryColor.withValues(alpha: 0.6)),
+                color: widget.primaryColor.withValues(alpha: 0.6),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Рекомендуемый курс',
+                  AppStrings.of(context)
+                      .t('Рекомендуемый курс', 'Recommended course'),
                   style: TextStyle(
                     color: widget.primaryColor,
                     fontSize: 12,
@@ -550,17 +559,31 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Icon(Icons.timer_outlined,
-                        size: 18, color: Colors.white60),
+                    const Icon(
+                      Icons.timer_outlined,
+                      size: 18,
+                      color: Colors.white60,
+                    ),
                     const SizedBox(width: 6),
-                    Text('~$_dailyMinutes мин в день',
-                        style: const TextStyle(color: Colors.white70)),
+                    Text(
+                      AppStrings.of(context).t(
+                        '~$_dailyMinutes мин в день',
+                        '~$_dailyMinutes min/day',
+                      ),
+                      style: const TextStyle(color: Colors.white70),
+                    ),
                     const SizedBox(width: 16),
-                    const Icon(Icons.notifications_none,
-                        size: 18, color: Colors.white60),
+                    const Icon(
+                      Icons.notifications_none,
+                      size: 18,
+                      color: Colors.white60,
+                    ),
                     const SizedBox(width: 6),
-                    Text('Напоминание в $timeStr',
-                        style: const TextStyle(color: Colors.white70)),
+                    Text(
+                      AppStrings.of(context)
+                          .t('Напоминание в $timeStr', 'Reminder at $timeStr'),
+                      style: const TextStyle(color: Colors.white70),
+                    ),
                   ],
                 ),
               ],
@@ -570,8 +593,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ElevatedButton.icon(
             onPressed: () => _finish(startIntroWorkout: true),
             icon: const Icon(Icons.play_arrow),
-            label: const Text(
-              'Пройти вводную 2-минутку сейчас',
+            label: Text(
+              AppStrings.of(context)
+                  .t('Начать 2-минутную разминку', 'Start 2-min warm-up'),
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             style: ElevatedButton.styleFrom(
@@ -586,8 +610,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 12),
           TextButton(
             onPressed: () => _finish(startIntroWorkout: false),
-            child: const Text(
-              'Перейти на главный экран',
+            child: Text(
+              AppStrings.of(context)
+                  .t('Перейти на главный экран', 'Go to home screen'),
               style: TextStyle(color: Colors.white70),
             ),
           ),

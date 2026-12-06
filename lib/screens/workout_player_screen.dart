@@ -1,4 +1,7 @@
+import '../l10n/app_strings.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,21 +93,26 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       for (var i = 0; i < widget.lesson.steps.length; i++) {
         final s = widget.lesson.steps[i];
         workNum++;
-        list.add(_PlayerStep(
-          exerciseId: s.exerciseId,
-          seconds: s.workSeconds,
-          isRest: false,
-          stepNumber: workNum,
-        ));
-        final isLast =
-            lap == widget.lesson.laps - 1 && i == widget.lesson.steps.length - 1;
-        if (!isLast && s.restSeconds > 0) {
-          list.add(_PlayerStep(
+        list.add(
+          _PlayerStep(
             exerciseId: s.exerciseId,
-            seconds: s.restSeconds,
-            isRest: true,
+            seconds: s.workSeconds,
+            isRest: false,
             stepNumber: workNum,
-          ));
+          ),
+        );
+        final isLast =
+            lap == widget.lesson.laps - 1 &&
+            i == widget.lesson.steps.length - 1;
+        if (!isLast && s.restSeconds > 0) {
+          list.add(
+            _PlayerStep(
+              exerciseId: s.exerciseId,
+              seconds: s.restSeconds,
+              isRest: true,
+              stepNumber: workNum,
+            ),
+          );
         }
       }
     }
@@ -173,8 +181,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     if (step == null) return;
     final ex = _currentExercise;
     final text = step.isRest
-        ? (ex != null ? 'Отдых. Далее: ${ex.name}' : 'Отдых')
-        : (ex?.name ?? 'Упражнение');
+        ? (ex != null
+              ? AppStrings.of(context)
+                    .t('Отдых. Далее: ${ex.name}', 'Rest. Next: ${ex.name}')
+              : AppStrings.of(context).t('Отдых', 'Rest'))
+        : (ex?.name ?? AppStrings.of(context).t('Упражнение', 'Exercise'));
     Future.delayed(const Duration(milliseconds: 500), () {
       if (!mounted || _isCompleted || _isPaused) return;
       VoiceService.instance.speak(text);
@@ -251,8 +262,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
         VoiceService.instance.stop();
         if (!_isPreparing) {
           if (_segmentStart != null) {
-            _accumulatedWorkMs +=
-                DateTime.now().difference(_segmentStart!).inMilliseconds;
+            _accumulatedWorkMs += DateTime.now()
+                .difference(_segmentStart!)
+                .inMilliseconds;
             _segmentStart = null;
           }
           if (_phaseEndTime != null) {
@@ -291,7 +303,12 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Заменено на облегчённый вариант: ${easier.name}'),
+        content: Text(
+          AppStrings.of(context).t(
+            'Заменено на облегчённый вариант: ${easier.name}',
+            'Switched to easier variation: ${easier.name}',
+          ),
+        ),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -320,7 +337,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     final notifier = ref.read(streakProvider.notifier);
     final result = await notifier.finishWorkout(
       seconds,
-      'Урок: ${widget.lesson.title}',
+      AppStrings.of(context)
+          .t('Урок: ${widget.lesson.title}', 'Lesson: ${widget.lesson.title}'),
       type: widget.lesson.workoutType,
       isLesson: true,
       skippedAnyStep: _skippedAnyStep,
@@ -347,21 +365,35 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1E1E1E),
-        title: const Text('Выйти из урока?',
-            style: TextStyle(color: Colors.white)),
-        content: const Text(
-          'Текущий прогресс урока не будет засчитан.',
+        title: Text(
+          AppStrings.of(context).t('Выйти из урока?', 'Exit lesson?'),
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          AppStrings.of(context).t(
+            'Текущий прогресс урока не будет засчитан.',
+            'Current lesson progress will not be saved.',
+          ),
           style: TextStyle(color: Colors.white70),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Продолжить', style: TextStyle(color: Colors.grey)),
+            child: Text(
+              AppStrings.of(context).t(
+                AppStrings.of(context).t('Продолжить', 'Continue'),
+                'Continue',
+              ),
+              style: const TextStyle(color: Colors.grey),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Выйти', style: TextStyle(color: Colors.white)),
+            child: Text(
+              AppStrings.of(context).t('Выйти', 'Exit'),
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -388,8 +420,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     final accent = _isPaused
         ? Colors.amber
         : (_isPreparing
-            ? Colors.orange
-            : (isRest ? Colors.blueAccent : widget.primaryColor));
+              ? Colors.orange
+              : (isRest ? Colors.blueAccent : widget.primaryColor));
 
     return PopScope(
       canPop: false,
@@ -415,7 +447,10 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
             children: [
               Text(
                 widget.lesson.title,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 6),
               ClipRRect(
@@ -424,7 +459,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                   value: progress,
                   minHeight: 6,
                   backgroundColor: Colors.grey[800],
-                  valueColor: AlwaysStoppedAnimation<Color>(widget.primaryColor),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    widget.primaryColor,
+                  ),
                 ),
               ),
             ],
@@ -463,10 +500,16 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                             children: [
                               Text(
                                 _isPaused
-                                    ? 'ПАУЗА'
+                                    ? AppStrings.of(context)
+                                          .t('ПАУЗА', 'PAUSED')
                                     : (_isPreparing
-                                        ? 'ПРИГОТОВЬТЕСЬ'
-                                        : (isRest ? 'ОТДЫХ' : 'ВЫПОЛНЯЕМ')),
+                                          ? AppStrings.of(context)
+                                                .t('ПРИГОТОВЬТЕСЬ', 'GET READY')
+                                          : (isRest
+                                                ? AppStrings.of(context)
+                                                      .t('ОТДЫХ', 'REST')
+                                                : AppStrings.of(context)
+                                                      .t('ВЫПОЛНЯЕМ', 'WORK'))),
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -485,9 +528,17 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                               Text(
                                 isRest
                                     ? (exercise != null
-                                        ? 'Далее: ${exercise.name}'
-                                        : 'Восстановите дыхание')
-                                    : (exercise?.name ?? 'Упражнение'),
+                                          ? AppStrings.of(context).t(
+                                              'Далее: ${exercise.name}',
+                                              'Next: ${exercise.name}',
+                                            )
+                                          : AppStrings.of(context).t(
+                                              'Восстановите дыхание',
+                                              'Catch your breath',
+                                            ))
+                                    : (exercise?.name ??
+                                          AppStrings.of(context)
+                                              .t('Упражнение', 'Exercise')),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 22,
@@ -500,7 +551,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                                 Text(
                                   exercise.muscleGroup,
                                   style: const TextStyle(
-                                      color: Colors.white60, fontSize: 13),
+                                    color: Colors.white60,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ],
                               const SizedBox(height: 20),
@@ -531,8 +584,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Техника выполнения:',
+                                Text(
+                                  AppStrings.of(context)
+                                      .t('Техника выполнения:', 'Form tips:'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
@@ -547,10 +601,13 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text('• ',
-                                            style: TextStyle(
-                                                color: widget.primaryColor,
-                                                fontWeight: FontWeight.bold)),
+                                        Text(
+                                          '• ',
+                                          style: TextStyle(
+                                            color: widget.primaryColor,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                         Expanded(
                                           child: Text(
                                             tip,
@@ -575,15 +632,21 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                               onPressed: _simplifyCurrentExercise,
                               icon: const Icon(Icons.auto_fix_high, size: 18),
                               label: Text(
-                                'Слишком тяжело → упростить (${easier.name})',
+                                AppStrings.of(context).t(
+                                  'Слишком тяжело → упростить (${easier.name})',
+                                  'Too hard → make it easier (${easier.name})',
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.lightBlueAccent,
                                 side: const BorderSide(
-                                    color: Colors.lightBlueAccent),
+                                  color: Colors.lightBlueAccent,
+                                ),
                                 padding: const EdgeInsets.symmetric(
-                                    vertical: 12, horizontal: 12),
+                                  vertical: 12,
+                                  horizontal: 12,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -602,7 +665,15 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                       child: OutlinedButton.icon(
                         onPressed: _togglePause,
                         icon: Icon(_isPaused ? Icons.play_arrow : Icons.pause),
-                        label: Text(_isPaused ? 'Продолжить' : 'Пауза'),
+                        label: Text(
+                          _isPaused
+                              ? AppStrings.of(context).t(
+                                  AppStrings.of(context)
+                                      .t('Продолжить', 'Continue'),
+                                  'Resume',
+                                )
+                              : AppStrings.of(context).t('Пауза', 'Pause'),
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.amberAccent,
                           side: const BorderSide(color: Colors.amberAccent),
@@ -620,7 +691,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                             ? null
                             : () => _advanceStep(skipped: true),
                         icon: const Icon(Icons.skip_next),
-                        label: const Text('Пропустить'),
+                        label: Text(
+                          AppStrings.of(context).t('Пропустить', 'Skip'),
+                        ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: widget.primaryColor,
                           foregroundColor: Colors.white,
@@ -655,8 +728,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
             children: [
               Icon(Icons.emoji_events, size: 84, color: Colors.amber),
               const SizedBox(height: 20),
-              const Text(
-                'Урок пройден!',
+              Text(
+                AppStrings.of(context).t('Урок пройден!', 'Lesson complete!'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 28,
@@ -678,7 +751,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                       icon: Icons.star,
                       color: Colors.amberAccent,
                       value: '+$_earnedXp XP',
-                      label: 'Опыт',
+                      label: AppStrings.of(context).t('Опыт', 'XP'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -686,8 +759,10 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                     child: _SummaryCard(
                       icon: Icons.local_fire_department,
                       color: Colors.orange,
-                      value: '${state.streakCount} дн.',
-                      label: 'Стрик',
+                      value: AppStrings.of(
+                        context,
+                      ).t('${state.streakCount} дн.', '${state.streakCount} d'),
+                      label: AppStrings.of(context).t('Стрик', 'Streak'),
                     ),
                   ),
                 ],
@@ -702,7 +777,10 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                     border: Border.all(color: widget.secondaryColor),
                   ),
                   child: Text(
-                    '🎉 Новый уровень: ${ref.read(streakProvider.notifier).level}!',
+                    AppStrings.of(context).t(
+                      '🎉 Новый уровень: ${ref.read(streakProvider.notifier).level}!',
+                      '🎉 New level: ${ref.read(streakProvider.notifier).level}!',
+                    ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -723,8 +801,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                child: const Text(
-                  'Продолжить',
+                child: Text(
+                  AppStrings.of(context).t('Продолжить', 'Continue'),
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -770,8 +848,10 @@ class _SummaryCard extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-          Text(label,
-              style: const TextStyle(color: Colors.white54, fontSize: 12)),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
+          ),
         ],
       ),
     );

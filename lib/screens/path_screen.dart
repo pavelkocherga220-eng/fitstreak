@@ -1,3 +1,4 @@
+import '../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,18 +50,19 @@ class PathScreen extends ConsumerWidget {
   ) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF1E1E1E),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      builder: (sheetCtx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Выберите курс',
+            Text(AppStrings.of(context).t('Выберите курс', 'Choose a course'),
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 20,
@@ -110,7 +112,7 @@ class PathScreen extends ConsumerWidget {
                   ],
                 ),
                 subtitle: Text(
-                  '${course.lessons.length} уроков · ${course.description}',
+                  '${AppStrings.of(context).lessonsCount(course.lessons.length)} · ${course.description}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
@@ -136,6 +138,7 @@ class PathScreen extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -178,15 +181,15 @@ class PathScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(
           child: Text(
-            'Не удалось загрузить курсы: $err',
+            AppStrings.of(context).t('Не удалось загрузить курсы: $err', 'Failed to load courses: $err'),
             style: const TextStyle(color: Colors.white70),
           ),
         ),
         data: (catalog) {
           final course = catalog.courseById(state.activeCourseId);
           if (course == null) {
-            return const Center(
-              child: Text('Курсы не найдены',
+            return Center(
+              child: Text(AppStrings.of(context).t('Курсы не найдены', 'No courses found'),
                   style: TextStyle(color: Colors.white70)),
             );
           }
@@ -243,7 +246,7 @@ class PathScreen extends ConsumerWidget {
                             course.id,
                           ),
                           icon: const Icon(Icons.swap_horiz, size: 18),
-                          label: const Text('Сменить'),
+                          label: Text(AppStrings.of(context).t('Сменить', 'Change')),
                         ),
                       ],
                     ),
@@ -264,7 +267,7 @@ class PathScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Пройдено: ${(ratio * 100).round()}%',
+                      AppStrings.of(context).t('Пройдено: ${(ratio * 100).round()}%', 'Completed: ${(ratio * 100).round()}%'),
                       style:
                           const TextStyle(color: Colors.white54, fontSize: 12),
                     ),
@@ -304,15 +307,14 @@ class PathScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Стрик ${state.lostStreakCount} дн. сгорел!',
+                                AppStrings.of(context).t('Стрик ${state.lostStreakCount} дн. сгорел!', '${state.lostStreakCount}-day streak lost!'),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15,
                                 ),
                               ),
-                              const Text(
-                                'Можно восстановить за ${logic.streakRepairCost} 💎 (48 ч)',
+                              Text(AppStrings.of(context).t('Можно восстановить за ${logic.streakRepairCost} 💎 (48 ч)', 'Repair for ${logic.streakRepairCost} 💎 (48h)'),
                                 style: TextStyle(
                                   color: Colors.white70,
                                   fontSize: 12,
@@ -441,8 +443,8 @@ class PathScreen extends ConsumerWidget {
                 ? () => _openLesson(context, lesson, catalog)
                 : () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Сначала пройдите предыдущий урок'),
+                      SnackBar(
+                        content: Text(AppStrings.of(context).t('Сначала пройдите предыдущий урок', 'Complete the previous lesson first')),
                         duration: Duration(seconds: 2),
                       ),
                     );
@@ -488,7 +490,7 @@ class PathScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '~${lesson.estimatedMinutes} мин · +${lesson.xpReward} XP',
+                          AppStrings.of(context).t('~${lesson.estimatedMinutes} мин · +${lesson.xpReward} XP', '~${lesson.estimatedMinutes} min · +${lesson.xpReward} XP'),
                           style: TextStyle(
                             color: isUnlocked ? Colors.white60 : Colors.white24,
                             fontSize: 12,

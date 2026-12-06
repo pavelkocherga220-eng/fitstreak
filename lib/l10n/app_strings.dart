@@ -54,6 +54,19 @@ class AppStrings {
 
   bool get isEn => languageCode == 'en';
 
+  String t(String ru, String en) => isEn ? en : ru;
+
+  String lessonsCount(int count) {
+    if (isEn) return count == 1 ? '1 lesson' : '$count lessons';
+    final mod10 = count % 10;
+    final mod100 = count % 100;
+    if (mod10 == 1 && mod100 != 11) return '$count урок';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+      return '$count урока';
+    }
+    return '$count уроков';
+  }
+
   static AppStrings of(BuildContext context) {
     final code = Localizations.maybeLocaleOf(context)?.languageCode ?? 'ru';
     return AppStrings(code == 'en' ? 'en' : 'ru');
@@ -73,7 +86,8 @@ class AppStrings {
   String get languageEn => 'English';
 
   String get shopTitle => isEn ? 'Shop' : 'Магазин';
-  String get proActive => isEn ? 'FitStreak Pro active' : 'FitStreak Pro активен';
+  String get proActive =>
+      isEn ? 'FitStreak Pro active' : 'FitStreak Pro активен';
   String get proOffer =>
       isEn ? 'FitStreak Pro (7 days free)' : 'FitStreak Pro (7 дней бесплатно)';
   String get privacyPolicy =>

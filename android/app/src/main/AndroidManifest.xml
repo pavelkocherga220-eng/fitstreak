@@ -1,5 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Разрешения для сети, уведомлений и вибрации -->
+﻿<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Р Р°Р·СЂРµС€РµРЅРёСЏ РґР»СЏ СЃРµС‚Рё, СѓРІРµРґРѕРјР»РµРЅРёР№ Рё РІРёР±СЂР°С†РёРё -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
@@ -10,7 +10,7 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         
-        <!-- 1. НАШ КАСТОМНЫЙ ВИДЖЕТ -->
+        <!-- 1. РќРђРЁ РљРђРЎРўРћРњРќР«Р™ Р’РР”Р–Р•Рў -->
         <receiver
             android:name=".FitStreakWidget"
             android:exported="true">
@@ -22,7 +22,7 @@
                 android:resource="@xml/fitstreak_widget_info" />
         </receiver>
 
-        <!-- 2. ПРОВАЙДЕР ФАЙЛОВ ДЛЯ ВИДЖЕТА -->
+        <!-- 2. РџР РћР’РђР™Р”Р•Р  Р¤РђР™Р›РћР’ Р”Р›РЇ Р’РР”Р–Р•РўРђ -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -33,7 +33,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- 3. ГЛАВНЫЙ ЭКРАН -->
+        <!-- 3. Р“Р›РђР’РќР«Р™ Р­РљР РђРќ -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -53,7 +53,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 4. РЕСИВЕРЫ ДЛЯ ЛОКАЛЬНЫХ УВЕДОМЛЕНИЙ (flutter_local_notifications) -->
+        <!-- 4. Р Р•РЎРР’Р•Р Р« Р”Р›РЇ Р›РћРљРђР›Р¬РќР«РҐ РЈР’Р•Р”РћРњР›Р•РќРР™ (flutter_local_notifications) -->
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
@@ -73,13 +73,14 @@
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
 
-        <!-- Не удалять. Нужно для генерации плагинов -->
+        <!-- РќРµ СѓРґР°Р»СЏС‚СЊ. РќСѓР¶РЅРѕ РґР»СЏ РіРµРЅРµСЂР°С†РёРё РїР»Р°РіРёРЅРѕРІ -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+            <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>
     </application>
 
-    <!-- Служебный блок для работы текстовых плагинов -->
+    <!-- РЎР»СѓР¶РµР±РЅС‹Р№ Р±Р»РѕРє РґР»СЏ СЂР°Р±РѕС‚С‹ С‚РµРєСЃС‚РѕРІС‹С… РїР»Р°РіРёРЅРѕРІ -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
