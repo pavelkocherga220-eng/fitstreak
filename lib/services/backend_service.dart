@@ -44,11 +44,13 @@ class BackendService {
     bool enqueueOnError = true,
   }) async {
     if (!isAvailable) {
-      if (enqueueOnError) await _enqueue(PendingSyncOp(
+      if (enqueueOnError) {
+        await _enqueue(PendingSyncOp(
         functionName: name,
         payload: payload,
         createdAt: DateTime.now(),
       ));
+      }
       return null;
     }
 
@@ -80,7 +82,7 @@ class BackendService {
       _call('completeWorkout', {
         'seconds': seconds,
         'type': type,
-        if (lessonId != null) 'lessonId': lessonId,
+        'lessonId': ?lessonId,
       });
 
   static Future<Map<String, dynamic>?> claimQuestChest({
