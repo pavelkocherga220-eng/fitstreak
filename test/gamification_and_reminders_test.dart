@@ -37,7 +37,7 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: ExerciseVisual(
-              iconName: 'squat',
+              exerciseId: 'squat',
               accentColor: Colors.orange,
               isAnimating: false,
             ),
@@ -50,7 +50,7 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: ExerciseVisual(
-              iconName: 'cardio',
+              exerciseId: 'cardio',
               accentColor: Colors.orange,
               isAnimating: true,
             ),

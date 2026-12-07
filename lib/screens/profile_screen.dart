@@ -10,18 +10,27 @@ import '../providers/theme_provider.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/subscription_service.dart';
+import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
 import 'achievements_screen.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
-const List<Map<String, Object>> avatars = [
-  {'icon': Icons.fitness_center_rounded, 'color': AppColors.primary},
-  {'icon': Icons.directions_run_rounded, 'color': Color(0xFF38BDF8)},
-  {'icon': Icons.self_improvement_rounded, 'color': AppColors.success},
-  {'icon': Icons.directions_bike_rounded, 'color': Color(0xFFA78BFA)},
-  {'icon': Icons.sports_martial_arts_rounded, 'color': AppColors.danger},
-  {'icon': Icons.sports_basketball_rounded, 'color': AppColors.warning},
+class _AvatarStyle {
+  final Color accent;
+  final IconData? emblem;
+  final bool isHex;
+
+  const _AvatarStyle({required this.accent, this.emblem, this.isHex = false});
+}
+
+const _avatarStyles = [
+  _AvatarStyle(accent: AppColors.primary),
+  _AvatarStyle(accent: AppColors.success),
+  _AvatarStyle(accent: Color(0xFF94A3B8)),
+  _AvatarStyle(accent: AppColors.primary, isHex: true),
+  _AvatarStyle(accent: Color(0xFF38BDF8), emblem: Icons.shield_outlined),
+  _AvatarStyle(accent: AppColors.warning, emblem: Icons.bolt_rounded),
 ];
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -54,6 +63,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _userStream = AuthService().userStream;
   }
 
+  String _initials(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'A';
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length == 1) {
+      return parts.first.substring(0, 1).toUpperCase();
+    }
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
   Future<void> _openUrl(Uri url) async {
     try {
       await launchUrl(url, mode: LaunchMode.externalApplication);
@@ -62,7 +81,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final s = AppStrings.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(s.t('Не удалось открыть ссылку', 'Could not open link')),
+          content: Text(
+            s.t('Не удалось открыть ссылку', 'Could not open link'),
+          ),
         ),
       );
     }
@@ -126,7 +147,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           );
         case DeleteAccountResult.cancelled:
           messenger.showSnackBar(
-            SnackBar(content: Text(s.t('Удаление отменено.', 'Deletion cancelled.'))),
+            SnackBar(
+              content: Text(s.t('Удаление отменено.', 'Deletion cancelled.')),
+            ),
           );
         case DeleteAccountResult.requiresRecentLogin:
         case DeleteAccountResult.failed:
@@ -185,7 +208,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await ref.read(streakProvider.notifier).resetLocalData();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(s.t('Локальные данные сброшены.', 'Local data reset.'))),
+      SnackBar(
+        content: Text(s.t('Локальные данные сброшены.', 'Local data reset.')),
+      ),
     );
   }
 
@@ -273,11 +298,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  String _formatTime(int totalSeconds, AppStrings s) {
+  String _formatClockTime(int totalSeconds) {
     final h = totalSeconds ~/ 3600;
     final m = (totalSeconds % 3600) ~/ 60;
-    if (h > 0) return s.t('$h ч $m м', '${h}h ${m}m');
-    return s.t('$m мин', '$m min');
+    final sec = totalSeconds % 60;
+    if (h > 0) {
+      return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+    }
+    return '${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
   }
 
   Future<void> _showEditNameDialog() async {
@@ -295,6 +323,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final state = ref.read(streakProvider);
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final initials = _initials(state.userName);
 
     showModalBottomSheet<void>(
       context: context,
@@ -315,7 +344,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               Text(
-                s.t('Выберите иконку профиля', 'Choose profile icon'),
+                s.t('Стиль аватара', 'Avatar style'),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -323,36 +352,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              Wrap(
-                spacing: 14,
-                runSpacing: 14,
-                alignment: WrapAlignment.center,
-                children: List.generate(avatars.length, (index) {
-                  final isSelected = state.avatarIndex == index;
-                  final avatar = avatars[index];
-                  final color = avatar['color'] as Color;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(32),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: List.generate(_avatarStyles.length, (index) {
+                  final isSelected =
+                      (state.avatarIndex % _avatarStyles.length) == index;
+                  final style = _avatarStyles[index];
+                  return GestureDetector(
                     onTap: () {
                       ref.read(streakProvider.notifier).updateAvatar(index);
                       Navigator.pop(sheetCtx);
                     },
                     child: Container(
-                      width: 60,
-                      height: 60,
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: color.withValues(alpha: isSelected ? 0.2 : 0.1),
+                        color: c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(
+                          style.isHex ? 12 : 24,
+                        ),
                         border: Border.all(
-                          color: isSelected ? color : c.border,
+                          color: isSelected ? style.accent : c.border,
                           width: isSelected ? 2 : 1,
                         ),
                       ),
-                      child: Icon(
-                        avatar['icon'] as IconData,
-                        color: color,
-                        size: 28,
-                      ),
+                      child: style.emblem != null
+                          ? Icon(style.emblem, color: style.accent, size: 22)
+                          : Text(
+                              initials,
+                              style: TextStyle(
+                                color: isSelected
+                                    ? style.accent
+                                    : c.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   );
                 }),
@@ -372,8 +408,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final notifier = ref.read(streakProvider.notifier);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
-    final currentAvatar = avatars[state.avatarIndex % avatars.length];
-    final avatarColor = currentAvatar['color'] as Color;
+    final avatarStyle = _avatarStyles[state.avatarIndex % _avatarStyles.length];
+    final initials = _initials(state.userName);
 
     final loc = ref.watch(localeProvider);
     final langShort = loc == null
@@ -399,99 +435,86 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
         children: [
-          // Шапка профиля
-          AppCard(
-            padding: const EdgeInsets.all(16),
+          // 1. Атлетичный верхний баннер (Концепт 2)
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [c.surfaceElevated, c.surface],
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: c.border),
+            ),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    GestureDetector(
-                      onTap: _showAvatarSelector,
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              color: avatarColor.withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: avatarColor.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: Icon(
-                              currentAvatar['icon'] as IconData,
-                              size: 28,
-                              color: avatarColor,
-                            ),
-                          ),
-                          Container(
-                            width: 20,
-                            height: 20,
-                            decoration: BoxDecoration(
-                              color: c.surfaceElevated,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: c.border),
-                            ),
-                            child: Icon(
-                              Icons.edit_rounded,
-                              size: 11,
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ],
+                GestureDetector(
+                  onTap: _showAvatarSelector,
+                  child: Container(
+                    width: 68,
+                    height: 68,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: avatarStyle.accent.withValues(alpha: 0.7),
+                        width: 2,
                       ),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          GestureDetector(
-                            onTap: _showEditNameDialog,
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    state.userName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w700,
-                                      color: c.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(
-                                  Icons.edit_outlined,
-                                  size: 15,
-                                  color: c.textMuted,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            s.t(
-                              'Уровень ${notifier.level} · ${notifier.currentLevelXp}/${notifier.requiredLevelXp} XP',
-                              'Level ${notifier.level} · ${notifier.currentLevelXp}/${notifier.requiredLevelXp} XP',
-                            ),
+                    child: avatarStyle.emblem != null
+                        ? Icon(
+                            avatarStyle.emblem,
+                            size: 30,
+                            color: avatarStyle.accent,
+                          )
+                        : Text(
+                            initials,
                             style: TextStyle(
-                              fontSize: 12,
-                              color: c.textSecondary,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: c.textPrimary,
                             ),
                           ),
-                        ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: _showEditNameDialog,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          state.userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Icon(Icons.edit_outlined, size: 15, color: c.textMuted),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.t(
+                    'Уровень ${notifier.level} · ${notifier.currentLevelXp} / ${notifier.requiredLevelXp} XP',
+                    'Level ${notifier.level} · ${notifier.currentLevelXp} / ${notifier.requiredLevelXp} XP',
+                  ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 ClipRRect(
@@ -499,109 +522,227 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: LinearProgressIndicator(
                     value: notifier.levelProgress,
                     minHeight: 6,
-                    backgroundColor: c.surfaceElevated,
+                    backgroundColor: c.bg,
                     valueColor: AlwaysStoppedAnimation<Color>(c.primary),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Сетка статистики 2x2
-          Row(
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.local_fire_department_rounded,
-                  color: c.primary,
-                  value: s.t('${state.streakCount} дн.', '${state.streakCount} Days'),
-                  label: s.t('Текущий стрик', 'Current Streak'),
+          // 2. Асимметричная bento-сетка: Стрик слева + Тренировки и Время справа
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: AppCard(
+                    padding: const EdgeInsets.all(16),
+                    borderColor: c.primary.withValues(alpha: 0.65),
+                    backgroundColor: c.primary.withValues(alpha: 0.08),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              s.t('Стрик', 'Streak'),
+                              style: TextStyle(
+                                color: c.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Icon(
+                              Icons.local_fire_department_rounded,
+                              color: c.primary,
+                              size: 22,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.t(
+                                '${state.streakCount} дн.',
+                                '${state.streakCount} d',
+                              ),
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.t(
+                                'Рекорд: ${state.maxStreak} дн.',
+                                'Best: ${state.maxStreak} d',
+                              ),
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.emoji_events_outlined,
-                  color: c.warning,
-                  value: s.t('${state.maxStreak} дн.', '${state.maxStreak} Days'),
-                  label: s.t('Рекорд стрика', 'Best Streak'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: AppCard(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      s.t('Тренировки', 'Workouts'),
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${state.totalWorkoutsCompleted}',
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.bar_chart_rounded,
+                                color: c.primary,
+                                size: 22,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: AppCard(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      s.t('Всего времени', 'Total time'),
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _formatClockTime(state.totalSecondsSpent),
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.schedule_rounded,
+                                color: c.textSecondary,
+                                size: 22,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.fitness_center_rounded,
-                  color: c.success,
-                  value: '${state.totalWorkoutsCompleted}',
-                  label: s.t('Тренировок', 'Workouts'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.timer_outlined,
-                  color: const Color(0xFF38BDF8),
-                  value: _formatTime(state.totalSecondsSpent, s),
-                  label: s.t('Общее время', 'Total Time'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // Быстрые плитки: Достижения и Магазин
-          Row(
-            children: [
-              Expanded(
-                child: AppCard(
-                  padding: const EdgeInsets.all(14),
+          // 3. Полноширинные строки: Достижения и Магазин (без обрезки текста)
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.military_tech_rounded,
+                    color: c.primary,
+                    size: 22,
+                  ),
+                  title: Text(
+                    s.t(
+                      'Достижения ($unlockedCount из ${notifier.achievements.length})',
+                      'Achievements ($unlockedCount of ${notifier.achievements.length})',
+                    ),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                  ),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => const AchievementsScreen(),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.military_tech_rounded, color: c.primary, size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.t('Достижения', 'Achievements'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                            Text(
-                              '$unlockedCount / ${notifier.achievements.length}',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppCard(
-                  padding: const EdgeInsets.all(14),
+                Divider(height: 1, color: c.border),
+                ListTile(
+                  leading: const Icon(
+                    Icons.storefront_rounded,
+                    color: Color(0xFF38BDF8),
+                    size: 22,
+                  ),
+                  title: Text(
+                    s.t(
+                      'Магазин (${state.crystals} кристаллов)',
+                      'Shop (${state.crystals} crystals)',
+                    ),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                  ),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -611,55 +752,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.storefront_rounded,
-                        color: Color(0xFF38BDF8),
-                        size: 22,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.t('Магазин', 'Shop'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                            ),
-                            Text(
-                              '${state.crystals} ${s.t('крист.', 'gems')}',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
 
-          // Настройки
+          // 4. Настройки
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                // Тема Dark / Light прямо тумблером
                 ListTile(
                   leading: Icon(
-                    isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+                    isDark
+                        ? Icons.dark_mode_outlined
+                        : Icons.light_mode_outlined,
                     color: c.textSecondary,
                     size: 21,
                   ),
@@ -675,7 +783,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        isDark ? s.t('Тёмная', 'Dark') : s.t('Светлая', 'Light'),
+                        isDark
+                            ? s.t('Тёмная', 'Dark')
+                            : s.t('Светлая', 'Light'),
                         style: TextStyle(color: c.textSecondary, fontSize: 12),
                       ),
                       const SizedBox(width: 8),
@@ -688,8 +798,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 Divider(height: 1, color: c.border),
-
-                // Язык
+                ListTile(
+                  leading: Icon(
+                    Icons.music_note_rounded,
+                    color: c.textSecondary,
+                    size: 21,
+                  ),
+                  title: Text(
+                    s.t('Фоновая музыка', 'Background music'),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  subtitle: Text(
+                    s.t(
+                      'Автоподбор под режим тренировки',
+                      'Auto-matched to workout mode',
+                    ),
+                    style: TextStyle(color: c.textMuted, fontSize: 12),
+                  ),
+                  trailing: Switch(
+                    value: ref.watch(musicEnabledProvider),
+                    onChanged: (v) =>
+                        ref.read(musicEnabledProvider.notifier).setEnabled(v),
+                  ),
+                ),
+                Divider(height: 1, color: c.border),
                 ListTile(
                   leading: Icon(
                     Icons.language_rounded,
@@ -726,8 +862,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   onTap: _showLanguageSelector,
                 ),
                 Divider(height: 1, color: c.border),
-
-                // Напоминания
                 ListTile(
                   leading: Icon(
                     Icons.notifications_none_rounded,
@@ -754,7 +888,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
                               )
                               .join(', '),
-                          style: TextStyle(color: c.textSecondary, fontSize: 12),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
                   trailing: IconButton(
                     icon: Icon(Icons.add_rounded, color: c.primary),
@@ -804,8 +941,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                 Divider(height: 1, color: c.border),
-
-                // FitStreak Pro
                 ListTile(
                   leading: Icon(
                     Icons.workspace_premium_rounded,
@@ -842,7 +977,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Аккаунт и данные
+          // 5. Аккаунт и данные
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -883,7 +1018,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             'Синхронизация прогресса и лиг',
                             'Sync progress & leaderboards',
                           ),
-                          style: TextStyle(color: c.textSecondary, fontSize: 12),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
                         trailing: Icon(
                           Icons.chevron_right_rounded,
@@ -927,7 +1065,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       );
                     }
                     return ListTile(
-                      leading: user.photoURL != null && user.photoURL!.isNotEmpty
+                      leading:
+                          user.photoURL != null && user.photoURL!.isNotEmpty
                           ? CircleAvatar(
                               radius: 16,
                               backgroundImage: NetworkImage(user.photoURL!),
@@ -977,7 +1116,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     s.t('Экспорт данных', 'Export backup'),
                     style: TextStyle(color: c.textPrimary, fontSize: 14),
                   ),
-                  trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                  ),
                   onTap: widget.onExport,
                 ),
                 Divider(height: 1, color: c.border),
@@ -991,7 +1133,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     s.t('Импорт данных', 'Import backup'),
                     style: TextStyle(color: c.textPrimary, fontSize: 14),
                   ),
-                  trailing: Icon(Icons.chevron_right_rounded, color: c.textMuted),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                  ),
                   onTap: widget.onImport,
                 ),
                 Divider(height: 1, color: c.border),
@@ -1005,8 +1150,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     s.t('Сообщить об ошибке', 'Report a bug'),
                     style: TextStyle(color: c.textPrimary, fontSize: 14),
                   ),
-                  trailing: Icon(Icons.open_in_new_rounded,
-                      color: c.textMuted, size: 17),
+                  trailing: Icon(
+                    Icons.open_in_new_rounded,
+                    color: c.textMuted,
+                    size: 17,
+                  ),
                   onTap: () => _openUrl(LegalConfig.bugReportUri),
                 ),
                 Divider(height: 1, color: c.border),
@@ -1020,8 +1168,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     s.t('Политика конфиденциальности', 'Privacy Policy'),
                     style: TextStyle(color: c.textPrimary, fontSize: 14),
                   ),
-                  trailing: Icon(Icons.open_in_new_rounded,
-                      color: c.textMuted, size: 17),
+                  trailing: Icon(
+                    Icons.open_in_new_rounded,
+                    color: c.textMuted,
+                    size: 17,
+                  ),
                   onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
                 ),
                 Divider(height: 1, color: c.border),
@@ -1035,8 +1186,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     s.t('Условия использования', 'Terms of Use'),
                     style: TextStyle(color: c.textPrimary, fontSize: 14),
                   ),
-                  trailing: Icon(Icons.open_in_new_rounded,
-                      color: c.textMuted, size: 17),
+                  trailing: Icon(
+                    Icons.open_in_new_rounded,
+                    color: c.textMuted,
+                    size: 17,
+                  ),
                   onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
                 ),
                 Divider(height: 1, color: c.border),
@@ -1085,48 +1239,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             'FitStreak v${LegalConfig.appVersion}',
             textAlign: TextAlign.center,
             style: TextStyle(color: c.textMuted, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String value;
-  final String label;
-
-  const _StatCard({
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, color: c.textSecondary),
           ),
         ],
       ),

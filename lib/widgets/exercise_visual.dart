@@ -1,77 +1,99 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:lottie/lottie.dart';
 
-/// Визуальная карточка упражнения с ритмичной анимацией в плеере урока.
-class ExerciseVisual extends StatelessWidget {
-  final String iconName;
+import '../theme/app_theme.dart';
+
+/// Плеер индивидуальной Lottie-анимации для каждого упражнения (`assets/animations/<exerciseId>.json`).
+/// Если файл для упражнения ещё не добавлен — виджет аккуратно скрывается без заглушек.
+class ExerciseVisual extends StatefulWidget {
+  final String exerciseId;
   final Color accentColor;
   final bool isAnimating;
 
   const ExerciseVisual({
     super.key,
-    required this.iconName,
+    required this.exerciseId,
     required this.accentColor,
     required this.isAnimating,
   });
 
-  static IconData iconFor(String name) {
-    switch (name) {
-      case 'cardio':
-        return Icons.directions_run;
-      case 'squat':
-        return Icons.accessibility_new;
-      case 'pushup':
-        return Icons.fitness_center;
-      case 'plank':
-        return Icons.horizontal_rule;
-      case 'back':
-      case 'stretch':
-        return Icons.self_improvement;
-      case 'core':
-        return Icons.bolt;
-      default:
-        return Icons.sports_gymnastics;
+  @override
+  State<ExerciseVisual> createState() => _ExerciseVisualState();
+}
+
+class _ExerciseVisualState extends State<ExerciseVisual>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _loaded = false;
+  bool _missing = false;
+
+  String get _assetPath => 'assets/animations/${widget.exerciseId}.json';
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseVisual oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exerciseId != widget.exerciseId) {
+      _controller.stop();
+      _controller.reset();
+      _loaded = false;
+      _missing = false;
+    } else if (oldWidget.isAnimating != widget.isAnimating && _loaded) {
+      if (widget.isAnimating) {
+        _controller.repeat();
+      } else {
+        _controller.stop();
+      }
     }
   }
 
   @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final badge = Container(
-      width: 96,
-      height: 96,
+    if (_missing) return const SizedBox.shrink();
+
+    final c = context.appColors;
+
+    return Container(
+      width: 184,
+      height: 120,
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: accentColor.withValues(alpha: 0.2),
-        border: Border.all(
-          color: accentColor.withValues(alpha: 0.7),
-          width: 2.5,
-        ),
-        boxShadow: isAnimating
-            ? [
-                BoxShadow(
-                  color: accentColor.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  spreadRadius: 3,
-                ),
-              ]
-            : const [],
+        color: c.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: c.border),
       ),
-      child: Icon(
-        iconFor(iconName),
-        size: 48,
-        color: accentColor,
+      child: Lottie.asset(
+        _assetPath,
+        controller: _controller,
+        fit: BoxFit.contain,
+        onLoaded: (composition) {
+          _controller.duration = composition.duration;
+          _loaded = true;
+          if (widget.isAnimating) {
+            _controller.repeat();
+          }
+        },
+        errorBuilder: (_, _, _) {
+          if (!_missing) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) setState(() => _missing = true);
+            });
+          }
+          return const SizedBox.shrink();
+        },
       ),
     );
-
-    if (!isAnimating) return badge;
-
-    return badge
-        .animate(onPlay: (controller) => controller.repeat(reverse: true))
-        .scaleXY(
-          begin: 0.94,
-          end: 1.06,
-          duration: 900.ms,
-          curve: Curves.easeInOut,
-        );
   }
 }

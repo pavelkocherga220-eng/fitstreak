@@ -1,11 +1,11 @@
-import '../l10n/app_strings.dart';
-
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/user_profile.dart';
 import '../services/analytics_service.dart';
+import '../theme/app_theme.dart';
 
-/// Персонализированный 5-шаговый онбординг для новичков.
+/// Быстрый 3-шаговый онбординг для новичков в единой дизайн-системе FitStreak.
 class OnboardingScreen extends StatefulWidget {
   final Color primaryColor;
   final void Function({
@@ -26,67 +26,15 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const int _totalSteps = 5;
+  static const int _totalSteps = 3;
 
   final PageController _pageController = PageController();
   int _step = 0;
 
   String _goal = 'habit';
   String _level = 'zero';
-  final Set<String> _limitations = {};
   int _dailyMinutes = 5;
-  TimeOfDay _reminderTime = const TimeOfDay(hour: 19, minute: 30);
-
-  static const _goals = [
-    (
-      id: 'habit',
-      title: 'Выработать привычку',
-      subtitle: 'Короткие тренировки без стресса, чтобы не бросить',
-      icon: Icons.local_fire_department,
-    ),
-    (
-      id: 'morning',
-      title: 'Утренняя зарядка',
-      subtitle: 'Просыпаться за 4–5 минут и заряжаться энергией',
-      icon: Icons.wb_sunny_outlined,
-    ),
-    (
-      id: 'back',
-      title: 'Здоровая спина',
-      subtitle: 'Снять усталость после сидячей работы и укрепить кор',
-      icon: Icons.accessibility_new,
-    ),
-    (
-      id: 'cardio',
-      title: 'Кардио без прыжков',
-      subtitle: 'Тонус и выносливость дома — мягко для коленей',
-      icon: Icons.directions_walk,
-    ),
-  ];
-
-  static const _levels = [
-    (
-      id: 'zero',
-      title: 'Полный ноль',
-      subtitle: 'Давно не занимался(лась), хочу начать максимально мягко',
-    ),
-    (
-      id: 'beginner',
-      title: 'Иногда занимаюсь',
-      subtitle: 'Делаю зарядку время от времени, нужна регулярность',
-    ),
-    (
-      id: 'basic',
-      title: 'Базовая форма',
-      subtitle: 'Готов(а) к умеренным круговым и интервальным нагрузкам',
-    ),
-  ];
-
-  static const _limitationOptions = [
-    (id: 'knees', label: 'Беречь колени'),
-    (id: 'back', label: 'Беречь поясницу'),
-    (id: 'wrists', label: 'Беречь запястья'),
-  ];
+  TimeOfDay _reminderTime = const TimeOfDay(hour: 8, minute: 30);
 
   @override
   void initState() {
@@ -103,31 +51,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   UserProfile get _currentProfile => UserProfile(
     goal: _goal,
     level: _level,
-    limitations: Set.unmodifiable(_limitations),
+    limitations: const {},
     dailyMinutes: _dailyMinutes,
     onboardingCompleted: true,
   );
-
-  String _courseTitleFor(String courseId) {
-    switch (courseId) {
-      case 'morning_charge':
-        return 'Утренняя зарядка';
-      case 'healthy_back':
-        return 'Здоровая спина';
-      case 'quiet_cardio':
-        return 'Кардио без прыжков';
-      case 'starter_habit':
-      default:
-        return 'С нуля к привычке';
-    }
-  }
 
   void _nextStep() {
     if (_step < _totalSteps - 1) {
       setState(() => _step++);
       _pageController.animateToPage(
         _step,
-        duration: const Duration(milliseconds: 250),
+        duration: const Duration(milliseconds: 240),
         curve: Curves.easeOut,
       );
     }
@@ -138,7 +72,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() => _step--);
       _pageController.animateToPage(
         _step,
-        duration: const Duration(milliseconds: 250),
+        duration: const Duration(milliseconds: 240),
         curve: Curves.easeOut,
       );
     }
@@ -148,17 +82,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _reminderTime,
-      builder: (context, child) => Theme(
-        data: ThemeData.dark().copyWith(
-          colorScheme: ColorScheme.dark(
-            primary: widget.primaryColor,
-            onPrimary: Colors.white,
-            surface: const Color(0xFF1E1E1E),
-            onSurface: Colors.white,
-          ),
-        ),
-        child: child!,
-      ),
     );
     if (picked != null && mounted) {
       setState(() => _reminderTime = picked);
@@ -179,118 +102,195 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  String _formatTime(TimeOfDay t) {
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
     final progress = (_step + 1) / _totalSteps;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: c.bg,
       body: SafeArea(
         child: Column(
           children: [
+            // Верхняя навигация и прогресс-бар
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(12, 12, 20, 8),
+              child: Column(
                 children: [
-                  if (_step > 0)
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: _prevStep,
-                    )
-                  else
-                    const SizedBox(width: 48),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                        backgroundColor: Colors.grey[850],
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          widget.primaryColor,
+                  Row(
+                    children: [
+                      if (_step > 0)
+                        IconButton(
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
+                            color: c.textPrimary,
+                          ),
+                          onPressed: _prevStep,
+                        )
+                      else
+                        const SizedBox(width: 48, height: 48),
+                      const Spacer(),
+                      Text(
+                        s.t(
+                          'ШАГ ${_step + 1} ИЗ $_totalSteps',
+                          'STEP ${_step + 1} OF $_totalSteps',
+                        ),
+                        style: TextStyle(
+                          color: c.textMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '${_step + 1}/$_totalSteps',
-                    style: const TextStyle(color: Colors.white54, fontSize: 13),
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 5,
+                        backgroundColor: c.surfaceElevated,
+                        valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
+
+            // Шаги онбординга
             Expanded(
               child: PageView(
                 controller: _pageController,
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
-                  _buildGoalStep(),
-                  _buildLevelStep(),
-                  _buildLimitationsStep(),
-                  _buildScheduleStep(),
-                  _buildSummaryStep(),
+                  _buildGoalStep(s, c),
+                  _buildLevelStep(s, c),
+                  _buildReminderStep(s, c),
                 ],
               ),
             ),
-            if (_step < _totalSteps - 1)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _nextStep,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: widget.primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+
+            // Нижняя кнопка действия
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_step < _totalSteps - 1)
+                    ElevatedButton(
+                      onPressed: _nextStep,
+                      child: Text(s.t('Продолжить', 'Continue')),
+                    )
+                  else ...[
+                    ElevatedButton(
+                      onPressed: () => _finish(startIntroWorkout: false),
+                      child: Text(s.t('Начать мой план', 'Start My Plan')),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => _finish(startIntroWorkout: true),
+                      child: Text(
+                        s.t(
+                          'Начать сразу с 2-минутной разминки',
+                          'Start with a 2-min warm-up now',
+                        ),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                    child: const Text(
-                      'Далее',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
+                  ],
+                ],
               ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildGoalStep() {
+  Widget _buildGoalStep(AppStrings s, AppThemeColors c) {
+    final goals = [
+      (
+        id: 'habit',
+        title: s.t('Выработать привычку', 'Build a Habit'),
+        subtitle: s.t(
+          'Начать с малого и не бросать',
+          'Start small, stay consistent',
+        ),
+        icon: Icons.local_fire_department_rounded,
+      ),
+      (
+        id: 'morning',
+        title: s.t('Утренняя зарядка', 'Morning Energy'),
+        subtitle: s.t(
+          'Бодрый старт дня за 5 минут',
+          'Wake up energized in 5 minutes',
+        ),
+        icon: Icons.wb_sunny_outlined,
+      ),
+      (
+        id: 'back',
+        title: s.t('Здоровая спина', 'Mobility & Posture'),
+        subtitle: s.t(
+          'Гибкость, осанка и снятие зажимов',
+          'Flexibility, posture, and core care',
+        ),
+        icon: Icons.accessibility_new_rounded,
+      ),
+      (
+        id: 'cardio',
+        title: s.t('Тонус и выносливость', 'Active Cardio'),
+        subtitle: s.t(
+          'Домашнее кардио без лишней нагрузки',
+          'Low-impact stamina at home',
+        ),
+        icon: Icons.bolt_rounded,
+      ),
+    ];
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Какая у вас главная цель?',
+          Text(
+            s.t('Какая у вас цель?', 'What is your goal?'),
             style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Подберём первый курс так, чтобы было легко втянуться.',
-            style: TextStyle(color: Colors.white60, fontSize: 14),
+          const SizedBox(height: 6),
+          Text(
+            s.t(
+              'Выберите то, что важнее всего прямо сейчас',
+              'Choose what matters most to you',
+            ),
+            style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 24),
-          for (final g in _goals)
-            _OptionCard(
+          for (final g in goals)
+            _OnboardingOptionCard(
               title: g.title,
               subtitle: g.subtitle,
               icon: g.icon,
               selected: _goal == g.id,
-              primaryColor: widget.primaryColor,
               onTap: () => setState(() => _goal = g.id),
             ),
         ],
@@ -298,323 +298,195 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildLevelStep() {
+  Widget _buildLevelStep(AppStrings s, AppThemeColors c) {
+    final levels = [
+      (
+        id: 'zero',
+        minutes: 5,
+        title: s.t('Новичок', 'Beginner'),
+        subtitle: s.t(
+          '5–10 мин/день · Опыт не нужен',
+          '5–10 min/day · Zero experience needed',
+        ),
+        icon: Icons.signal_cellular_alt_1_bar_rounded,
+      ),
+      (
+        id: 'beginner',
+        minutes: 10,
+        title: s.t('Возвращаюсь в форму', 'Returning'),
+        subtitle: s.t(
+          '10–15 мин/день · Восстанавливаю ритм',
+          '10–15 min/day · Getting back on track',
+        ),
+        icon: Icons.history_rounded,
+      ),
+      (
+        id: 'basic',
+        minutes: 15,
+        title: s.t('Активный', 'Active'),
+        subtitle: s.t(
+          '15–20 мин/день · Готов к нагрузке',
+          '15–20 min/day · Ready to push harder',
+        ),
+        icon: Icons.keyboard_double_arrow_up_rounded,
+      ),
+    ];
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Какой у вас сейчас уровень?',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Честный ответ поможет не перегореть в первую неделю.',
-            style: TextStyle(color: Colors.white60, fontSize: 14),
-          ),
-          const SizedBox(height: 24),
-          for (final lvl in _levels)
-            _OptionCard(
-              title: lvl.title,
-              subtitle: lvl.subtitle,
-              selected: _level == lvl.id,
-              primaryColor: widget.primaryColor,
-              onTap: () => setState(() => _level = lvl.id),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLimitationsStep() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Есть ли зоны, которые нужно беречь?',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Можно выбрать несколько вариантов или пропустить этот шаг.',
-            style: TextStyle(color: Colors.white60, fontSize: 14),
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final opt in _limitationOptions)
-                FilterChip(
-                  label: Text(opt.label),
-                  selected: _limitations.contains(opt.id),
-                  selectedColor: widget.primaryColor.withValues(alpha: 0.3),
-                  checkmarkColor: widget.primaryColor,
-                  backgroundColor: const Color(0xFF1E1E1E),
-                  labelStyle: TextStyle(
-                    color: _limitations.contains(opt.id)
-                        ? Colors.white
-                        : Colors.white70,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  side: BorderSide(
-                    color: _limitations.contains(opt.id)
-                        ? widget.primaryColor
-                        : Colors.grey[800]!,
-                  ),
-                  onSelected: (selected) {
-                    setState(() {
-                      if (selected) {
-                        _limitations.add(opt.id);
-                      } else {
-                        _limitations.remove(opt.id);
-                      }
-                    });
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1E1E),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey[850]!),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.lightBlueAccent),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Во время любой тренировки вы сможете в один клик заменить сложное упражнение на облегчённый вариант.',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScheduleStep() {
-    final timeStr =
-        '${_reminderTime.hour.toString().padLeft(2, '0')}:${_reminderTime.minute.toString().padLeft(2, '0')}';
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Сколько времени готовы уделять?',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Даже 5 минут в день формируют устойчивую привычку.',
-            style: TextStyle(color: Colors.white60, fontSize: 14),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [5, 10, 15].map((min) {
-              final selected = _dailyMinutes == min;
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: SizedBox(
-                      width: double.infinity,
-                      child: Text('$min мин', textAlign: TextAlign.center),
-                    ),
-                    selected: selected,
-                    selectedColor: widget.primaryColor,
-                    backgroundColor: const Color(0xFF1E1E1E),
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : Colors.white70,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    onSelected: (_) => setState(() => _dailyMinutes = min),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 32),
-          const Text(
-            'Когда удобно напомнить о тренировке?',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 12),
-          ListTile(
-            tileColor: const Color(0xFF1E1E1E),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: Colors.grey[800]!),
-            ),
-            leading: Icon(
-              Icons.notifications_active,
-              color: widget.primaryColor,
-            ),
-            title: const Text(
-              'Ежедневное напоминание',
-              style: TextStyle(color: Colors.white),
-            ),
-            trailing: Text(
-              timeStr,
-              style: TextStyle(
-                color: widget.primaryColor,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            onTap: _pickReminderTime,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryStep() {
-    final profile = _currentProfile;
-    final courseTitle = _courseTitleFor(profile.recommendedCourseId);
-    final timeStr =
-        '${_reminderTime.hour.toString().padLeft(2, '0')}:${_reminderTime.minute.toString().padLeft(2, '0')}';
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Icon(Icons.rocket_launch, size: 64, color: widget.primaryColor),
-          const SizedBox(height: 16),
           Text(
-            AppStrings.of(context).t('Ваш план готов!', 'Your plan is ready!'),
-            textAlign: TextAlign.center,
+            s.t('Ваш стартовый уровень?', 'Your starting level?'),
             style: TextStyle(
               fontSize: 26,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Начните с короткой 2-минутной разминки прямо сейчас, чтобы зажечь свой первый огонёк стрика.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+          const SizedBox(height: 6),
+          Text(
+            s.t(
+              'Мы подстроим ежедневный темп под вас',
+              'We will adapt your daily pace',
+            ),
+            style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1E1E),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: widget.primaryColor.withValues(alpha: 0.6),
-              ),
+          for (final lvl in levels)
+            _OnboardingOptionCard(
+              title: lvl.title,
+              subtitle: lvl.subtitle,
+              icon: lvl.icon,
+              selected: _level == lvl.id,
+              onTap: () => setState(() {
+                _level = lvl.id;
+                _dailyMinutes = lvl.minutes;
+              }),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReminderStep(AppStrings s, AppThemeColors c) {
+    final presets = [
+      (
+        label: s.t('Утро', 'Morning'),
+        time: const TimeOfDay(hour: 8, minute: 30),
+      ),
+      (
+        label: s.t('День', 'Afternoon'),
+        time: const TimeOfDay(hour: 13, minute: 30),
+      ),
+      (
+        label: s.t('Вечер', 'Evening'),
+        time: const TimeOfDay(hour: 19, minute: 30),
+      ),
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            s.t('Ежедневное напоминание', 'Daily reminder'),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            s.t(
+              'Короткие шаги каждый день создают крепкий стрик',
+              'Small daily steps build lasting streaks',
+            ),
+            style: TextStyle(color: c.textSecondary, fontSize: 14),
+          ),
+          const SizedBox(height: 28),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppStrings.of(context)
-                      .t('Рекомендуемый курс', 'Recommended course'),
+                  s.t('ВРЕМЯ НАПОМИНАНИЯ', 'REMINDER TIME'),
                   style: TextStyle(
-                    color: widget.primaryColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  courseTitle,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                    color: c.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
                   ),
                 ),
                 const SizedBox(height: 12),
+                InkWell(
+                  onTap: _pickReminderTime,
+                  borderRadius: BorderRadius.circular(AppRadius.input),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          _formatTime(_reminderTime),
+                          style: TextStyle(
+                            fontSize: 48,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                            letterSpacing: -1.0,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          s.t('НАЖМИТЕ, ЧТОБЫ ИЗМЕНИТЬ', 'TAP TO ADJUST'),
+                          style: TextStyle(
+                            color: c.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
                 Row(
                   children: [
-                    const Icon(
-                      Icons.timer_outlined,
-                      size: 18,
-                      color: Colors.white60,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      AppStrings.of(context).t(
-                        '~$_dailyMinutes мин в день',
-                        '~$_dailyMinutes min/day',
+                    for (var i = 0; i < presets.length; i++) ...[
+                      Expanded(
+                        child: _PresetPill(
+                          label: presets[i].label,
+                          selected:
+                              _reminderTime.hour == presets[i].time.hour &&
+                              _reminderTime.minute == presets[i].time.minute,
+                          onTap: () =>
+                              setState(() => _reminderTime = presets[i].time),
+                        ),
                       ),
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                    const SizedBox(width: 16),
-                    const Icon(
-                      Icons.notifications_none,
-                      size: 18,
-                      color: Colors.white60,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      AppStrings.of(context)
-                          .t('Напоминание в $timeStr', 'Reminder at $timeStr'),
-                      style: const TextStyle(color: Colors.white70),
-                    ),
+                      if (i < presets.length - 1) const SizedBox(width: 8),
+                    ],
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 32),
-          ElevatedButton.icon(
-            onPressed: () => _finish(startIntroWorkout: true),
-            icon: const Icon(Icons.play_arrow),
-            label: Text(
-              AppStrings.of(context)
-                  .t('Начать 2-минутную разминку', 'Start 2-min warm-up'),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          const SizedBox(height: 16),
+          Text(
+            s.t(
+              'Регулярность важнее идеальности. Время всегда можно поменять в настройках.',
+              'Consistency is key. You can change this anytime in settings.',
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.primaryColor,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: () => _finish(startIntroWorkout: false),
-            child: Text(
-              AppStrings.of(context)
-                  .t('Перейти на главный экран', 'Go to home screen'),
-              style: TextStyle(color: Colors.white70),
-            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: c.textMuted, fontSize: 12, height: 1.4),
           ),
         ],
       ),
@@ -622,71 +494,102 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-class _OptionCard extends StatelessWidget {
+class _OnboardingOptionCard extends StatelessWidget {
   final String title;
   final String subtitle;
-  final IconData? icon;
+  final IconData icon;
   final bool selected;
-  final Color primaryColor;
   final VoidCallback onTap;
 
-  const _OptionCard({
+  const _OnboardingOptionCard({
     required this.title,
     required this.subtitle,
-    this.icon,
+    required this.icon,
     required this.selected,
-    required this.primaryColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: selected
-              ? primaryColor.withValues(alpha: 0.18)
-              : const Color(0xFF1E1E1E),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? primaryColor : Colors.grey[850]!,
-            width: selected ? 2 : 1,
-          ),
-        ),
+    final c = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        borderColor: selected ? c.primary : c.border,
+        backgroundColor: selected
+            ? c.primary.withValues(alpha: 0.08)
+            : c.surface,
         child: Row(
           children: [
-            if (icon != null) ...[
-              Icon(icon, color: selected ? primaryColor : Colors.white54),
-              const SizedBox(width: 14),
-            ],
+            Icon(icon, size: 22, color: selected ? c.primary : c.textSecondary),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(color: Colors.white60, fontSize: 13),
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            Icon(
-              selected ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: selected ? primaryColor : Colors.grey,
-            ),
+            if (selected) Icon(Icons.check_rounded, color: c.primary, size: 20),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PresetPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PresetPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.badge),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? c.primary.withValues(alpha: 0.12)
+              : c.surfaceElevated,
+          borderRadius: BorderRadius.circular(AppRadius.badge),
+          border: Border.all(
+            color: selected ? c.primary : c.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? c.primary : c.textSecondary,
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
         ),
       ),
     );

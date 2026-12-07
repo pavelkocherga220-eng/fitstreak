@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../l10n/app_strings.dart';
 import '../models/custom_interval.dart';
 import '../services/voice_service.dart';
+import '../services/workout_music_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 
@@ -37,7 +38,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   bool _isPreparing = true;
   bool _isPaused = false;
   bool _finished = false;
-  int _prepareCountdown = 3;
+  int _prepareCountdown = 5;
 
   int _accumulatedMs = 0;
   DateTime? _segmentStart;
@@ -76,6 +77,12 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
   void _initWorkout() {
     playSound('countdown');
+    WorkoutMusicService.instance.start(
+      WorkoutMusicMode.fromWorkout(
+        workoutMode: widget.workoutMode,
+        workoutType: widget.workoutType,
+      ),
+    );
 
     if (_isIntervalMode && widget.phases.isNotEmpty) {
       _totalRounds = widget.phases.last.round;
@@ -98,6 +105,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   void dispose() {
     _timer?.cancel();
     VoiceService.instance.stop();
+    WorkoutMusicService.instance.stop();
     try {
       WakelockPlus.disable();
     } catch (_) {}
@@ -108,6 +116,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     if (widget.phases.isEmpty) return;
     final p = widget.phases[_phaseIdx];
     _isResting = p.isRest;
+    WorkoutMusicService.instance.setRestPhase(p.isRest);
     _currentRound = p.round;
     _phaseLabel = p.label;
   }
@@ -115,6 +124,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   void _speakAfterBeep(String text) {
     Future.delayed(const Duration(milliseconds: 700), () {
       if (!mounted || _finished || _isPaused) return;
+      WorkoutMusicService.instance.duck();
       VoiceService.instance.speak(text);
     });
   }
@@ -227,6 +237,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
       if (!_isPaused) {
         _isPaused = true;
         VoiceService.instance.stop();
+        WorkoutMusicService.instance.pause();
         if (!_isPreparing) {
           if (_segmentStart != null) {
             _accumulatedMs += DateTime.now()
@@ -244,6 +255,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
         }
       } else {
         _isPaused = false;
+        WorkoutMusicService.instance.resume();
         if (!_isPreparing) {
           final now = DateTime.now();
           _segmentStart = now;
@@ -260,6 +272,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     _finished = true;
     _timer?.cancel();
     VoiceService.instance.stop();
+    WorkoutMusicService.instance.stop();
     try {
       WakelockPlus.disable();
     } catch (_) {}

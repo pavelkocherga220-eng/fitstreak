@@ -14,8 +14,12 @@ import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/voice_service.dart';
+import '../services/workout_music_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
+import '../widgets/chest_opening_dialog.dart';
+import '../widgets/exercise_visual.dart';
+import 'quests_screen.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -46,7 +50,7 @@ class WorkoutPlayerScreen extends ConsumerStatefulWidget {
     required this.catalog,
     required this.primaryColor,
     required this.secondaryColor,
-    this.prepareSeconds = 3,
+    this.prepareSeconds = 5,
   });
 
   @override
@@ -64,7 +68,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
   bool _isPaused = false;
   bool _isCompleted = false;
   bool _isMuted = false;
-  int _prepareLeft = 3;
+  int _prepareLeft = 5;
 
   int _phaseTimeLeft = 0;
   DateTime? _phaseEndTime;
@@ -85,6 +89,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     _buildQueue();
     _startPlayer();
     AnalyticsService.logLessonStarted(lessonId: widget.lesson.id);
+    WorkoutMusicService.instance.start(
+      WorkoutMusicMode.fromWorkout(workoutType: widget.lesson.workoutType),
+    );
   }
 
   void _buildQueue() {
@@ -148,6 +155,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
   void dispose() {
     _timer?.cancel();
     VoiceService.instance.stop();
+    WorkoutMusicService.instance.stop();
     if (!kIsWeb) {
       try {
         WakelockPlus.disable();
@@ -202,7 +210,67 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     setState(() => _isMuted = !_isMuted);
     if (_isMuted) {
       VoiceService.instance.stop();
+      WorkoutMusicService.instance.pause();
+    } else if (!_isPaused) {
+      WorkoutMusicService.instance.resume();
     }
+  }
+
+  void _showAudioSheet() {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      builder: (sheetCtx) => Consumer(
+        builder: (_, sheetRef, _) {
+          final musicOn = sheetRef.watch(musicEnabledProvider);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.t('Звук тренировки', 'Workout audio'),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      s.t('Фоновая музыка', 'Background music'),
+                      style: TextStyle(color: c.textPrimary),
+                    ),
+                    value: musicOn,
+                    onChanged: (v) => sheetRef
+                        .read(musicEnabledProvider.notifier)
+                        .setEnabled(v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      s.t('Сигналы и голос', 'Cues & voice'),
+                      style: TextStyle(color: c.textPrimary),
+                    ),
+                    value: !_isMuted,
+                    onChanged: (v) {
+                      setState(() => _isMuted = !v);
+                      if (_isMuted) VoiceService.instance.stop();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _speakCurrentStep() {
@@ -218,6 +286,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
         : (ex?.name ?? AppStrings.of(context).t('Упражнение', 'Exercise'));
     Future.delayed(const Duration(milliseconds: 500), () {
       if (!mounted || _isCompleted || _isPaused || _isMuted) return;
+      WorkoutMusicService.instance.duck();
       VoiceService.instance.speak(text);
     });
   }
@@ -287,6 +356,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       _phaseTimeLeft = next.seconds;
       _phaseEndTime = DateTime.now().add(Duration(seconds: next.seconds));
     });
+    WorkoutMusicService.instance.setRestPhase(_queue[_idx].isRest);
     _signalTransition();
     _speakCurrentStep();
   }
@@ -297,6 +367,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       if (!_isPaused) {
         _isPaused = true;
         VoiceService.instance.stop();
+        WorkoutMusicService.instance.pause();
         if (!_isPreparing) {
           if (_segmentStart != null) {
             _accumulatedWorkMs += DateTime.now()
@@ -314,6 +385,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
         }
       } else {
         _isPaused = false;
+        if (!_isMuted) WorkoutMusicService.instance.resume();
         if (!_isPreparing) {
           final now = DateTime.now();
           _segmentStart = now;
@@ -428,6 +500,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     if (_isCompleted) return;
     _timer?.cancel();
     VoiceService.instance.stop();
+    WorkoutMusicService.instance.stop();
     if (!kIsWeb) {
       try {
         WakelockPlus.disable();
@@ -469,6 +542,35 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       _earnedXp = result.boostApplied ? baseXp * 2 : baseXp;
       _leveledUp = result.leveledUp;
     });
+    await _openPendingChests();
+    if (mounted &&
+        ref.read(streakProvider).dailyQuests.any((q) => !q.isCompleted)) {
+      await showDailyQuestsSheet(context);
+    }
+  }
+
+  Future<void> _openPendingChests() async {
+    final pending = ref
+        .read(streakProvider)
+        .dailyQuests
+        .where(
+          (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+        )
+        .toList();
+    for (final quest in pending) {
+      if (!mounted) break;
+      final chestResult = await ref
+          .read(streakProvider.notifier)
+          .openChest(quest);
+      if (chestResult.gems == 0 || !mounted) continue;
+      if (!_isMuted) playSound('achievement');
+      await showChestOpeningDialog(
+        context,
+        rarity: quest.chestRarity!,
+        gems: chestResult.gems,
+        xpReward: quest.xpReward,
+      );
+    }
   }
 
   Future<bool> _confirmExit() async {
@@ -613,13 +715,16 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: _toggleMute,
-                      icon: Icon(
-                        _isMuted
-                            ? Icons.volume_off_rounded
-                            : Icons.volume_up_rounded,
-                        color: _isMuted ? c.textMuted : c.textSecondary,
+                    GestureDetector(
+                      onLongPress: _showAudioSheet,
+                      child: IconButton(
+                        onPressed: _toggleMute,
+                        icon: Icon(
+                          _isMuted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          color: _isMuted ? c.textMuted : c.textSecondary,
+                        ),
                       ),
                     ),
                   ],
@@ -627,20 +732,29 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
 
                 const Spacer(),
 
-                // Центральное кольцо прогресса и гигантский таймер
+                // Векторная анимация упражнения (наглядность для новичка)
+                if (exercise != null) ...[
+                  ExerciseVisual(
+                    exerciseId: exercise.id,
+                    accentColor: accent,
+                    isAnimating: !_isPaused && !_isPreparing && !isRest,
+                  ),
+                ],
+
+                // Центральное кольцо прогресса и таймер
                 SizedBox(
-                  width: 256,
-                  height: 256,
+                  width: 196,
+                  height: 196,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
                       CustomPaint(
-                        size: const Size(256, 256),
+                        size: const Size(196, 196),
                         painter: _TimerRingPainter(
                           progress: _ringProgress,
                           activeColor: accent,
                           trackColor: c.surfaceElevated,
-                          strokeWidth: 12,
+                          strokeWidth: 10,
                         ),
                       ),
                       Column(
@@ -651,7 +765,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                                 ? '00:0$_prepareLeft'
                                 : _formatTime(_phaseTimeLeft),
                             style: TextStyle(
-                              fontSize: 56,
+                              fontSize: 44,
                               fontWeight: FontWeight.w700,
                               color: c.textPrimary,
                               letterSpacing: -1.5,
@@ -676,7 +790,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 36),
+                const SizedBox(height: 20),
 
                 // Название упражнения и следующий шаг
                 Text(
@@ -689,8 +803,24 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                     letterSpacing: -0.3,
                   ),
                 ),
+                if (!isRest &&
+                    exercise != null &&
+                    exercise.tips.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    exercise.tips.first,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: c.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
                 if (nextLabel != null) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     nextLabel,
                     textAlign: TextAlign.center,

@@ -18,8 +18,11 @@ import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/active_workout_panel.dart';
+import '../widgets/chest_opening_dialog.dart';
 import '../widgets/widget_ui.dart';
 import '../widgets/workout_heatmap.dart';
+import 'analytics_screen.dart';
+import 'quests_screen.dart';
 import 'workout_summary_screen.dart';
 
 part 'home_screen_dialogs.dart';
@@ -289,6 +292,40 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
       playSound('achievement');
       await _showAchievementDialog(ach);
     }
+
+    await _openPendingChests();
+    if (mounted &&
+        ref.read(streakProvider).dailyQuests.any((q) => !q.isCompleted)) {
+      await showDailyQuestsSheet(context);
+    }
+  }
+
+  Future<void> _openPendingChests() async {
+    final pending = ref
+        .read(streakProvider)
+        .dailyQuests
+        .where(
+          (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+        )
+        .toList();
+    for (final quest in pending) {
+      if (!mounted) break;
+      final chestResult = await ref
+          .read(streakProvider.notifier)
+          .openChest(quest);
+      if (chestResult.gems == 0 || !mounted) continue;
+      playSound('achievement');
+      await showChestOpeningDialog(
+        context,
+        rarity: quest.chestRarity!,
+        gems: chestResult.gems,
+        xpReward: quest.xpReward,
+      );
+      if (chestResult.leveledUp && mounted) {
+        playSound('achievement');
+        await _showLevelUpDialog();
+      }
+    }
   }
 
   void _showIntervalSettingsSheet() {
@@ -554,8 +591,9 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 FitStreakWidgetUI(
                   state: fullState,
                   primaryColor: AppColors.primary,
+                  isDark: context.isDarkTheme,
                 ),
-                logicalSize: const Size(400, 200),
+                logicalSize: const Size(800, 400),
                 key: 'widget_image',
               )
               .then((_) {
@@ -585,16 +623,10 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
           IconButton(
             tooltip: s.t('Аналитика', 'Analytics'),
             icon: Icon(Icons.bar_chart_rounded, color: c.textSecondary),
-            onPressed: _openStatistics,
-          ),
-          IconButton(
-            tooltip: s.t('Календарь', 'Planner'),
-            icon: Icon(
-              Icons.calendar_today_outlined,
-              color: c.textSecondary,
-              size: 20,
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AnalyticsScreen()),
             ),
-            onPressed: _openCalendarPlanner,
           ),
           const SizedBox(width: 4),
         ],

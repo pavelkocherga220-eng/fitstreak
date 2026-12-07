@@ -37,6 +37,7 @@ dependencies:
   hive: ^2.2.3              
   hive_flutter: ^1.1.0
   flutter_animate: ^4.5.0
+  lottie: ^3.1.2
   just_audio: ^0.9.36
   flutter_local_notifications: ^17.2.2
   home_widget: ^0.10.0
@@ -81,6 +82,7 @@ flutter:
   assets:
     - assets/audio/
     - assets/data/
+    - assets/animations/
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

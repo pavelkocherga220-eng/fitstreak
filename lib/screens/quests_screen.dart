@@ -249,3 +249,141 @@ class QuestsScreen extends ConsumerWidget {
     );
   }
 }
+
+/// Всплывающая шторка ежедневных квестов — показывается сразу после тренировки.
+Future<void> showDailyQuestsSheet(BuildContext context) {
+  final c = context.appColors;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: c.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetCtx) => Consumer(
+      builder: (_, ref, _) {
+        final s = AppStrings.of(sheetCtx);
+        final colors = sheetCtx.appColors;
+        final quests = ref.watch(streakProvider).dailyQuests;
+        final doneCount = quests.where((q) => q.isCompleted).length;
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: colors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.track_changes_rounded,
+                      color: colors.primary,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.t('Ежедневные квесты', 'Daily Quests'),
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$doneCount / ${quests.length}',
+                      style: TextStyle(
+                        color: colors.primary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                for (final quest in quests) ...[
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    borderColor: quest.isCompleted
+                        ? colors.success.withValues(alpha: 0.45)
+                        : colors.border,
+                    backgroundColor: colors.surfaceElevated,
+                    child: Row(
+                      children: [
+                        Icon(
+                          quest.isCompleted
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: quest.isCompleted
+                              ? colors.success
+                              : colors.textMuted,
+                          size: 22,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                quest.title,
+                                style: TextStyle(
+                                  color: colors.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                quest.isCompleted
+                                    ? s.t(
+                                        'Выполнено · +${quest.xpReward} XP',
+                                        'Completed · +${quest.xpReward} XP',
+                                      )
+                                    : s.t(
+                                        'Награда: +${quest.xpReward} XP',
+                                        'Reward: +${quest.xpReward} XP',
+                                      ),
+                                style: TextStyle(
+                                  color: quest.isCompleted
+                                      ? colors.success
+                                      : colors.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                const SizedBox(height: 8),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(sheetCtx),
+                  child: Text(s.t('Продолжить', 'Continue')),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
