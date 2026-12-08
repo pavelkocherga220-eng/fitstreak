@@ -1,0 +1,381 @@
+{
+    "id":  "starter_habit",
+    "level":  "beginner",
+    "goal_tag":  "habit",
+    "is_pro":  false,
+    "ru":  {
+               "title":  "С нуля к привычке",
+               "description":  "Пошаговый 10-дневный старт без инвентаря: от мягкой разминки до уверенных круговых тренировок."
+           },
+    "en":  {
+               "title":  "Zero to Habit",
+               "description":  "A 10-day beginner roadmap with zero equipment: from gentle mobility to confident full-body circuits."
+           },
+    "lessons":  [
+                    {
+                        "id":  "starter_d1",
+                        "workout_type":  "Растяжка",
+                        "xp_reward":  50,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "День 1: Включаем тело",
+                                   "subtitle":  "Мягкая суставная разминка без перегрузки"
+                               },
+                        "en":  {
+                                   "title":  "Day 1: Wake Up Your Body",
+                                   "subtitle":  "Gentle joint mobility with zero strain"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "neck_rolls",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "shoulder_circles",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "arm_swings",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "side_bends",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d2",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  60,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "День 2: Первые приседания",
+                                   "subtitle":  "Знакомим ноги и спину с базовой нагрузкой"
+                               },
+                        "en":  {
+                                   "title":  "Day 2: First Squats",
+                                   "subtitle":  "Introduce legs and back to foundational strength"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "half_squats",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "wall_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d3",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  65,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 3: Лёгкое кардио",
+                                   "subtitle":  "Разгоняем пульс в комфортном ритме"
+                               },
+                        "en":  {
+                                   "title":  "Day 3: Light Cardio",
+                                   "subtitle":  "Elevate your heart rate at a steady pace"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d4",
+                        "workout_type":  "Йога",
+                        "xp_reward":  70,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "День 4: Спина и кор",
+                                   "subtitle":  "Укрепляем центр тела и снимаем зажимы"
+                               },
+                        "en":  {
+                                   "title":  "Day 4: Back \u0026 Core",
+                                   "subtitle":  "Strengthen your center and release stiffness"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "cat_cow",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "knee_plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d5",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  80,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 5: Базовая сила",
+                                   "subtitle":  "Приседания, отжимания и планка в одном круге"
+                               },
+                        "en":  {
+                                   "title":  "Day 5: Basic Strength",
+                                   "subtitle":  "Squats, push-ups, and plank in one circuit"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "knee_pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d6",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  85,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 6: Баланс и ноги",
+                                   "subtitle":  "Выпады, икры и контроль корпуса"
+                               },
+                        "en":  {
+                                   "title":  "Day 6: Balance \u0026 Legs",
+                                   "subtitle":  "Split squats, calves, and core control"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "static_lunges",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "calf_raises",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "dead_bug",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d7",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  100,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 7: Финал первой недели",
+                                   "subtitle":  "Полноценная 6-минутная тренировка на всё тело"
+                               },
+                        "en":  {
+                                   "title":  "Day 7: Week One Finale",
+                                   "subtitle":  "Complete 6-minute full-body session"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d8",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  95,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 8: Ритм и выносливость",
+                                   "subtitle":  "Связка ног, плеч и кардио"
+                               },
+                        "en":  {
+                                   "title":  "Day 8: Rhythm \u0026 Stamina",
+                                   "subtitle":  "Flowing mix of legs, shoulders, and cardio"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "inchworm",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "reverse_lunge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d9",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  105,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 9: Уверенный верх и кор",
+                                   "subtitle":  "Отжимания, трицепс и пресс"
+                               },
+                        "en":  {
+                                   "title":  "Day 9: Strong Upper \u0026 Core",
+                                   "subtitle":  "Push-ups, triceps, and abs"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "incline_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bicycle_crunch",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "starter_d10",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  120,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "День 10: Выпускной круг",
+                                   "subtitle":  "Твой новый уровень привычки"
+                               },
+                        "en":  {
+                                   "title":  "Day 10: Graduation Circuit",
+                                   "subtitle":  "Your new habit milestone"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "lunges",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    }
+                ]
+}

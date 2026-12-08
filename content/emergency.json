@@ -1,0 +1,36 @@
+{
+    "id":  "emergency_2min",
+    "workout_type":  "Растяжка",
+    "xp_reward":  30,
+    "laps":  1,
+    "ru":  {
+               "title":  "Аварийная 2-минутка",
+               "subtitle":  "Минимум усилий, чтобы честно сохранить стрик"
+           },
+    "en":  {
+               "title":  "Emergency 2-Min Rescue",
+               "subtitle":  "Minimum effort to honestly save your streak"
+           },
+    "steps":  [
+                  {
+                      "exercise_id":  "shoulder_circles",
+                      "work_seconds":  25,
+                      "rest_seconds":  5
+                  },
+                  {
+                      "exercise_id":  "march_in_place",
+                      "work_seconds":  30,
+                      "rest_seconds":  5
+                  },
+                  {
+                      "exercise_id":  "half_squats",
+                      "work_seconds":  30,
+                      "rest_seconds":  5
+                  },
+                  {
+                      "exercise_id":  "arm_swings",
+                      "work_seconds":  25,
+                      "rest_seconds":  0
+                  }
+              ]
+}

@@ -1,0 +1,366 @@
+{
+    "id":  "calisthenics_pro",
+    "level":  "advanced",
+    "goal_tag":  "fullbody",
+    "is_pro":  true,
+    "ru":  {
+               "title":  "Калистеника: Профи",
+               "description":  "Продвинутые круговые тренировки с весом тела на силу, взрывную мощность и контроль."
+           },
+    "en":  {
+               "title":  "Calisthenics Pro",
+               "description":  "Advanced bodyweight circuits for strength, explosive power, and full-body control."
+           },
+    "lessons":  [
+                    {
+                        "id":  "cali_d1",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  110,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Силовая база",
+                                   "subtitle":  "Классика калистеники в 3 круга"
+                               },
+                        "en":  {
+                                   "title":  "Strength Base",
+                                   "subtitle":  "Calisthenics staples across 3 rounds"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d2",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  115,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Жим и ноги",
+                                   "subtitle":  "Широкие отжимания, выпады и кор"
+                               },
+                        "en":  {
+                                   "title":  "Push \u0026 Legs",
+                                   "subtitle":  "Wide push-ups, lunges, and core"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "wide_pushups",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "lunges",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bicycle_crunch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d3",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  120,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Трицепс и взрыв",
+                                   "subtitle":  "Алмазные отжимания + выпрыгивания"
+                               },
+                        "en":  {
+                                   "title":  "Triceps \u0026 Power",
+                                   "subtitle":  "Diamond push-ups and jump squats"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "diamond_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "jump_squat",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "lying_leg_raise",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d4",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  120,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Плечи и мобильность",
+                                   "subtitle":  "Пайк-отжимания и казацкие приседания"
+                               },
+                        "en":  {
+                                   "title":  "Shoulders \u0026 Mobility",
+                                   "subtitle":  "Pike push-ups and cossack squats"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "pike_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "cossack_squat",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "hollow_hold",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d5",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  125,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Атлетичный мотор",
+                                   "subtitle":  "Берпи, медвежья походка и скалолаз"
+                               },
+                        "en":  {
+                                   "title":  "Athletic Engine",
+                                   "subtitle":  "Burpees, bear crawl, and climbers"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "burpees",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "bear_crawl",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d6",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  125,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Спайдермен и односторонние ноги",
+                                   "subtitle":  "Асимметричная нагрузка на всё тело"
+                               },
+                        "en":  {
+                                   "title":  "Unilateral Power",
+                                   "subtitle":  "Spiderman push-ups and single-leg work"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "spiderman_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "single_leg_bridge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "side_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "reverse_lunge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d7",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  130,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Статика и контроль",
+                                   "subtitle":  "Удержание под нагрузкой"
+                               },
+                        "en":  {
+                                   "title":  "Isometric Control",
+                                   "subtitle":  "Time under tension across the body"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "wall_sit",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "hollow_hold",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  45,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "squat_pulse",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d8",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  135,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Плиометрика",
+                                   "subtitle":  "Выпады в прыжке и выпрыгивания"
+                               },
+                        "en":  {
+                                   "title":  "Plyometric Drive",
+                                   "subtitle":  "Plyo lunges and explosive push-pull"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "plyo_lunge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "v_ups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "jump_squat",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d9",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  140,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Железный круг",
+                                   "subtitle":  "Верх, низ и кор без слабых мест"
+                               },
+                        "en":  {
+                                   "title":  "Iron Circuit",
+                                   "subtitle":  "Upper, lower, and core with zero gaps"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "pike_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "diamond_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "cossack_squat",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "v_ups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cali_d10",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  160,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Мастер калистеники",
+                                   "subtitle":  "Финальный экзамен на всё тело"
+                               },
+                        "en":  {
+                                   "title":  "Calisthenics Master",
+                                   "subtitle":  "The ultimate full-body challenge"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "burpees",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "spiderman_pushups",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plyo_lunge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "v_ups",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  45,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    }
+                ]
+}

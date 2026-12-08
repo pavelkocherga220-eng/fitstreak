@@ -1,0 +1,371 @@
+{
+    "id":  "healthy_back",
+    "level":  "all",
+    "goal_tag":  "back",
+    "is_pro":  true,
+    "ru":  {
+               "title":  "Здоровая спина",
+               "description":  "Снимаем усталость после сидячей работы и укрепляем мышечный корсет позвоночника."
+           },
+    "en":  {
+               "title":  "Healthy Back \u0026 Posture",
+               "description":  "Relieve desk fatigue and strengthen the muscles supporting your spine."
+           },
+    "lessons":  [
+                    {
+                        "id":  "back_d1",
+                        "workout_type":  "Растяжка",
+                        "xp_reward":  55,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Разгрузка шеи и плеч",
+                                   "subtitle":  "Идеально после дня за компьютером"
+                               },
+                        "en":  {
+                                   "title":  "Neck \u0026 Shoulder Relief",
+                                   "subtitle":  "Ideal after a day at the computer"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "neck_rolls",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "shoulder_circles",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "arm_swings",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  45,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d2",
+                        "workout_type":  "Йога",
+                        "xp_reward":  65,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Мобильность позвоночника",
+                                   "subtitle":  "Мягкое движение и стабильный кор"
+                               },
+                        "en":  {
+                                   "title":  "Spine Mobility",
+                                   "subtitle":  "Smooth movement and stable core"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "cat_cow",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d3",
+                        "workout_type":  "Йога",
+                        "xp_reward":  75,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Сильный кор — здоровая спина",
+                                   "subtitle":  "Глубокие мышцы без нагрузки на поясницу"
+                               },
+                        "en":  {
+                                   "title":  "Strong Core, Healthy Back",
+                                   "subtitle":  "Deep core work without lower-back strain"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "dead_bug",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "knee_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d4",
+                        "workout_type":  "Йога",
+                        "xp_reward":  70,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Раскрытие грудного отдела",
+                                   "subtitle":  "Убираем сутулость и зажимы в лопатках"
+                               },
+                        "en":  {
+                                   "title":  "Thoracic Opener",
+                                   "subtitle":  "Undo desk posture and upper-back tightness"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "cat_cow",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "thread_needle",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "cobra_stretch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "supine_twist",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d5",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  80,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Мышечный корсет",
+                                   "subtitle":  "Укрепляем разгибатели спины"
+                               },
+                        "en":  {
+                                   "title":  "Spinal Support",
+                                   "subtitle":  "Strengthen spinal erectors safely"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "back_extension",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d6",
+                        "workout_type":  "Растяжка",
+                        "xp_reward":  70,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Разгрузка поясницы и таза",
+                                   "subtitle":  "Снимаем тянущее напряжение снизу"
+                               },
+                        "en":  {
+                                   "title":  "Lower Back \u0026 Hip Release",
+                                   "subtitle":  "Ease tension in hips and lower back"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "hip_flexor_rock",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "pigeon_stretch",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "supine_twist",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d7",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  85,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Осанка и задняя цепь",
+                                   "subtitle":  "Наклоны, спина и ягодицы"
+                               },
+                        "en":  {
+                                   "title":  "Posture \u0026 Posterior Chain",
+                                   "subtitle":  "Hinge mechanics, back, and glutes"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "good_morning",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "back_extension",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "forward_fold",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d8",
+                        "workout_type":  "Йога",
+                        "xp_reward":  80,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Поток для спины",
+                                   "subtitle":  "Плавная связка йоги и контроля"
+                               },
+                        "en":  {
+                                   "title":  "Back Health Flow",
+                                   "subtitle":  "Smooth yoga and stability flow"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "dd_pedal",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_updog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d9",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  90,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Крепкий центр",
+                                   "subtitle":  "Стабильность корпуса в двух плоскостях"
+                               },
+                        "en":  {
+                                   "title":  "Stable Center",
+                                   "subtitle":  "Multi-plane core and back stability"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "dead_bug",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "side_plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "cat_cow",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "back_d10",
+                        "workout_type":  "Йога",
+                        "xp_reward":  100,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Комплекс здоровой осанки",
+                                   "subtitle":  "Сила, гибкость и лёгкость в спине"
+                               },
+                        "en":  {
+                                   "title":  "Complete Posture Routine",
+                                   "subtitle":  "Strength, flexibility, and spine relief"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "thread_needle",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "good_morning",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    }
+                ]
+}

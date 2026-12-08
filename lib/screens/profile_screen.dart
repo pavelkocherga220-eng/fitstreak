@@ -1240,6 +1240,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(color: c.textMuted, fontSize: 12),
           ),
+          const SizedBox(height: 6),
+          GestureDetector(
+            onTap: () => _openUrl(Uri.parse('https://repdb.co')),
+            child: Text(
+              'Exercise data by RepDB (repdb.co)',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: 11,
+                decoration: TextDecoration.underline,
+                decorationColor: c.textMuted,
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -1,0 +1,1501 @@
+[
+    {
+        "id":  "neck_rolls",
+        "repdb_id":  "neck-side-stretch",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Мягкие наклоны головы",
+                   "muscle_group":  "Шея и трапеции",
+                   "tips":  [
+                                "Наклоняйте голову плавно к плечу без рывков.",
+                                "Плечи опущены и расслаблены."
+                            ]
+               },
+        "en":  {
+                   "name":  "Neck Side Stretch",
+                   "muscle_group":  "Neck \u0026 traps",
+                   "tips":  [
+                                "Tilt your head gently toward one shoulder without jerking.",
+                                "Keep both shoulders relaxed and down."
+                            ]
+               }
+    },
+    {
+        "id":  "shoulder_circles",
+        "repdb_id":  "cross-body-shoulder-stretch",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Растяжка и разминка плеч",
+                   "muscle_group":  "Плечи и верх спины",
+                   "tips":  [
+                                "Мягко прижмите руку к груди, не поднимая плечо к уху.",
+                                "Держите спину ровно и дышите спокойно."
+                            ]
+               },
+        "en":  {
+                   "name":  "Shoulder Warm-Up Stretch",
+                   "muscle_group":  "Shoulders \u0026 upper back",
+                   "tips":  [
+                                "Gently pull your arm across your chest without shrugging.",
+                                "Keep your spine tall and breathe steadily."
+                            ]
+               }
+    },
+    {
+        "id":  "arm_swings",
+        "repdb_id":  "doorway-chest-stretch",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Раскрытие груди и плеч",
+                   "muscle_group":  "Грудь и плечи",
+                   "tips":  [
+                                "На вдохе раскрывайте грудную клетку, сводя лопатки.",
+                                "Не прогибайте чрезмерно поясницу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Chest Opener Stretch",
+                   "muscle_group":  "Chest \u0026 shoulders",
+                   "tips":  [
+                                "Open your chest on the inhale by squeezing shoulder blades together.",
+                                "Avoid overarching your lower back."
+                            ]
+               }
+    },
+    {
+        "id":  "side_bends",
+        "repdb_id":  "standing-side-bend-flow",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Наклоны корпуса в стороны",
+                   "muscle_group":  "Бока и талия",
+                   "tips":  [
+                                "Тянитесь рукой вверх и мягко наклоняйтесь строго в сторону.",
+                                "Не заваливайтесь корпусом вперёд."
+                            ]
+               },
+        "en":  {
+                   "name":  "Standing Side Bend Flow",
+                   "muscle_group":  "Obliques \u0026 waist",
+                   "tips":  [
+                                "Reach one arm overhead and bend smoothly to the side.",
+                                "Keep your torso in one plane without leaning forward."
+                            ]
+               }
+    },
+    {
+        "id":  "inchworm",
+        "repdb_id":  "inchworm",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Гусеница (выход в планку)",
+                   "muscle_group":  "Всё тело и задняя поверхность",
+                   "tips":  [
+                                "Наклонитесь к стопам, шагайте руками вперёд до ровной планки.",
+                                "Возвращайтесь руками обратно, сохраняя контроль кора."
+                            ]
+               },
+        "en":  {
+                   "name":  "Inchworm",
+                   "muscle_group":  "Full body \u0026 hamstrings",
+                   "tips":  [
+                                "Hinge down to the floor and walk your hands out to a solid plank.",
+                                "Walk back to your feet while keeping your core braced."
+                            ]
+               },
+        "regression_id":  "forward_fold"
+    },
+    {
+        "id":  "worlds_greatest",
+        "repdb_id":  "worlds-greatest-stretch",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Лучшая растяжка в мире",
+                   "muscle_group":  "Таз, спина и плечи",
+                   "tips":  [
+                                "Из глубокого выпада раскройте грудь и потянитесь рукой вверх.",
+                                "Почувствуйте мягкое вытяжение в бедре и грудном отделе."
+                            ]
+               },
+        "en":  {
+                   "name":  "World\u0027s Greatest Stretch",
+                   "muscle_group":  "Hips, spine \u0026 shoulders",
+                   "tips":  [
+                                "From a deep lunge, rotate your chest open and reach one arm up.",
+                                "Feel a smooth stretch through the hip flexor and upper back."
+                            ]
+               },
+        "regression_id":  "hip_flexor_rock"
+    },
+    {
+        "id":  "hip_flexor_rock",
+        "repdb_id":  "half-kneeling-hip-flexor-rock",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Покачивания в выпаде с колена",
+                   "muscle_group":  "Тазобедренные суставы",
+                   "tips":  [
+                                "Стоя на одном колене, плавно подавайте таз вперёд и обратно.",
+                                "Напрягите ягодицу задней ноги, не прогибая поясницу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Half-Kneeling Hip Flexor Rock",
+                   "muscle_group":  "Hip flexors",
+                   "tips":  [
+                                "From a half-kneeling stance, gently shift hips forward and back.",
+                                "Squeeze the back glute instead of arching your lower back."
+                            ]
+               }
+    },
+    {
+        "id":  "switch_90_90",
+        "repdb_id":  "90-90-switch",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Перекаты ног 90/90",
+                   "muscle_group":  "Мобильность таза",
+                   "tips":  [
+                                "Сидя с согнутыми под 90° ногами, плавно переводите колени в другую сторону.",
+                                "Держите спину максимально ровно."
+                            ]
+               },
+        "en":  {
+                   "name":  "90/90 Hip Switch",
+                   "muscle_group":  "Hip mobility",
+                   "tips":  [
+                                "Seated with knees bent at 90 degrees, rotate smoothly to the other side.",
+                                "Keep your chest tall throughout the transition."
+                            ]
+               }
+    },
+    {
+        "id":  "thread_needle",
+        "repdb_id":  "thread-the-needle-flow",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Продевание нитки в иголку",
+                   "muscle_group":  "Грудной отдел и плечи",
+                   "tips":  [
+                                "На четвереньках заведите руку под корпус, затем раскройтесь вверх.",
+                                "Двигайтесь плавно в ритме дыхания."
+                            ]
+               },
+        "en":  {
+                   "name":  "Thread the Needle Flow",
+                   "muscle_group":  "Thoracic spine \u0026 shoulders",
+                   "tips":  [
+                                "On hands and knees, slide one arm under your torso, then open up.",
+                                "Move smoothly in sync with your breath."
+                            ]
+               },
+        "regression_id":  "cat_cow"
+    },
+    {
+        "id":  "dd_pedal",
+        "repdb_id":  "downward-dog-pedal",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Собака мордой вниз (шаги)",
+                   "muscle_group":  "Икры, спина и плечи",
+                   "tips":  [
+                                "Поочерёдно тянитесь пятками к полу, вытягивая заднюю поверхность ног.",
+                                "Отталкивайтесь ладонями от пола, удлиняя спину."
+                            ]
+               },
+        "en":  {
+                   "name":  "Downward Dog Pedal",
+                   "muscle_group":  "Calves, hamstrings \u0026 back",
+                   "tips":  [
+                                "Alternate pressing each heel toward the floor to stretch the calves.",
+                                "Push the floor away with your palms to lengthen the spine."
+                            ]
+               },
+        "regression_id":  "child_pose"
+    },
+    {
+        "id":  "dd_to_updog",
+        "repdb_id":  "downward-dog-to-upward-dog",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Перекат Собака вниз — вверх",
+                   "muscle_group":  "Позвоночник и плечи",
+                   "tips":  [
+                                "Плавно перекатывайтесь из собаки мордой вниз в раскрытие груди.",
+                                "Держите плечи опущенными от ушей."
+                            ]
+               },
+        "en":  {
+                   "name":  "Downward to Upward Dog",
+                   "muscle_group":  "Spine \u0026 shoulders",
+                   "tips":  [
+                                "Flow smoothly from downward dog into an open-chest upward dog.",
+                                "Keep shoulders pressed down away from your ears."
+                            ]
+               },
+        "regression_id":  "cat_cow"
+    },
+    {
+        "id":  "dd_to_plank",
+        "repdb_id":  "downward-dog-to-plank",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Собака мордой вниз — Планка",
+                   "muscle_group":  "Плечи и кор",
+                   "tips":  [
+                                "Из высокой планки вытолкните таз вверх, затем вернитесь в ровную планку.",
+                                "Не проваливайте поясницу в нижней точке."
+                            ]
+               },
+        "en":  {
+                   "name":  "Downward Dog to Plank",
+                   "muscle_group":  "Shoulders \u0026 core",
+                   "tips":  [
+                                "Push hips up from a high plank, then shift back into a straight line.",
+                                "Keep your core tight so the lower back stays neutral."
+                            ]
+               },
+        "regression_id":  "knee_plank"
+    },
+    {
+        "id":  "cobra_stretch",
+        "repdb_id":  "cobra-stretch",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Поза кобры",
+                   "muscle_group":  "Пресс и грудной отдел",
+                   "tips":  [
+                                "Лёжа на животе, мягко приподнимите грудь с опорой на ладони.",
+                                "Плечи опущены, шея длинная, без боли в пояснице."
+                            ]
+               },
+        "en":  {
+                   "name":  "Cobra Stretch",
+                   "muscle_group":  "Abs \u0026 thoracic spine",
+                   "tips":  [
+                                "Lying on your stomach, gently lift your chest using your palms.",
+                                "Keep shoulders down and stop before any lower-back pinching."
+                            ]
+               }
+    },
+    {
+        "id":  "child_pose",
+        "repdb_id":  "childs-pose",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Поза ребёнка",
+                   "muscle_group":  "Расслабление спины",
+                   "tips":  [
+                                "Опустите таз на пятки, вытяните руки вперёд по полу.",
+                                "Делайте глубокие вдохи, расслабляя поясницу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Child\u0027s Pose",
+                   "muscle_group":  "Lower back relief",
+                   "tips":  [
+                                "Sink hips back onto your heels and reach arms forward.",
+                                "Take deep breaths and let your lower back release."
+                            ]
+               }
+    },
+    {
+        "id":  "cat_cow",
+        "repdb_id":  "cat-cow",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Кошка — Корова",
+                   "muscle_group":  "Позвоночник и спина",
+                   "tips":  [
+                                "На четвереньках на вдохе мягко прогнитесь, на выдохе округлите спину.",
+                                "Двигайтесь плавно, без рывков."
+                            ]
+               },
+        "en":  {
+                   "name":  "Cat-Cow",
+                   "muscle_group":  "Spine mobility",
+                   "tips":  [
+                                "On hands and knees, arch gently on the inhale and round on the exhale.",
+                                "Move smoothly with your breathing."
+                            ]
+               }
+    },
+    {
+        "id":  "pigeon_stretch",
+        "repdb_id":  "pigeon-stretch",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Поза голубя",
+                   "muscle_group":  "Ягодицы и таз",
+                   "tips":  [
+                                "Согните переднюю ногу перед собой, заднюю вытяните назад.",
+                                "Держите таз ровно и дышите глубоко."
+                            ]
+               },
+        "en":  {
+                   "name":  "Pigeon Stretch",
+                   "muscle_group":  "Glutes \u0026 hips",
+                   "tips":  [
+                                "Bend your front leg in front of you and extend the back leg straight.",
+                                "Keep hips square and breathe deeply into the stretch."
+                            ]
+               },
+        "regression_id":  "child_pose"
+    },
+    {
+        "id":  "forward_fold",
+        "repdb_id":  "standing-forward-fold-to-half-lift",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Наклон вперёд с вытяжением спины",
+                   "muscle_group":  "Задняя поверхность бедра",
+                   "tips":  [
+                                "Мягко наклонитесь к ногам, затем вытяните спину параллельно полу.",
+                                "Колени можно держать слегка согнутыми."
+                            ]
+               },
+        "en":  {
+                   "name":  "Forward Fold to Half Lift",
+                   "muscle_group":  "Hamstrings \u0026 back",
+                   "tips":  [
+                                "Fold forward toward your legs, then lengthen your spine halfway up.",
+                                "Keep a soft bend in the knees if hamstrings feel tight."
+                            ]
+               }
+    },
+    {
+        "id":  "supine_twist",
+        "repdb_id":  "supine-spinal-twist",
+        "icon":  "stretch",
+        "ru":  {
+                   "name":  "Скручивание позвоночника лёжа",
+                   "muscle_group":  "Поясница и грудной отдел",
+                   "tips":  [
+                                "Лёжа на спине, опустите согнутое колено в сторону, плечи прижаты к полу.",
+                                "Расслабьте дыхание на выдохе."
+                            ]
+               },
+        "en":  {
+                   "name":  "Supine Spinal Twist",
+                   "muscle_group":  "Lower back \u0026 spine",
+                   "tips":  [
+                                "Lying on your back, drop one bent knee across while keeping shoulders flat.",
+                                "Relax into the twist on every exhale."
+                            ]
+               }
+    },
+    {
+        "id":  "half_squats",
+        "repdb_id":  "box-squat",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Полуприседания",
+                   "muscle_group":  "Ноги и ягодицы",
+                   "tips":  [
+                                "Отводите таз назад, словно садитесь на высокий стул.",
+                                "Колени смотрят по линии носков, пятки прижаты к полу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Half Squats",
+                   "muscle_group":  "Legs \u0026 glutes",
+                   "tips":  [
+                                "Sit hips back as if tapping a high chair behind you.",
+                                "Track knees over toes and keep heels grounded."
+                            ]
+               }
+    },
+    {
+        "id":  "squats",
+        "repdb_id":  "bodyweight-squat",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Приседания",
+                   "muscle_group":  "Ноги и ягодицы",
+                   "tips":  [
+                                "Стопы чуть шире плеч, спина прямая, опускайтесь до параллели бёдер.",
+                                "Вставайте на выдохе, распределяя вес по всей стопе."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bodyweight Squats",
+                   "muscle_group":  "Legs \u0026 glutes",
+                   "tips":  [
+                                "Feet slightly wider than shoulders, lower until thighs are parallel.",
+                                "Drive up on the exhale with weight across the whole foot."
+                            ]
+               },
+        "regression_id":  "half_squats"
+    },
+    {
+        "id":  "squat_pulse",
+        "repdb_id":  "squat-pulse",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Пружинящие приседания",
+                   "muscle_group":  "Квадрицепсы и ягодицы",
+                   "tips":  [
+                                "Опуститесь в присед и делайте короткие пружинящие движения в нижней точке.",
+                                "Держите грудь раскрытой и не отрывайте пятки."
+                            ]
+               },
+        "en":  {
+                   "name":  "Squat Pulses",
+                   "muscle_group":  "Quads \u0026 glutes",
+                   "tips":  [
+                                "Drop into a squat and perform controlled short pulses at the bottom.",
+                                "Keep chest tall and heels flat on the floor."
+                            ]
+               },
+        "regression_id":  "squats"
+    },
+    {
+        "id":  "wall_sit",
+        "repdb_id":  "wall-sit",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Стульчик у стены",
+                   "muscle_group":  "Квадрицепсы (статика)",
+                   "tips":  [
+                                "Прижмите спину к стене, согните колени под углом 90°.",
+                                "Дышите ровно, не опирайтесь руками на бёдра."
+                            ]
+               },
+        "en":  {
+                   "name":  "Wall Sit",
+                   "muscle_group":  "Quads (isometric)",
+                   "tips":  [
+                                "Press your back flat against a wall with knees bent at 90 degrees.",
+                                "Breathe steadily and avoid resting hands on thighs."
+                            ]
+               },
+        "regression_id":  "half_squats"
+    },
+    {
+        "id":  "jump_squat",
+        "repdb_id":  "jump-squat",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Выпрыгивания из приседа",
+                   "muscle_group":  "Ноги и взрывная сила",
+                   "tips":  [
+                                "Из приседа мощно выпрыгните вверх и мягко приземлитесь на носки.",
+                                "Сразу переходите в следующий присед без жёсткого удара в колени."
+                            ]
+               },
+        "en":  {
+                   "name":  "Jump Squats",
+                   "muscle_group":  "Legs \u0026 explosive power",
+                   "tips":  [
+                                "Explode upward from a squat and land softly through the balls of your feet.",
+                                "Absorb the landing smoothly into the next rep."
+                            ]
+               },
+        "regression_id":  "squats"
+    },
+    {
+        "id":  "static_lunges",
+        "repdb_id":  "split-squat",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Сплит-приседания (выпады на месте)",
+                   "muscle_group":  "Ноги и баланс",
+                   "tips":  [
+                                "Встаньте в разножку и опускайте заднее колено вертикально вниз.",
+                                "Корпус держите ровно, вес на передней пятке."
+                            ]
+               },
+        "en":  {
+                   "name":  "Split Squats",
+                   "muscle_group":  "Legs \u0026 balance",
+                   "tips":  [
+                                "Stand in a staggered stance and drop your back knee straight down.",
+                                "Keep your torso upright and drive through the front heel."
+                            ]
+               },
+        "regression_id":  "half_squats"
+    },
+    {
+        "id":  "lunges",
+        "repdb_id":  "lunge",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Классические выпады вперёд",
+                   "muscle_group":  "Ноги и ягодицы",
+                   "tips":  [
+                                "Шагайте вперёд, сохраняя угол 90° в обоих коленях.",
+                                "Отталкивайтесь передней пяткой, возвращаясь в исходную стойку."
+                            ]
+               },
+        "en":  {
+                   "name":  "Forward Lunges",
+                   "muscle_group":  "Legs \u0026 glutes",
+                   "tips":  [
+                                "Step forward and lower until both knees form 90-degree angles.",
+                                "Push back cleanly through the front heel."
+                            ]
+               },
+        "regression_id":  "static_lunges"
+    },
+    {
+        "id":  "reverse_lunge",
+        "repdb_id":  "bodyweight-reverse-lunge",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Обратные выпады назад",
+                   "muscle_group":  "Ягодицы и задняя поверхность",
+                   "tips":  [
+                                "Делайте шаг назад и опускайте колено к полу — это бережнее для колен.",
+                                "Возвращайтесь за счёт ягодицы передней ноги."
+                            ]
+               },
+        "en":  {
+                   "name":  "Reverse Lunges",
+                   "muscle_group":  "Glutes \u0026 hamstrings",
+                   "tips":  [
+                                "Step backward and lower gently — easier on the knees than forward lunges.",
+                                "Drive up using the front glute and heel."
+                            ]
+               },
+        "regression_id":  "static_lunges"
+    },
+    {
+        "id":  "side_lunge",
+        "repdb_id":  "side-lunge",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Боковые выпады",
+                   "muscle_group":  "Внутренняя поверхность бедра",
+                   "tips":  [
+                                "Сделайте широкий шаг в сторону, отводя таз назад, вторая нога прямая.",
+                                "Колено рабочей ноги смотрит строго на носок."
+                            ]
+               },
+        "en":  {
+                   "name":  "Side Lunges",
+                   "muscle_group":  "Inner thighs \u0026 glutes",
+                   "tips":  [
+                                "Step wide to the side and push hips back while keeping the trailing leg straight.",
+                                "Keep the working knee aligned with your toes."
+                            ]
+               },
+        "regression_id":  "half_squats"
+    },
+    {
+        "id":  "cossack_squat",
+        "repdb_id":  "cossack-squat",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Казацкие приседания",
+                   "muscle_group":  "Ноги и мобильность таза",
+                   "tips":  [
+                                "В широкой стойке опуститесь на одну ногу, разворачивая носок второй вверх.",
+                                "Держите спину ровно и переходите на другую сторону."
+                            ]
+               },
+        "en":  {
+                   "name":  "Cossack Squats",
+                   "muscle_group":  "Legs \u0026 hip mobility",
+                   "tips":  [
+                                "From a wide stance, sink onto one leg while lifting the opposite toes up.",
+                                "Keep chest tall as you transition side to side."
+                            ]
+               },
+        "regression_id":  "side_lunge"
+    },
+    {
+        "id":  "plyo_lunge",
+        "repdb_id":  "plyo-lunge",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Выпады в прыжке",
+                   "muscle_group":  "Ноги и кардио",
+                   "tips":  [
+                                "Меняйте ноги в прыжке, мягко приземляясь сразу в выпад.",
+                                "Сохраняйте корпус вертикальным и контролируйте баланс."
+                            ]
+               },
+        "en":  {
+                   "name":  "Plyo Lunges",
+                   "muscle_group":  "Legs \u0026 conditioning",
+                   "tips":  [
+                                "Switch legs mid-air and land softly directly into a lunge.",
+                                "Keep your torso upright and stay balanced."
+                            ]
+               },
+        "regression_id":  "reverse_lunge"
+    },
+    {
+        "id":  "glute_bridge",
+        "repdb_id":  "glute-bridge",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Ягодичный мостик",
+                   "muscle_group":  "Ягодицы и поясница",
+                   "tips":  [
+                                "Лёжа на спине с согнутыми коленями, вытолкните таз вверх на выдохе.",
+                                "В верхней точке сожмите ягодицы, не переразгибая поясницу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Glute Bridge",
+                   "muscle_group":  "Glutes \u0026 lower back",
+                   "tips":  [
+                                "Lying on your back with knees bent, drive hips up on the exhale.",
+                                "Squeeze glutes at the top without overarching your lower back."
+                            ]
+               }
+    },
+    {
+        "id":  "single_leg_bridge",
+        "repdb_id":  "single-leg-glute-bridge",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Ягодичный мостик на одной ноге",
+                   "muscle_group":  "Ягодицы и стабильность таза",
+                   "tips":  [
+                                "Выпрямите одну ногу и поднимайте таз усилием опорной ягодицы.",
+                                "Следите, чтобы таз не заваливался набок."
+                            ]
+               },
+        "en":  {
+                   "name":  "Single-Leg Glute Bridge",
+                   "muscle_group":  "Glutes \u0026 hip stability",
+                   "tips":  [
+                                "Extend one leg straight and lift your hips using the planted glute.",
+                                "Keep your pelvis level throughout the rep."
+                            ]
+               },
+        "regression_id":  "glute_bridge"
+    },
+    {
+        "id":  "glute_kickback",
+        "repdb_id":  "glute-kickback",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Махи ногой назад на четвереньках",
+                   "muscle_group":  "Ягодицы",
+                   "tips":  [
+                                "На четвереньках выталкивайте пятку вверх, сжимая ягодицу.",
+                                "Держите пресс напряжённым, чтобы не прогибать поясницу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Glute Kickbacks",
+                   "muscle_group":  "Glutes",
+                   "tips":  [
+                                "On hands and knees, drive your heel upward while squeezing the glute.",
+                                "Brace your abs so the lower back does not arch."
+                            ]
+               },
+        "regression_id":  "glute_bridge"
+    },
+    {
+        "id":  "fire_hydrant",
+        "repdb_id":  "fire-hydrant",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Отведение бедра в сторону",
+                   "muscle_group":  "Средняя ягодичная мышца",
+                   "tips":  [
+                                "На четвереньках отводите согнутое колено в сторону до параллели с полом.",
+                                "Не переносите весь вес на противоположную руку."
+                            ]
+               },
+        "en":  {
+                   "name":  "Fire Hydrant",
+                   "muscle_group":  "Outer glutes",
+                   "tips":  [
+                                "On all fours, lift one bent knee out to the side to hip level.",
+                                "Keep your torso square and avoid leaning to one side."
+                            ]
+               },
+        "regression_id":  "clamshells"
+    },
+    {
+        "id":  "clamshells",
+        "repdb_id":  "clamshells",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Ракушка лёжа на боку",
+                   "muscle_group":  "Средняя ягодичная и таз",
+                   "tips":  [
+                                "Лёжа на боку с согнутыми коленями, раскрывайте верхнее колено, стопы вместе.",
+                                "Таз остаётся неподвижным, не заваливайтесь назад."
+                            ]
+               },
+        "en":  {
+                   "name":  "Clamshells",
+                   "muscle_group":  "Outer glutes \u0026 hips",
+                   "tips":  [
+                                "Lying on your side with knees bent, open the top knee while feet stay together.",
+                                "Keep your hips stacked without rolling backward."
+                            ]
+               }
+    },
+    {
+        "id":  "good_morning",
+        "repdb_id":  "bodyweight-good-morning",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Наклоны «Доброе утро»",
+                   "muscle_group":  "Задняя поверхность и поясница",
+                   "tips":  [
+                                "Отводите таз назад с прямой спиной и слегка согнутыми коленями.",
+                                "Поднимайтесь вверх за счёт сжатия ягодиц."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bodyweight Good Morning",
+                   "muscle_group":  "Hamstrings \u0026 lower back",
+                   "tips":  [
+                                "Hinge hips back with a flat back and soft knees.",
+                                "Return upright by driving hips forward and squeezing glutes."
+                            ]
+               },
+        "regression_id":  "glute_bridge"
+    },
+    {
+        "id":  "calf_raises",
+        "repdb_id":  "bodyweight-calf-raise",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Подъёмы на носки",
+                   "muscle_group":  "Икры и голеностоп",
+                   "tips":  [
+                                "Плавно поднимайтесь высоко на носки, делайте паузу наверху и опускайтесь.",
+                                "Контролируйте движение, не падайте на пятки."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bodyweight Calf Raises",
+                   "muscle_group":  "Calves \u0026 ankles",
+                   "tips":  [
+                                "Rise high onto the balls of your feet, pause briefly, and lower slowly.",
+                                "Control the descent without bouncing."
+                            ]
+               }
+    },
+    {
+        "id":  "single_calf_raise",
+        "repdb_id":  "single-leg-calf-raise",
+        "icon":  "squat",
+        "ru":  {
+                   "name":  "Подъём на носок на одной ноге",
+                   "muscle_group":  "Икры (усиленные)",
+                   "tips":  [
+                                "Поднимайтесь на носок одной ноги в полной амплитуде.",
+                                "При необходимости слегка придерживайтесь за стену для баланса."
+                            ]
+               },
+        "en":  {
+                   "name":  "Single-Leg Calf Raise",
+                   "muscle_group":  "Calves (advanced)",
+                   "tips":  [
+                                "Lift onto the toes of one foot through a full range of motion.",
+                                "Lightly touch a wall for balance if needed."
+                            ]
+               },
+        "regression_id":  "calf_raises"
+    },
+    {
+        "id":  "wall_pushups",
+        "repdb_id":  "wall-push-ups",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Отжимания от стены",
+                   "muscle_group":  "Грудь и руки",
+                   "tips":  [
+                                "Ладони на стене на уровне груди, тело — прямая линия.",
+                                "Плавно сгибайте локти и отжимайтесь от стены на выдохе."
+                            ]
+               },
+        "en":  {
+                   "name":  "Wall Push-Ups",
+                   "muscle_group":  "Chest \u0026 arms",
+                   "tips":  [
+                                "Place palms on a wall at chest height with a straight body line.",
+                                "Bend elbows smoothly and press back on the exhale."
+                            ]
+               }
+    },
+    {
+        "id":  "incline_pushups",
+        "repdb_id":  "incline-push-ups",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Отжимания с упором на возвышение",
+                   "muscle_group":  "Грудь, плечи и трицепс",
+                   "tips":  [
+                                "Упритесь руками в устойчивый край дивана или стула.",
+                                "Держите корпус прямым и опускайтесь грудью к опоре."
+                            ]
+               },
+        "en":  {
+                   "name":  "Incline Push-Ups",
+                   "muscle_group":  "Chest, shoulders \u0026 triceps",
+                   "tips":  [
+                                "Place hands on a sturdy elevated surface like a bench or couch.",
+                                "Keep body straight and lower chest cleanly to the edge."
+                            ]
+               },
+        "regression_id":  "wall_pushups"
+    },
+    {
+        "id":  "knee_pushups",
+        "repdb_id":  "knee-push-ups",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Отжимания с колен",
+                   "muscle_group":  "Грудь и трицепс",
+                   "tips":  [
+                                "Опора на колени и ладони, прямая линия от колен до макушки.",
+                                "Отводите локти под углом 45° к корпусу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Knee Push-Ups",
+                   "muscle_group":  "Chest \u0026 triceps",
+                   "tips":  [
+                                "Support yourself on hands and knees with a straight torso line.",
+                                "Keep elbows angled around 45 degrees from your ribs."
+                            ]
+               },
+        "regression_id":  "wall_pushups"
+    },
+    {
+        "id":  "pushups",
+        "repdb_id":  "push-up",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Классические отжимания",
+                   "muscle_group":  "Грудь, плечи и кор",
+                   "tips":  [
+                                "Напрягите пресс и ягодицы, чтобы поясница не провисала.",
+                                "Опускайтесь грудью к полу на вдохе, выжимайтесь на выдохе."
+                            ]
+               },
+        "en":  {
+                   "name":  "Classic Push-Ups",
+                   "muscle_group":  "Chest, shoulders \u0026 core",
+                   "tips":  [
+                                "Brace abs and glutes so your hips never sag.",
+                                "Lower chest toward the floor on inhale, press up on exhale."
+                            ]
+               },
+        "regression_id":  "knee_pushups"
+    },
+    {
+        "id":  "wide_pushups",
+        "repdb_id":  "wide-grip-push-ups",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Широкие отжимания",
+                   "muscle_group":  "Грудные мышцы",
+                   "tips":  [
+                                "Поставьте ладони шире плеч для большего акцента на грудь.",
+                                "Сохраняйте ровную линию корпуса от пяток до головы."
+                            ]
+               },
+        "en":  {
+                   "name":  "Wide-Grip Push-Ups",
+                   "muscle_group":  "Chest focus",
+                   "tips":  [
+                                "Set hands wider than shoulders to emphasize the chest muscles.",
+                                "Maintain a rigid straight line from heels to head."
+                            ]
+               },
+        "regression_id":  "pushups"
+    },
+    {
+        "id":  "diamond_pushups",
+        "repdb_id":  "diamond-push-ups",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Алмазные отжимания",
+                   "muscle_group":  "Трицепс и внутренняя грудь",
+                   "tips":  [
+                                "Сведите большие и указательные пальцы под грудью в форме ромба.",
+                                "Прижимайте локти ближе к корпусу при опускании."
+                            ]
+               },
+        "en":  {
+                   "name":  "Diamond Push-Ups",
+                   "muscle_group":  "Triceps \u0026 inner chest",
+                   "tips":  [
+                                "Bring thumbs and index fingers together under your chest.",
+                                "Keep elbows close to your ribs as you lower and press."
+                            ]
+               },
+        "regression_id":  "knee_pushups"
+    },
+    {
+        "id":  "pike_pushups",
+        "repdb_id":  "pike-push-ups",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Отжимания домиком (Пайк)",
+                   "muscle_group":  "Плечи и трицепс",
+                   "tips":  [
+                                "Поднимите таз вверх буквой V и опускайте макушку к точке перед ладонями.",
+                                "Отжимайтесь вверх, активно включая плечи."
+                            ]
+               },
+        "en":  {
+                   "name":  "Pike Push-Ups",
+                   "muscle_group":  "Shoulders \u0026 triceps",
+                   "tips":  [
+                                "Lift hips into an inverted V and lower the crown of your head forward.",
+                                "Press back up focusing on shoulder strength."
+                            ]
+               },
+        "regression_id":  "incline_pushups"
+    },
+    {
+        "id":  "spiderman_pushups",
+        "repdb_id":  "spiderman-push-up",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Отжимания Человека-паука",
+                   "muscle_group":  "Грудь, руки и косые",
+                   "tips":  [
+                                "При опускании подтягивайте колено через сторону к локтю.",
+                                "Возвращайте ногу на выдохе во время подъёма."
+                            ]
+               },
+        "en":  {
+                   "name":  "Spiderman Push-Ups",
+                   "muscle_group":  "Chest, arms \u0026 obliques",
+                   "tips":  [
+                                "Drive one knee out toward the same-side elbow as you lower.",
+                                "Return the foot as you press back to the top."
+                            ]
+               },
+        "regression_id":  "pushups"
+    },
+    {
+        "id":  "crab_dips",
+        "repdb_id":  "crab-dips",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Обратные отжимания в упоре сзади",
+                   "muscle_group":  "Трицепс и задняя дельта",
+                   "tips":  [
+                                "Сядьте с опорой на ладони сзади, приподнимите таз и сгибайте локти назад.",
+                                "Не опускайте плечи вперёд — держите грудь открытой."
+                            ]
+               },
+        "en":  {
+                   "name":  "Crab Dips",
+                   "muscle_group":  "Triceps \u0026 rear delts",
+                   "tips":  [
+                                "Sit with hands behind you, lift hips, and bend elbows straight back.",
+                                "Keep your chest open and shoulders pressed down."
+                            ]
+               },
+        "regression_id":  "wall_pushups"
+    },
+    {
+        "id":  "bw_lateral_raise",
+        "repdb_id":  "bodyweight-lateral-raise",
+        "icon":  "pushup",
+        "ru":  {
+                   "name":  "Разведения рук стоя (контроль плеч)",
+                   "muscle_group":  "Средние дельты",
+                   "tips":  [
+                                "Плавно поднимайте прямые руки через стороны до уровня плеч с напряжением.",
+                                "Не задирайте плечи к ушам, работайте подконтрольно."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bodyweight Lateral Raises",
+                   "muscle_group":  "Lateral delts",
+                   "tips":  [
+                                "Raise arms smoothly out to shoulder height with intentional tension.",
+                                "Avoid shrugging; control both the lift and descent."
+                            ]
+               }
+    },
+    {
+        "id":  "superman",
+        "repdb_id":  "superman",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Супермен",
+                   "muscle_group":  "Поясница и вся спина",
+                   "tips":  [
+                                "Лёжа на животе, одновременно оторвите руки и ноги от пола на выдохе.",
+                                "Смотрите в пол, чтобы не заламывать шею."
+                            ]
+               },
+        "en":  {
+                   "name":  "Superman",
+                   "muscle_group":  "Lower \u0026 upper back",
+                   "tips":  [
+                                "Lying face down, lift arms and legs together on the exhale.",
+                                "Look down at the floor to keep your neck neutral."
+                            ]
+               },
+        "regression_id":  "cat_cow"
+    },
+    {
+        "id":  "back_extension",
+        "repdb_id":  "back-extension",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Гиперэкстензия на полу",
+                   "muscle_group":  "Мышцы вдоль позвоночника",
+                   "tips":  [
+                                "Лёжа на животе, поднимайте только верх корпуса, сводя лопатки.",
+                                "Стопы остаются прижатыми к полу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Floor Back Extension",
+                   "muscle_group":  "Spinal erectors",
+                   "tips":  [
+                                "Lying prone, lift your chest off the floor while squeezing shoulder blades.",
+                                "Keep feet anchored on the floor."
+                            ]
+               },
+        "regression_id":  "superman"
+    },
+    {
+        "id":  "bird_dog",
+        "repdb_id":  "bird-dog",
+        "icon":  "back",
+        "ru":  {
+                   "name":  "Птица-собака",
+                   "muscle_group":  "Спина и баланс",
+                   "tips":  [
+                                "На четвереньках вытяните разноимённые руку и ногу параллельно полу.",
+                                "Держите таз ровно, не заваливайтесь вбок."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bird-Dog",
+                   "muscle_group":  "Back \u0026 core stability",
+                   "tips":  [
+                                "On all fours, extend opposite arm and leg parallel to the floor.",
+                                "Keep hips square without rotating."
+                            ]
+               },
+        "regression_id":  "cat_cow"
+    },
+    {
+        "id":  "knee_plank",
+        "repdb_id":  "high-plank",
+        "icon":  "plank",
+        "ru":  {
+                   "name":  "Высокая планка на руках",
+                   "muscle_group":  "Пресс и плечи",
+                   "tips":  [
+                                "Ладони строго под плечами, живот подтянут, тело — ровная линия.",
+                                "Дышите спокойно и не проваливайте поясницу."
+                            ]
+               },
+        "en":  {
+                   "name":  "High Plank",
+                   "muscle_group":  "Core \u0026 shoulders",
+                   "tips":  [
+                                "Hands directly under shoulders, abs braced, straight body line.",
+                                "Breathe steadily and avoid letting hips sag."
+                            ]
+               }
+    },
+    {
+        "id":  "plank",
+        "repdb_id":  "plank",
+        "icon":  "plank",
+        "ru":  {
+                   "name":  "Планка на предплечьях",
+                   "muscle_group":  "Глубокий кор и плечи",
+                   "tips":  [
+                                "Локти строго под плечами, напрягите пресс и ягодицы.",
+                                "Не поднимайте таз слишком высоко и держите шею ровно."
+                            ]
+               },
+        "en":  {
+                   "name":  "Forearm Plank",
+                   "muscle_group":  "Deep core \u0026 shoulders",
+                   "tips":  [
+                                "Elbows directly under shoulders, squeeze abs and glutes.",
+                                "Keep hips level and gaze down at the floor."
+                            ]
+               },
+        "regression_id":  "knee_plank"
+    },
+    {
+        "id":  "side_plank",
+        "repdb_id":  "side-plank",
+        "icon":  "plank",
+        "ru":  {
+                   "name":  "Боковая планка",
+                   "muscle_group":  "Косые мышцы и таз",
+                   "tips":  [
+                                "Опора на предплечье, тело вытянуто в ровную диагональную линию.",
+                                "Не позволяйте тазу опускаться к полу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Side Plank",
+                   "muscle_group":  "Obliques \u0026 lateral core",
+                   "tips":  [
+                                "Balance on one forearm with body in a straight diagonal line.",
+                                "Keep hips lifted high away from the floor."
+                            ]
+               },
+        "regression_id":  "knee_plank"
+    },
+    {
+        "id":  "dead_bug",
+        "repdb_id":  "dead-bug",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Мёртвый жук",
+                   "muscle_group":  "Глубокий пресс и спина",
+                   "tips":  [
+                                "Лёжа на спине, плотно прижмите поясницу к полу.",
+                                "Медленно опускайте разноимённые руку и ногу, контролируя пресс."
+                            ]
+               },
+        "en":  {
+                   "name":  "Dead Bug",
+                   "muscle_group":  "Deep core \u0026 spine",
+                   "tips":  [
+                                "Lying on your back, press your lower back firmly into the floor.",
+                                "Slowly extend opposite arm and leg while maintaining control."
+                            ]
+               },
+        "regression_id":  "glute_bridge"
+    },
+    {
+        "id":  "crunches",
+        "repdb_id":  "crunches",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Скручивания на пресс",
+                   "muscle_group":  "Прямая мышца живота",
+                   "tips":  [
+                                "Отрывайте лопатки от пола на выдохе, не тяните себя руками за шею.",
+                                "Поясница остаётся прижатой к коврику."
+                            ]
+               },
+        "en":  {
+                   "name":  "Crunches",
+                   "muscle_group":  "Upper abs",
+                   "tips":  [
+                                "Curl shoulder blades off the floor on the exhale without pulling your neck.",
+                                "Keep your lower back pressed into the mat."
+                            ]
+               },
+        "regression_id":  "dead_bug"
+    },
+    {
+        "id":  "bicycle_crunch",
+        "repdb_id":  "bicycle-crunch",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Велосипед",
+                   "muscle_group":  "Пресс и косые мышцы",
+                   "tips":  [
+                                "Тянитесь плечом (а не локтем) к противоположному колену.",
+                                "Работайте плавно и подконтрольно, не спешите."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bicycle Crunches",
+                   "muscle_group":  "Abs \u0026 obliques",
+                   "tips":  [
+                                "Rotate your shoulder toward the opposite knee with control.",
+                                "Avoid rushing or yanking on your neck."
+                            ]
+               },
+        "regression_id":  "crunches"
+    },
+    {
+        "id":  "heel_touches",
+        "repdb_id":  "heel-touches",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Касания пяток лёжа",
+                   "muscle_group":  "Косые мышцы живота",
+                   "tips":  [
+                                "Приподнимите лопатки и поочерёдно тянитесь ладонями к пяткам.",
+                                "Сохраняйте постоянное напряжение в прессе."
+                            ]
+               },
+        "en":  {
+                   "name":  "Heel Touches",
+                   "muscle_group":  "Obliques",
+                   "tips":  [
+                                "Lift shoulder blades slightly and reach alternately toward each heel.",
+                                "Maintain steady core tension throughout."
+                            ]
+               },
+        "regression_id":  "crunches"
+    },
+    {
+        "id":  "reverse_crunches",
+        "repdb_id":  "reverse-crunches",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Обратные скручивания",
+                   "muscle_group":  "Нижний пресс",
+                   "tips":  [
+                                "Подкручивайте таз к груди усилием пресса, без резкого маха ногами.",
+                                "Плавно возвращайте таз обратно на коврик."
+                            ]
+               },
+        "en":  {
+                   "name":  "Reverse Crunches",
+                   "muscle_group":  "Lower abs",
+                   "tips":  [
+                                "Curl hips off the floor using your abs rather than momentum.",
+                                "Lower back down slowly with control."
+                            ]
+               },
+        "regression_id":  "dead_bug"
+    },
+    {
+        "id":  "lying_leg_raise",
+        "repdb_id":  "lying-leg-raise",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Подъёмы ног лёжа",
+                   "muscle_group":  "Нижний пресс и сгибатели",
+                   "tips":  [
+                                "Поднимайте и медленно опускайте ноги, не отрывая поясницу от пола.",
+                                "Останавливайтесь за пару сантиметров до пола."
+                            ]
+               },
+        "en":  {
+                   "name":  "Lying Leg Raises",
+                   "muscle_group":  "Lower abs",
+                   "tips":  [
+                                "Raise and slowly lower straight legs without arching your lower back.",
+                                "Stop just above the floor before the next rep."
+                            ]
+               },
+        "regression_id":  "reverse_crunches"
+    },
+    {
+        "id":  "flutter_kicks",
+        "repdb_id":  "flutter-kicks",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Ножницы (вертикальные махи)",
+                   "muscle_group":  "Нижний пресс",
+                   "tips":  [
+                                "Держите поясницу прижатой к полу и делайте короткие быстрые махи ногами.",
+                                "Дышите ритмично, не задерживайте воздух."
+                            ]
+               },
+        "en":  {
+                   "name":  "Flutter Kicks",
+                   "muscle_group":  "Lower abs \u0026 endurance",
+                   "tips":  [
+                                "Keep lower back glued to the floor with small, steady alternating kicks.",
+                                "Breathe rhythmically throughout the set."
+                            ]
+               },
+        "regression_id":  "dead_bug"
+    },
+    {
+        "id":  "russian_twist",
+        "repdb_id":  "russian-twist",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Русский твист",
+                   "muscle_group":  "Косые и ротация кора",
+                   "tips":  [
+                                "Слегка отклоните прямую спину назад и плавно поворачивайте корпус в стороны.",
+                                "Для облегчения держите пятки на полу."
+                            ]
+               },
+        "en":  {
+                   "name":  "Russian Twist",
+                   "muscle_group":  "Obliques \u0026 rotation",
+                   "tips":  [
+                                "Lean back slightly with a straight spine and rotate side to side.",
+                                "Keep heels on the floor for an easier variation."
+                            ]
+               },
+        "regression_id":  "heel_touches"
+    },
+    {
+        "id":  "hollow_hold",
+        "repdb_id":  "hollow-body-hold",
+        "icon":  "plank",
+        "ru":  {
+                   "name":  "Позиция лодочки (статика)",
+                   "muscle_group":  "Весь кор (продвинутый)",
+                   "tips":  [
+                                "Прижмите поясницу к полу, оторвите лопатки и вытяните ноги вперёд.",
+                                "Удерживайте напряжение без прогиба в спине."
+                            ]
+               },
+        "en":  {
+                   "name":  "Hollow Body Hold",
+                   "muscle_group":  "Full core (advanced)",
+                   "tips":  [
+                                "Press lower back flat, lift shoulder blades, and extend legs out.",
+                                "Hold full-body tension without letting the lower back arch."
+                            ]
+               },
+        "regression_id":  "dead_bug"
+    },
+    {
+        "id":  "v_ups",
+        "repdb_id":  "v-ups",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "V-складка",
+                   "muscle_group":  "Верхний и нижний пресс",
+                   "tips":  [
+                                "Одновременно поднимайте прямые ноги и корпус, тянитесь руками к носкам.",
+                                "Опускайтесь подконтрольно, не бросая спину на пол."
+                            ]
+               },
+        "en":  {
+                   "name":  "V-Ups",
+                   "muscle_group":  "Full abs (advanced)",
+                   "tips":  [
+                                "Lift straight legs and torso together, reaching hands toward toes.",
+                                "Lower back down under control."
+                            ]
+               },
+        "regression_id":  "crunches"
+    },
+    {
+        "id":  "plank_knee_tuck",
+        "repdb_id":  "plank-knee-tuck",
+        "icon":  "core",
+        "ru":  {
+                   "name":  "Подтягивание колена в планке",
+                   "muscle_group":  "Пресс и плечи",
+                   "tips":  [
+                                "Из высокой планки подтягивайте колено к груди, скругляя нижний пресс.",
+                                "Возвращайте ногу в ровную планку без спешки."
+                            ]
+               },
+        "en":  {
+                   "name":  "Plank Knee Tucks",
+                   "muscle_group":  "Abs \u0026 shoulders",
+                   "tips":  [
+                                "From a high plank, drive one knee smoothly toward your chest.",
+                                "Return to a straight plank without bouncing hips."
+                            ]
+               },
+        "regression_id":  "knee_plank"
+    },
+    {
+        "id":  "march_in_place",
+        "repdb_id":  "high-knees",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Шаг / бег с высоким коленом",
+                   "muscle_group":  "Кардио и ноги",
+                   "tips":  [
+                                "Поднимайте колени комфортно высоко в ровном темпе.",
+                                "Активно помогайте руками, держите корпус прямо."
+                            ]
+               },
+        "en":  {
+                   "name":  "High Knees / March",
+                   "muscle_group":  "Cardio \u0026 legs",
+                   "tips":  [
+                                "Drive knees up rhythmically at a pace that suits your level.",
+                                "Pump your arms actively and stay tall."
+                            ]
+               }
+    },
+    {
+        "id":  "step_jacks",
+        "repdb_id":  "jumping-jacks",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Джампинг Джекс (или шаги в стороны)",
+                   "muscle_group":  "Кардио на всё тело",
+                   "tips":  [
+                                "Разводите ноги и поднимайте руки вверх в лёгком ритме.",
+                                "Для тихого варианта делайте шаг в сторону без прыжка."
+                            ]
+               },
+        "en":  {
+                   "name":  "Jumping / Step Jacks",
+                   "muscle_group":  "Full-body cardio",
+                   "tips":  [
+                                "Jump feet wide while raising arms overhead in a steady rhythm.",
+                                "Step side to side instead of jumping for a low-impact option."
+                            ]
+               },
+        "regression_id":  "march_in_place"
+    },
+    {
+        "id":  "mountain_climbers",
+        "repdb_id":  "mountain-climbers",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Скалолаз",
+                   "muscle_group":  "Кардио, пресс и плечи",
+                   "tips":  [
+                                "Встаньте в упор лёжа, ладони строго под плечами.",
+                                "Поочерёдно подтягивайте колени к груди, не задирая таз вверх."
+                            ]
+               },
+        "en":  {
+                   "name":  "Mountain Climbers",
+                   "muscle_group":  "Cardio, core \u0026 shoulders",
+                   "tips":  [
+                                "Start in a high plank with hands directly under shoulders.",
+                                "Drive knees alternately toward your chest while keeping hips level."
+                            ]
+               },
+        "regression_id":  "plank_knee_tuck"
+    },
+    {
+        "id":  "bear_crawl",
+        "repdb_id":  "bear-crawl",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Медвежья походка",
+                   "muscle_group":  "Всё тело, кор и плечи",
+                   "tips":  [
+                                "Оторвите колени на 2 см от пола и делайте короткие шаги разноимёнными рукой и ногой.",
+                                "Держите спину ровной, как столик."
+                            ]
+               },
+        "en":  {
+                   "name":  "Bear Crawl",
+                   "muscle_group":  "Full body \u0026 conditioning",
+                   "tips":  [
+                                "Hover knees an inch off the floor and step opposite hand and foot.",
+                                "Keep your back flat and hips level."
+                            ]
+               },
+        "regression_id":  "bird_dog"
+    },
+    {
+        "id":  "burpees",
+        "repdb_id":  "burpees",
+        "icon":  "cardio",
+        "ru":  {
+                   "name":  "Берпи",
+                   "muscle_group":  "Взрывное кардио на всё тело",
+                   "tips":  [
+                                "Присядьте, выйдите в планку, вернитесь к рукам и вытянитесь вверх.",
+                                "Для мягкого варианта шагайте в планку вместо прыжка."
+                            ]
+               },
+        "en":  {
+                   "name":  "Burpees",
+                   "muscle_group":  "Full-body conditioning",
+                   "tips":  [
+                                "Squat down, move into a plank, return to your feet, and stand or jump tall.",
+                                "Step back instead of jumping for a joint-friendly version."
+                            ]
+               },
+        "regression_id":  "inchworm"
+    }
+]

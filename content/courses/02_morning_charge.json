@@ -1,0 +1,381 @@
+{
+    "id":  "morning_charge",
+    "level":  "all",
+    "goal_tag":  "morning",
+    "is_pro":  false,
+    "ru":  {
+               "title":  "Утренняя зарядка",
+               "description":  "Быстрые 4–5-минутные комплексы, чтобы разбудить суставы, спину и энергию лучше кофе."
+           },
+    "en":  {
+               "title":  "Morning Boost \u0026 Mobility",
+               "description":  "Fast 4–5 minute routines to wake up your joints, spine, and energy better than coffee."
+           },
+    "lessons":  [
+                    {
+                        "id":  "morning_d1",
+                        "workout_type":  "Растяжка",
+                        "xp_reward":  50,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Мягкое пробуждение",
+                                   "subtitle":  "Запускаем кровообращение за 4 минуты"
+                               },
+                        "en":  {
+                                   "title":  "Gentle Wake-Up",
+                                   "subtitle":  "Get blood flowing in 4 minutes"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "neck_rolls",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "shoulder_circles",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "side_bends",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "calf_raises",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d2",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  60,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Бодрый старт",
+                                   "subtitle":  "Тонус ног, плеч и спины"
+                               },
+                        "en":  {
+                                   "title":  "Energetic Start",
+                                   "subtitle":  "Tone legs, shoulders, and back"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "half_squats",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "arm_swings",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d3",
+                        "workout_type":  "Йога",
+                        "xp_reward":  55,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Гибкий позвоночник",
+                                   "subtitle":  "Снимаем утреннюю скованность спины"
+                               },
+                        "en":  {
+                                   "title":  "Flexible Spine",
+                                   "subtitle":  "Ease morning back stiffness"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "cat_cow",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "thread_needle",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "dd_pedal",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "cobra_stretch",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d4",
+                        "workout_type":  "Растяжка",
+                        "xp_reward":  55,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Лёгкие бёдра и таз",
+                                   "subtitle":  "Открываем тазобедренные суставы"
+                               },
+                        "en":  {
+                                   "title":  "Open Hips",
+                                   "subtitle":  "Unlock hip mobility for the day"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "switch_90_90",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "hip_flexor_rock",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "worlds_greatest",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "forward_fold",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d5",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  65,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Экспресс-тонус",
+                                   "subtitle":  "Короткий импульс для всего тела"
+                               },
+                        "en":  {
+                                   "title":  "Express Tone",
+                                   "subtitle":  "Quick full-body morning spark"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "inchworm",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d6",
+                        "workout_type":  "Йога",
+                        "xp_reward":  60,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Солнечный поток",
+                                   "subtitle":  "Плавные переходы без резких движений"
+                               },
+                        "en":  {
+                                   "title":  "Morning Flow",
+                                   "subtitle":  "Smooth transitions with zero impact"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "forward_fold",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_plank",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_updog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "pigeon_stretch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "child_pose",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d7",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  65,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Утренний кор",
+                                   "subtitle":  "Включаем осанку и центр тела"
+                               },
+                        "en":  {
+                                   "title":  "Morning Core",
+                                   "subtitle":  "Activate posture and core stability"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "knee_plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d8",
+                        "workout_type":  "Растяжка",
+                        "xp_reward":  55,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Свободные плечи",
+                                   "subtitle":  "Раскрываем грудь перед рабочим днём"
+                               },
+                        "en":  {
+                                   "title":  "Open Shoulders",
+                                   "subtitle":  "Open your chest before work"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "neck_rolls",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "arm_swings",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "shoulder_circles",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "wall_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "side_bends",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d9",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  70,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Быстрые ноги",
+                                   "subtitle":  "Лёгкий заряд для нижней части тела"
+                               },
+                        "en":  {
+                                   "title":  "Quick Legs",
+                                   "subtitle":  "Light activation for the lower body"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "calf_raises",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  5
+                                      },
+                                      {
+                                          "exercise_id":  "side_lunge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "morning_d10",
+                        "workout_type":  "Йога",
+                        "xp_reward":  75,
+                        "laps":  1,
+                        "ru":  {
+                                   "title":  "Полная перезагрузка",
+                                   "subtitle":  "Мобильность, баланс и бодрость"
+                               },
+                        "en":  {
+                                   "title":  "Full Morning Reset",
+                                   "subtitle":  "Mobility, balance, and focus"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "worlds_greatest",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_updog",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "inchworm",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "supine_twist",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    }
+                ]
+}

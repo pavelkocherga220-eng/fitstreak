@@ -1,0 +1,361 @@
+{
+    "id":  "quiet_cardio",
+    "level":  "basic",
+    "goal_tag":  "cardio",
+    "is_pro":  true,
+    "ru":  {
+               "title":  "Кардио дома",
+               "description":  "Сжигаем калории и разгоняем выносливость: от тихого темпа до взрывных интервалов."
+           },
+    "en":  {
+               "title":  "Home Cardio \u0026 Stamina",
+               "description":  "Burn calories and build conditioning: from quiet steady pace to high-energy intervals."
+           },
+    "lessons":  [
+                    {
+                        "id":  "cardio_d1",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  75,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Тихий разгон",
+                                   "subtitle":  "Ровный темп и работа всего тела"
+                               },
+                        "en":  {
+                                   "title":  "Quiet Warm-Up Pace",
+                                   "subtitle":  "Steady rhythm for the whole body"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d2",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  90,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Домашняя выносливость",
+                                   "subtitle":  "Сочетание кардио и базовых ног"
+                               },
+                        "en":  {
+                                   "title":  "Home Endurance",
+                                   "subtitle":  "Cardio mixed with squats and lunges"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "lunges",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d3",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  85,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Тихий жиросжигатель",
+                                   "subtitle":  "Без прыжков, но с высоким пульсом"
+                               },
+                        "en":  {
+                                   "title":  "Quiet Fat Burner",
+                                   "subtitle":  "Zero jumping, high heart rate"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "inchworm",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "reverse_lunge",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "plank_knee_tuck",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d4",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  95,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Кардио + Кор",
+                                   "subtitle":  "Скалолаз, велосипед и темп"
+                               },
+                        "en":  {
+                                   "title":  "Cardio + Core",
+                                   "subtitle":  "Climbers, bicycle, and tempo"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bicycle_crunch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d5",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  100,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Динамика на полу",
+                                   "subtitle":  "Медвежья походка и планки"
+                               },
+                        "en":  {
+                                   "title":  "Floor Conditioning",
+                                   "subtitle":  "Bear crawl and dynamic planks"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "inchworm",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bear_crawl",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d6",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  105,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Табата-ритм",
+                                   "subtitle":  "Быстрые 30-секундные интервалы"
+                               },
+                        "en":  {
+                                   "title":  "Tabata Rhythm",
+                                   "subtitle":  "Snappy 30-second cardio intervals"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d7",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  110,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Взрывной импульс",
+                                   "subtitle":  "Выпрыгивания и быстрые переходы"
+                               },
+                        "en":  {
+                                   "title":  "Explosive Pulse",
+                                   "subtitle":  "Jump squats and fast transitions"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "march_in_place",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "jump_squat",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "bear_crawl",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d8",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  115,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Знакомство с берпи",
+                                   "subtitle":  "Главное кардио-упражнение в щадящем объёме"
+                               },
+                        "en":  {
+                                   "title":  "Intro to Burpees",
+                                   "subtitle":  "The king of cardio in manageable sets"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "burpees",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "squats",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d9",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  120,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Выносливость 3 круга",
+                                   "subtitle":  "Плотная работа на всё тело"
+                               },
+                        "en":  {
+                                   "title":  "3-Round Conditioning",
+                                   "subtitle":  "Dense full-body stamina rounds"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "jump_squat",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plyo_lunge",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "cardio_d10",
+                        "workout_type":  "Кардио",
+                        "xp_reward":  135,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Финал: Максимум кардио",
+                                   "subtitle":  "Берпи, скалолаз и прыжки"
+                               },
+                        "en":  {
+                                   "title":  "Cardio Finale",
+                                   "subtitle":  "Burpees, climbers, and explosive reps"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "step_jacks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "burpees",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "jump_squat",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    }
+                ]
+}

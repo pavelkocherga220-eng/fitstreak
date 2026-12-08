@@ -1,0 +1,371 @@
+{
+    "id":  "upper_body",
+    "level":  "basic",
+    "goal_tag":  "upper",
+    "is_pro":  true,
+    "ru":  {
+               "title":  "Верх тела: Грудь и Руки",
+               "description":  "Пошаговая прогрессия отжиманий, рельефные плечи и сильный трицепс дома."
+           },
+    "en":  {
+               "title":  "Upper Body: Chest \u0026 Arms",
+               "description":  "Progressive push-ups, sculpted shoulders, and strong triceps at home."
+           },
+    "lessons":  [
+                    {
+                        "id":  "upper_d1",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  65,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Первые отжимания",
+                                   "subtitle":  "Ставим линию корпуса без нагрузки на суставы"
+                               },
+                        "en":  {
+                                   "title":  "First Push-Ups",
+                                   "subtitle":  "Build clean pressing mechanics safely"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "arm_swings",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "wall_pushups",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bw_lateral_raise",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "knee_plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d2",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  75,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Переход на наклон",
+                                   "subtitle":  "Усиливаем грудь и передние дельты"
+                               },
+                        "en":  {
+                                   "title":  "Incline Progression",
+                                   "subtitle":  "Level up chest and front delts"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "incline_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bw_lateral_raise",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d3",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  80,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Отжимания с колен и трицепс",
+                                   "subtitle":  "Фокус на заднюю поверхность рук"
+                               },
+                        "en":  {
+                                   "title":  "Knee Push-Ups \u0026 Triceps",
+                                   "subtitle":  "Target chest and back of the arms"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "knee_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "shoulder_circles",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d4",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  85,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Классика верха",
+                                   "subtitle":  "Уверенные отжимания и контроль плеч"
+                               },
+                        "en":  {
+                                   "title":  "Upper Body Classic",
+                                   "subtitle":  "Solid push-ups and shoulder control"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "incline_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bw_lateral_raise",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d5",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  90,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Широкая грудь",
+                                   "subtitle":  "Акцент на грудные мышцы"
+                               },
+                        "en":  {
+                                   "title":  "Wide Chest Focus",
+                                   "subtitle":  "Emphasize chest width and strength"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "wide_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "arm_swings",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d6",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  95,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Сильный трицепс",
+                                   "subtitle":  "Алмазные и обратные отжимания"
+                               },
+                        "en":  {
+                                   "title":  "Triceps Builder",
+                                   "subtitle":  "Diamond push-ups and crab dips"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "diamond_pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "knee_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d7",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  95,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Плечи из стали",
+                                   "subtitle":  "Отжимания домиком и дельты"
+                               },
+                        "en":  {
+                                   "title":  "Sculpted Shoulders",
+                                   "subtitle":  "Pike push-ups and lateral raises"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "pike_pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "bw_lateral_raise",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "dd_to_plank",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "inchworm",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d8",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  105,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Спина + Грудь баланс",
+                                   "subtitle":  "Антагонисты для красивой осанки"
+                               },
+                        "en":  {
+                                   "title":  "Push \u0026 Pull Balance",
+                                   "subtitle":  "Antagonist pairs for posture"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "wide_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "superman",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "pike_pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "back_extension",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d9",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  110,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Спайдермен-интенсив",
+                                   "subtitle":  "Отжимания с подключением кора"
+                               },
+                        "en":  {
+                                   "title":  "Spiderman Intensity",
+                                   "subtitle":  "Push-ups with core integration"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "spiderman_pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bw_lateral_raise",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "upper_d10",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  125,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Финал: Верх тела",
+                                   "subtitle":  "Полная комбинация жимов и плеч"
+                               },
+                        "en":  {
+                                   "title":  "Upper Body Finale",
+                                   "subtitle":  "Complete pressing and shoulder test"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "pushups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "pike_pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "diamond_pushups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "crab_dips",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    }
+                ]
+}

@@ -1,0 +1,217 @@
+90-90-hold | 90/90 Hold | 1F
+90-90-switch | 90/90 Switch | 2F
+archer-push-ups | Archer Push Ups | 2F
+back-extension | Back Extension | 2F
+bear-crawl | Bear Crawl | 2F
+bear-plank-hold | Bear Plank Hold | 1F
+bench-decline-plank-hold | Bench Decline Plank Hold | 1F
+bench-dips | Bench Dips | 2F
+bench-leg-pull-in | Bench Leg Pull-In | 2F
+bicycle-crunch | Bicycle Crunch | 2F
+bird-dog | Bird-Dog | 2F
+bird-dog-hold | Bird Dog Hold | 1F
+boat-pose | Boat Pose | 1F
+bodyweight-calf-raise | Bodyweight Calf Raise | 2F
+bodyweight-good-morning | Bodyweight Good Morning | 2F
+bodyweight-lateral-raise | Bodyweight Lateral Raise | 2F
+bodyweight-overhead-press | Bodyweight Overhead Press | 2F
+bodyweight-reverse-lunge | Bodyweight Reverse Lunge | 2F
+bodyweight-squat | Bodyweight Squat | 2F
+bow-pose | Bow Pose | 1F
+box-squat | Box Squat | 2F
+burpees | Burpees | 1F
+butterfly-stretch | Butterfly Stretch | 1F
+calf-raise-hold | Calf Raise Hold | 1F
+camel-pose | Camel Pose | 1F
+captains-chair-knee-raise | Captain's Chair Knee Raise | 2F
+captains-chair-leg-raise | Captain's Chair Leg Raise | 2F
+cat-cow | Cat-Cow | 1F
+cat-stretch | Cat Stretch | 1F
+chair-pose | Chair Pose | 1F
+childs-pose | Child's Pose | 1F
+chin-tuck-hold | Chin Tuck Hold | 1F
+clamshells | Clamshells | 2F
+clamshells-hold | Clamshell Hold | 1F
+clap-push-ups | Clap Push-Ups | 2F
+close-grip-push-ups | Close Grip Push Ups | 2F
+cobra-stretch | Cobra Stretch | 1F
+cocoons | Cocoons | 2F
+cossack-squat | Cossack Squat | 2F
+cow-face-pose | Cow Face Pose | 1F
+crab-dips | Crab Dips | 2F
+crescent-lunge | Crescent Lunge | 1F
+cross-body-crunch | Cross-Body Crunch | 2F
+cross-body-shoulder-stretch | Cross-Body Shoulder Stretch | 1F
+crow-pose | Crow Pose | 1F
+crunches | Crunches | 2F
+dancer-pose | Dancer Pose | 1F
+dead-bug | Dead Bug | 2F
+dead-bug-hold | Dead Bug Hold | 1F
+decline-crunch | Decline Crunch | 2F
+decline-push-up | Decline Push-Up | 2F
+deep-squat-hold | Deep Squat Hold | 1F
+deficit-push-ups | Deficit Push Ups | 2F
+diamond-push-ups | Diamond Push Ups | 2F
+dolphin-pose | Dolphin Pose | 1F
+donkey-calf-raise | Donkey Calf Raise | 2F
+doorway-chest-stretch | Doorway Chest Stretch | 1F
+downward-dog | Downward-Facing Dog | 1F
+downward-dog-knee-tuck | Downward Dog Knee Tuck | 2F
+downward-dog-pedal | Downward Dog Pedal | 2F
+downward-dog-to-knee-drive | Downward Dog to Knee Drive | 2F
+downward-dog-to-low-lunge | Downward Dog to Low Lunge | 2F
+downward-dog-to-plank | Downward Dog to Plank | 2F
+downward-dog-to-upward-dog | Downward Dog to Upward Dog | 2F
+dragon-flag | Dragon Flag | 2F
+eagle-pose | Eagle Pose | 1F
+easy-pose | Easy Pose | 1F
+extended-side-angle | Extended Side Angle Pose | 1F
+fire-hydrant | Fire Hydrant | 2F
+fish-pose | Fish Pose | 1F
+flutter-kicks | Flutter Kicks | 2F
+frog-stretch | Frog Stretch | 1F
+garland-pose | Garland Pose | 1F
+glute-bridge | Glute Bridge | 2F
+glute-bridge-hold | Glute Bridge Hold | 1F
+glute-kickback | Glute Kickback | 2F
+glute-kickback-hold | Glute Kickback Hold | 1F
+half-kneeling-hip-flexor-rock | Half-Kneeling Hip Flexor Rock | 2F
+half-moon-pose | Half Moon Pose | 1F
+handstand-hold | Handstand Hold | 1F
+handstand-push-ups | Handstand Push Ups | 2F
+happy-baby | Happy Baby Pose | 1F
+head-to-knee-pose | Head-to-Knee Pose | 1F
+heel-flicks | Heel Flicks | 1F
+heel-to-toe-walk | Heel-to-Toe Walk | 1F
+heel-touches | Heel Touches | 2F
+hero-pose | Hero Pose | 1F
+high-knees | High Knees | 1F
+high-plank | High Plank | 1F
+hollow-body-hold | Hollow Body Hold | 1F
+hyperextension-hold-bench | Hyperextension Bench Hold | 1F
+inchworm | Inchworm | 2F
+incline-push-ups | Incline Push-Up | 2F
+isometric-neck-side | Isometric Neck Lateral Flexion | 1F
+isometric-split-squat | Isometric Split Squat | 1F
+jackknife-sit-up | Jackknife Sit-Up | 2F
+jumping-jacks | Jumping Jacks | 2F
+jump-squat | Jump Squat | 2F
+kneeling-hip-flexor-stretch | Kneeling Hip Flexor Stretch | 1F
+kneeling-wrist-stretch | Kneeling Wrist Stretch | 1F
+knee-push-ups | Knee Push Ups | 2F
+knee-to-chest-stretch | Knee-to-Chest Stretch | 1F
+lateral-leg-swing | Lateral Leg Swing | 2F
+lean-back-90-90-hold | Lean-Back 90/90 Hold | 1F
+legs-up-the-wall | Legs-Up-the-Wall Pose | 1F
+leg-swing-front-to-back | Front-to-Back Leg Swing | 2F
+lizard-stretch | Lizard Stretch | 1F
+locust-pose | Locust Pose | 1F
+low-lunge | Low Lunge | 1F
+low-lunge-to-half-split | Low Lunge to Half Split | 2F
+lunge | Lunge | 2F
+lying-leg-raise | Lying Leg Raise | 2F
+lying-quad-stretch | Lying Quad Stretch | 1F
+mountain-climbers | Mountain Climbers | 2F
+mountain-pose | Mountain Pose | 1F
+neck-side-stretch | Neck Side Stretch | 1F
+overhead-triceps-stretch | Overhead Triceps Stretch | 1F
+pigeon-stretch | Pigeon Stretch | 1F
+pike-push-ups | Pike Push Ups | 2F
+pilates-kneeling-side-kick | Pilates Kneeling Side Kick | 2F
+pilates-leg-pull-back | Pilates Leg Pull Back | 2F
+pilates-leg-pull-front | Pilates Leg Pull Front | 2F
+pilates-roll-down | Pilates Roll Down | 2F
+pilates-roll-over | Pilates Roll Over | 2F
+pilates-saw | Pilates Saw | 2F
+pilates-side-bend | Pilates Side Bend | 2F
+pilates-spine-stretch-forward | Pilates Spine Stretch Forward | 2F
+pilates-spine-twist | Pilates Spine Twist | 2F
+pistol-squat | Pistol Squat | 2F
+planche | Planche | 1F
+planche-lean-floor | Planche Lean | 1F
+plank | Plank | 1F
+plank-knee-tuck | Plank Knee Tuck | 2F
+plow-pose | Plow Pose | 1F
+plyo-lunge | Plyo Lunge | 2F
+plyo-push-up | Plyo Push-Up | 2F
+pseudo-planche-push-ups | Pseudo Planche Push Ups | 2F
+puppy-pose | Puppy Pose | 1F
+push-up | Push-Up | 2F
+pyramid-pose | Pyramid Pose | 1F
+reclined-butterfly | Reclined Butterfly | 1F
+reverse-crunches | Reverse Crunches | 2F
+reverse-nordic-curl | Reverse Nordic Curl | 2F
+reverse-plank | Reverse Plank | 1F
+reverse-plank-dips | Reverse Plank Dips | 2F
+reverse-tabletop-hip-pulses | Reverse Tabletop Hip Pulses | 2F
+reverse-tabletop-hold | Reverse Tabletop Hold | 1F
+revolved-chair-pose | Revolved Chair Pose | 1F
+revolved-crescent-lunge | Revolved Crescent Lunge | 1F
+running | Running | 1F
+russian-twist | Russian Twist | 2F
+savasana | Corpse Pose | 1F
+scissor-kicks | Scissor Kicks | 2F
+seated-forward-fold | Seated Forward Fold | 1F
+seated-spinal-twist | Seated Spinal Twist | 1F
+seated-straddle-stretch | Seated Straddle Stretch | 1F
+shrimp-squat | Shrimp Squat | 2F
+side-lunge | Side Lunge | 2F
+side-lying-hip-abduction | Side-Lying Hip Abduction | 2F
+side-lying-hip-abduction-hold | Side-Lying Hip Abduction Hold | 1F
+side-lying-hip-adduction | Side Lying Hip Adduction | 2F
+side-lying-hip-adduction-hold | Side-Lying Hip Adduction Hold | 1F
+side-plank | Side Plank | 1F
+side-plank-leg-lift | Side Plank with Leg Lift | 2F
+side-plank-leg-lift-hold | Side Plank Leg Lift Hold | 1F
+single-arm-plank | Single-Arm Plank | 1F
+single-leg-calf-raise | Single Leg Calf Raise | 2F
+single-leg-glute-bridge | Single Leg Glute Bridge | 2F
+single-leg-glute-bridge-hold | Single-Leg Glute Bridge Hold | 1F
+single-leg-rdl-hold | Single Leg RDL Hold | 1F
+sissy-squat | Sissy Squat | 2F
+sit-ups | Sit-Ups | 2F
+six-inch-hold | Six Inch Hold | 1F
+sphinx-pose | Sphinx Pose | 1F
+spiderman-push-up | Spiderman Push-Up | 2F
+split-squat | Split Squat | 2F
+squat-hold | Squat Hold | 1F
+squat-pulse | Squat Pulse | 2F
+standing-adductor-stretch | Standing Adductor Stretch | 1F
+standing-calf-stretch | Standing Calf Stretch | 1F
+standing-forward-fold | Standing Forward Fold | 1F
+standing-forward-fold-to-half-lift | Standing Forward Fold to Half Lift | 2F
+standing-hip-abduction | Standing Hip Abduction | 2F
+standing-quad-stretch | Standing Quad Stretch | 1F
+standing-side-bend | Standing Side Bend | 1F
+standing-side-bend-flow | Standing Side Bend Flow | 2F
+standing-split | Standing Split | 1F
+step-ups | Step Ups | 2F
+step-up-to-balance | Step-Up to Balance | 2F
+superman | Superman | 2F
+supine-spinal-twist | Supine Spinal Twist | 1F
+supine-windshield-wipers | Supine Windshield Wipers | 2F
+supported-shoulderstand | Supported Shoulderstand | 1F
+supported-single-leg-stand | Supported Single-Leg Stand | 1F
+tandem-stance | Tandem Stance | 1F
+thoracic-bridge | Thoracic Bridge | 1F
+thread-the-needle | Thread the Needle | 1F
+thread-the-needle-flow | Thread the Needle Flow | 2F
+three-legged-dog | Three-Legged Downward Dog | 1F
+torso-twists | Torso Twists | 1F
+tree-pose | Tree Pose | 1F
+triangle-pose | Triangle Pose | 1F
+triceps-dip-hold-bench | Triceps Dip Hold on Bench | 1F
+upward-dog | Upward-Facing Dog | 1F
+v-sit | V-Sit | 1F
+v-ups | V Ups | 2F
+walking | Walking | 1F
+walking-lunge | Walking Lunge | 2F
+wall-hamstring-stretch | Wall Hamstring Stretch | 1F
+wall-push-ups | Wall Push Ups | 2F
+wall-sit | Wall Sit | 1F
+warrior-one | Warrior I | 1F
+warrior-three | Warrior III | 1F
+warrior-two | Warrior II | 1F
+wide-grip-push-ups | Wide Grip Push Ups | 2F
+wide-legged-forward-fold | Wide-Legged Forward Fold | 1F
+worlds-greatest-stretch | World's Greatest Stretch | 2F

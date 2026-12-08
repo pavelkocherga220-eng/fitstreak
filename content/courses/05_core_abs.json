@@ -1,0 +1,356 @@
+{
+    "id":  "core_abs",
+    "level":  "basic",
+    "goal_tag":  "core",
+    "is_pro":  true,
+    "ru":  {
+               "title":  "Стальной пресс и кор",
+               "description":  "Проработка всех слоёв пресса и косых мышц без боли в пояснице."
+           },
+    "en":  {
+               "title":  "Iron Core \u0026 Abs",
+               "description":  "Train every layer of your abs and obliques safely with zero lower-back strain."
+           },
+    "lessons":  [
+                    {
+                        "id":  "core_d1",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  65,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Включаем глубокий кор",
+                                   "subtitle":  "Учимся прижимать поясницу и держать центр"
+                               },
+                        "en":  {
+                                   "title":  "Deep Core Basics",
+                                   "subtitle":  "Master pelvic control and core bracing"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "dead_bug",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "knee_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "glute_bridge",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d2",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  75,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Верхний и боковой пресс",
+                                   "subtitle":  "Скручивания и касания пяток"
+                               },
+                        "en":  {
+                                   "title":  "Upper Abs \u0026 Obliques",
+                                   "subtitle":  "Crunches and heel touches"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "crunches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "heel_touches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d3",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  80,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Нижний пресс",
+                                   "subtitle":  "Обратные скручивания и контроль ног"
+                               },
+                        "en":  {
+                                   "title":  "Lower Abs Focus",
+                                   "subtitle":  "Reverse crunches and leg control"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "reverse_crunches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "dead_bug",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank_knee_tuck",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d4",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  85,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Косые и талия",
+                                   "subtitle":  "Велосипед и боковая планка"
+                               },
+                        "en":  {
+                                   "title":  "Obliques \u0026 Waist",
+                                   "subtitle":  "Bicycle crunches and side plank"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "bicycle_crunch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "side_plank",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "heel_touches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "russian_twist",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d5",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  90,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Линии пресса",
+                                   "subtitle":  "Подъёмы ног и ножницы"
+                               },
+                        "en":  {
+                                   "title":  "Ab Definition",
+                                   "subtitle":  "Leg raises and flutter kicks"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "lying_leg_raise",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "flutter_kicks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "crunches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "cobra_stretch",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  0
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d6",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  95,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Анти-разгибание",
+                                   "subtitle":  "Статическая сила кора"
+                               },
+                        "en":  {
+                                   "title":  "Anti-Extension Power",
+                                   "subtitle":  "Isometric core resilience"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "hollow_hold",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "side_plank",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bird_dog",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d7",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  100,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Ротация и динамика",
+                                   "subtitle":  "Русский твист, велосипед и скалолаз"
+                               },
+                        "en":  {
+                                   "title":  "Dynamic Rotation",
+                                   "subtitle":  "Russian twist, bicycle, and climbers"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "russian_twist",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bicycle_crunch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "mountain_climbers",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank_knee_tuck",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d8",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  105,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Пресс 360°",
+                                   "subtitle":  "Работа со всех углов в 3 круга"
+                               },
+                        "en":  {
+                                   "title":  "360° Core Circuit",
+                                   "subtitle":  "Hit every angle across 3 rounds"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "reverse_crunches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "heel_touches",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  10
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d9",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  110,
+                        "laps":  2,
+                        "ru":  {
+                                   "title":  "Продвинутый кор",
+                                   "subtitle":  "V-складка и лодочка"
+                               },
+                        "en":  {
+                                   "title":  "Advanced Core",
+                                   "subtitle":  "V-ups and hollow body hold"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "v_ups",
+                                          "work_seconds":  25,
+                                          "rest_seconds":  20
+                                      },
+                                      {
+                                          "exercise_id":  "hollow_hold",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "lying_leg_raise",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "flutter_kicks",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    },
+                    {
+                        "id":  "core_d10",
+                        "workout_type":  "Силовая",
+                        "xp_reward":  125,
+                        "laps":  3,
+                        "ru":  {
+                                   "title":  "Финал: Стальной пресс",
+                                   "subtitle":  "Максимум контроля и выносливости"
+                               },
+                        "en":  {
+                                   "title":  "Iron Core Finale",
+                                   "subtitle":  "Ultimate core endurance challenge"
+                               },
+                        "steps":  [
+                                      {
+                                          "exercise_id":  "v_ups",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "bicycle_crunch",
+                                          "work_seconds":  35,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "russian_twist",
+                                          "work_seconds":  30,
+                                          "rest_seconds":  15
+                                      },
+                                      {
+                                          "exercise_id":  "plank",
+                                          "work_seconds":  40,
+                                          "rest_seconds":  15
+                                      }
+                                  ]
+                    }
+                ]
+}
