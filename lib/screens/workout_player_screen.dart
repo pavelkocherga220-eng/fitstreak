@@ -1170,9 +1170,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                     child: _SummaryStatCard(
                       icon: Icons.local_fire_department_rounded,
                       color: c.primary,
-                      value: s.t(
-                        '${state.streakCount} дн.',
-                        '${state.streakCount} Days',
+                      value: s.streakLong(
+                        state.streakCount,
+                        isWeekly: state.isWeeklyStreak,
                       ),
                       label: s.t('Стрик', 'Current Streak'),
                     ),

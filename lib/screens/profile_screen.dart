@@ -570,9 +570,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              s.t(
-                                '${state.streakCount} дн.',
-                                '${state.streakCount} d',
+                              s.streakShort(
+                                state.streakCount,
+                                isWeekly: state.isWeeklyStreak,
                               ),
                               style: TextStyle(
                                 color: c.textPrimary,
@@ -584,8 +584,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             const SizedBox(height: 2),
                             Text(
                               s.t(
-                                'Рекорд: ${state.maxStreak} дн.',
-                                'Best: ${state.maxStreak} d',
+                                'Рекорд: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
+                                'Best: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
                               ),
                               style: TextStyle(
                                 color: c.textSecondary,

@@ -100,4 +100,62 @@ class AppStrings {
   String get privacyPolicy =>
       isEn ? 'Privacy Policy' : 'Политика конфиденциальности';
   String get termsOfUse => isEn ? 'Terms of Use' : 'Условия использования';
+
+  /// Короткий формат серии: «3 дн.» / «3 d» или «3 нед.» / «3 wk».
+  String streakShort(int count, {required bool isWeekly}) {
+    if (isWeekly) {
+      return isEn ? '$count wk' : '$count нед.';
+    }
+    return isEn ? '$count d' : '$count дн.';
+  }
+
+  /// Полный формат серии для карточек итогов: «3 дн.» / «3 Days» или «3 нед.» / «3 Weeks».
+  String streakLong(int count, {required bool isWeekly}) {
+    if (isWeekly) {
+      if (isEn) return count == 1 ? '1 Week' : '$count Weeks';
+      return '$count нед.';
+    }
+    if (isEn) return count == 1 ? '1 Day' : '$count Days';
+    return '$count дн.';
+  }
+
+  String streakLostTitle(int count, {required bool isWeekly}) {
+    if (isWeekly) {
+      return t('Стрик $count нед. прерван', '$count-week streak lost');
+    }
+    return t('Стрик $count дн. прерван', '$count-day streak lost');
+  }
+
+  String repairStreakTitle(int count, {required bool isWeekly}) {
+    if (isWeekly) {
+      return t(
+        'Восстановить стрик ($count нед.)',
+        'Repair Streak (${count}w)',
+      );
+    }
+    return t(
+      'Восстановить стрик ($count дн.)',
+      'Repair Streak (${count}d)',
+    );
+  }
+
+  String streakFreezeDesc({required bool isWeekly}) {
+    if (isWeekly) {
+      return t(
+        'Защищает стрик при пропуске 1 недели тренировок.',
+        'Protects your streak for 1 missed week.',
+      );
+    }
+    return t(
+      'Защищает стрик при пропуске 1 дня тренировок.',
+      'Protects your streak for 1 missed day.',
+    );
+  }
+
+  String streakAchievementDesc(int count, {required bool isWeekly}) {
+    if (isWeekly) {
+      return t('Стрик в $count нед. подряд', '$count-week streak');
+    }
+    return t('Стрик в $count дней подряд', '$count-day streak');
+  }
 }

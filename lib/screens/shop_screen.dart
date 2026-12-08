@@ -136,9 +136,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         children: [
           if (canRepair) ...[
             _ShopItemCard(
-              title: s.t(
-                'Восстановить стрик (${state.lostStreakCount} дн.)',
-                'Repair Streak (${state.lostStreakCount}d)',
+              title: s.repairStreakTitle(
+                state.lostStreakCount,
+                isWeekly: state.isWeeklyStreak,
               ),
               description: s.t(
                 'Верните прерванную серию в течение 48 часов.',
@@ -162,10 +162,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           ],
           _ShopItemCard(
             title: s.t('Заморозка стрика', 'Streak Freeze'),
-            description: s.t(
-              'Защищает стрик при пропуске 1 дня тренировок.',
-              'Protects your streak for 1 missed day.',
-            ),
+            description: s.streakFreezeDesc(isWeekly: state.isWeeklyStreak),
             priceLabel: '100',
             icon: Icons.shield_outlined,
             iconColor: const Color(0xFF38BDF8),

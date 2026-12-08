@@ -72,6 +72,7 @@ class AchievementsScreen extends ConsumerWidget {
             achievement: ach,
             unlocked: unlocked,
             useEmerald: index % 3 == 2,
+            isWeeklyStreak: state.isWeeklyStreak,
           );
         },
       ),
@@ -83,11 +84,13 @@ class _AchievementCard extends StatelessWidget {
   final Achievement achievement;
   final bool unlocked;
   final bool useEmerald;
+  final bool isWeeklyStreak;
 
   const _AchievementCard({
     required this.achievement,
     required this.unlocked,
     required this.useEmerald,
+    required this.isWeeklyStreak,
   });
 
   @override
@@ -96,16 +99,23 @@ class _AchievementCard extends StatelessWidget {
     final c = context.appColors;
     final accent = useEmerald ? c.success : c.primary;
 
+    final resolvedDesc = (!achievement.isSecret && achievement.requiredStreak > 1)
+        ? s.streakAchievementDesc(
+            achievement.requiredStreak,
+            isWeekly: isWeeklyStreak,
+          )
+        : achievement.description;
+
     final title = unlocked
         ? achievement.title
         : (achievement.isSecret
               ? s.t('Секретный бейдж', 'Secret Badge')
               : achievement.title);
     final subtitle = unlocked
-        ? achievement.description
+        ? resolvedDesc
         : (achievement.isSecret
               ? s.t('Закрыто · ???', 'Locked · ???')
-              : achievement.description);
+              : resolvedDesc);
 
     return AppCard(
       padding: const EdgeInsets.all(14),

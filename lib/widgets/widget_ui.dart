@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart';
+import '../logic/goal_logic.dart' as goal_logic;
 import '../models/streak_state.dart';
 import '../theme/app_theme.dart';
 
@@ -20,7 +22,7 @@ class FitStreakWidgetUI extends StatelessWidget {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  Set<int> _completedWeekDayIndices(DateTime now) {
+  Set<int> _fallbackCompletedWeekDayIndices(DateTime now) {
     final completed = <int>{};
     if (state.streakCount <= 0 || state.lastCompletionDate == null) {
       return completed;
@@ -37,7 +39,8 @@ class FitStreakWidgetUI extends StatelessWidget {
 
     final todayIdx = (now.weekday - 1).clamp(0, 6);
     final lastIdx = todayIdx - daysAgo;
-    for (var i = 0; i < state.streakCount; i++) {
+    final count = state.isWeeklyStreak ? 1 : state.streakCount;
+    for (var i = 0; i < count; i++) {
       final idx = lastIdx - i;
       if (idx >= 0 && idx <= 6) {
         completed.add(idx);
@@ -48,10 +51,20 @@ class FitStreakWidgetUI extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final now = DateTime.now();
     final todayIdx = (now.weekday - 1).clamp(0, 6);
     final doneToday = _isSameDay(state.lastCompletionDate, now);
-    final completedDays = _completedWeekDayIndices(now);
+    final isWeekly = state.isWeeklyStreak;
+
+    final weekly = goal_logic.computeWeeklyProgress(
+      state.sessions,
+      state.goalConfig,
+      now,
+    );
+    final completedDays = state.sessions.isNotEmpty
+        ? weekly.completedDayIndices
+        : _fallbackCompletedWeekDayIndices(now);
 
     final bgColor = isDark ? AppColors.darkSurface : AppColors.lightSurface;
     final elevatedColor = isDark
@@ -68,7 +81,28 @@ class FitStreakWidgetUI extends StatelessWidget {
         ? AppColors.darkTextMuted
         : AppColors.lightTextMuted;
 
-    const weekLabels = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    final weekLabels = s.isEn
+        ? const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+        : const ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+    final streakHeadline = isWeekly
+        ? s.t(
+            '${state.streakCount} нед. стрик',
+            '${state.streakCount} wk streak',
+          )
+        : s.t(
+            '${state.streakCount} дн. стрик',
+            '${state.streakCount} d streak',
+          );
+
+    final bottomStatus = isWeekly
+        ? s.t(
+            'План недели: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Цель закрыта' : (doneToday ? 'Выполнено' : 'Ждёт сегодня')}',
+            'Weekly goal: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Completed' : (doneToday ? 'Done today' : 'Ready today')}',
+          )
+        : '${state.selectedWorkoutType} · ${doneToday ? s.t('Выполнено', 'Done') : s.t('Ждёт сегодня', 'Ready today')}';
+
+    final ctaDone = isWeekly ? (doneToday || weekly.isCompleted) : doneToday;
 
     return Container(
       width: 800,
@@ -92,7 +126,7 @@ class FitStreakWidgetUI extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Text(
-                '${state.streakCount} дн. стрик',
+                streakHeadline,
                 style: TextStyle(
                   color: textPrimary,
                   fontSize: 34,
@@ -176,12 +210,12 @@ class FitStreakWidgetUI extends StatelessWidget {
             }),
           ),
 
-          // Нижняя строка: направление тренировки + кнопка Старт / Готово
+          // Нижняя строка: статус дня/недели + кнопка Старт / Готово
           Row(
             children: [
               Expanded(
                 child: Text(
-                  '${state.selectedWorkoutType} · ${doneToday ? 'Выполнено' : 'Ждёт сегодня'}',
+                  bottomStatus,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -198,11 +232,11 @@ class FitStreakWidgetUI extends StatelessWidget {
                   vertical: 16,
                 ),
                 decoration: BoxDecoration(
-                  color: doneToday ? AppColors.success : AppColors.primary,
+                  color: ctaDone ? AppColors.success : AppColors.primary,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  doneToday ? 'Готово' : 'Старт',
+                  ctaDone ? s.t('Готово', 'Done') : s.t('Старт', 'Start'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 26,

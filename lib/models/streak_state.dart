@@ -85,6 +85,8 @@ class StreakState {
     this.goalConfig = const GoalConfig(),
   });
 
+  bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
+
   StreakState copyWith({
     int? streakCount,
     int? maxStreak,

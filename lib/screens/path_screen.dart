@@ -422,9 +422,9 @@ class PathScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              s.t(
-                                'Стрик ${state.lostStreakCount} дн. прерван',
-                                '${state.lostStreakCount}-day streak lost',
+                              s.streakLostTitle(
+                                state.lostStreakCount,
+                                isWeekly: state.isWeeklyStreak,
                               ),
                               style: TextStyle(
                                 color: c.textPrimary,

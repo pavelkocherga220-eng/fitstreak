@@ -75,7 +75,7 @@ class LeagueScreen extends ConsumerWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                '${state.streakCount}',
+                s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak),
                 style: TextStyle(
                   color: c.textPrimary,
                   fontSize: 14,

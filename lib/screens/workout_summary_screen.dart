@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
+import '../logic/goal_logic.dart' as goal_logic;
 import '../providers/streak_provider.dart';
 import '../theme/app_theme.dart';
 
@@ -39,7 +40,21 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     final c = context.appColors;
     final state = ref.watch(streakProvider);
     final estimatedXp = 10 + (widget.durationSeconds ~/ 60) * 10;
-    final nextStreak = state.streakCount == 0 ? 1 : state.streakCount;
+    final isWeekly = state.isWeeklyStreak;
+    final int nextStreak;
+    if (isWeekly) {
+      final weekly = goal_logic.computeWeeklyProgress(
+        state.sessions,
+        state.goalConfig,
+        DateTime.now(),
+      );
+      nextStreak = (weekly.workoutsDone < weekly.workoutsTarget &&
+              weekly.workoutsDone + 1 >= weekly.workoutsTarget)
+          ? state.streakCount + 1
+          : state.streakCount;
+    } else {
+      nextStreak = state.streakCount == 0 ? 1 : state.streakCount;
+    }
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -132,7 +147,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            s.t('$nextStreak дн.', '$nextStreak Days'),
+                            s.streakLong(nextStreak, isWeekly: isWeekly),
                             style: TextStyle(
                               color: c.textPrimary,
                               fontSize: 20,
