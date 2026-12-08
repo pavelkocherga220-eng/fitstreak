@@ -60,3 +60,6 @@ android/app/fitstreak-release-key.jks
 code_for_audit.txt
 *.patch
 project.zip
+
+# Локальные выгрузки контекста для блокнота
+notebook_exports/

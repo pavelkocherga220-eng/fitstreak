@@ -35,8 +35,9 @@ class _PlayerStep {
   });
 }
 
-/// Полноэкранный плеер урока в режиме максимального фокуса:
-/// верхний прогресс раундов, крупное кольцо таймера, 2 большие плоские кнопки.
+/// Полноэкранный премиальный плеер урока:
+/// круглый студийный медальон с упражнением внутри гладкого неонового кольца
+/// таймера (60–120 FPS), парящая капсула времени и тёмный стеклянный док снизу.
 class WorkoutPlayerScreen extends ConsumerStatefulWidget {
   final WorkoutLesson lesson;
   final CourseCatalog catalog;
@@ -93,7 +94,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     _startPlayer();
     AnalyticsService.logLessonStarted(lessonId: widget.lesson.id);
     WorkoutMusicService.instance.start(
-      WorkoutMusicMode.fromWorkout(workoutType: widget.lesson.workoutType),
+      WorkoutMusicMode.fromWorkout(
+        workoutType: widget.lesson.workoutType,
+        lessonTitle: widget.lesson.title,
+        courseId: widget.lesson.id,
+      ),
     );
   }
 
@@ -211,7 +216,6 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     return (_accumulatedWorkMs + runningMs) ~/ 1000;
   }
 
-
   void _toggleMute() {
     setState(() => _isMuted = !_isMuted);
     if (_isMuted) {
@@ -225,56 +229,133 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   void _showAudioSheet() {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final isRu = Localizations.localeOf(context).languageCode == 'ru';
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.surface,
-      builder: (sheetCtx) => Consumer(
-        builder: (_, sheetRef, _) {
-          final musicOn = sheetRef.watch(musicEnabledProvider);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.t('Звук тренировки', 'Workout audio'),
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (_, setSheetState) => Consumer(
+          builder: (_, sheetRef, _) {
+            final musicOn = sheetRef.watch(musicEnabledProvider);
+            final currentMode = WorkoutMusicService.instance.currentMode;
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: c.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      s.t('Фоновая музыка', 'Background music'),
-                      style: TextStyle(color: c.textPrimary),
+                    Text(
+                      s.t('Звук и музыка', 'Audio & Music'),
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    value: musicOn,
-                    onChanged: (v) => sheetRef
-                        .read(musicEnabledProvider.notifier)
-                        .setEnabled(v),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      s.t('Сигналы и голос', 'Cues & voice'),
-                      style: TextStyle(color: c.textPrimary),
+                    const SizedBox(height: 10),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        s.t('Фоновая музыка', 'Background music'),
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      subtitle: Text(
+                        s.t(
+                          'Автоматически приглушается под голос тренера',
+                          'Automatically ducks during voice cues',
+                        ),
+                        style: TextStyle(color: c.textSecondary, fontSize: 12),
+                      ),
+                      value: musicOn && !_isMuted,
+                      onChanged: (v) {
+                        if (v && _isMuted) {
+                          setState(() => _isMuted = false);
+                        }
+                        sheetRef
+                            .read(musicEnabledProvider.notifier)
+                            .setEnabled(v);
+                        setSheetState(() {});
+                      },
                     ),
-                    value: !_isMuted,
-                    onChanged: (v) {
-                      setState(() => _isMuted = !v);
-                      if (_isMuted) VoiceService.instance.stop();
-                    },
-                  ),
-                ],
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        s.t('Сигналы и голос тренера', 'Cues & voice coach'),
+                        style: TextStyle(color: c.textPrimary),
+                      ),
+                      value: !_isMuted,
+                      onChanged: (v) {
+                        setState(() => _isMuted = !v);
+                        if (_isMuted) {
+                          VoiceService.instance.stop();
+                          WorkoutMusicService.instance.pause();
+                        } else if (!_isPaused && musicOn) {
+                          WorkoutMusicService.instance.resume();
+                        }
+                        setSheetState(() {});
+                      },
+                    ),
+                    if (musicOn && !_isMuted) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        s.t('Ритм тренировки', 'Workout vibe'),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final mode in WorkoutMusicMode.values)
+                            ChoiceChip(
+                              label: Text(mode.label(isRu: isRu)),
+                              selected: currentMode == mode,
+                              selectedColor: c.primary.withValues(alpha: 0.22),
+                              side: BorderSide(
+                                color: currentMode == mode
+                                    ? c.primary
+                                    : c.border,
+                              ),
+                              labelStyle: TextStyle(
+                                color: currentMode == mode
+                                    ? c.primary
+                                    : c.textPrimary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onSelected: (_) async {
+                                await WorkoutMusicService.instance
+                                    .switchMode(mode);
+                                setSheetState(() {});
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -640,6 +721,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    final musicOn = ref.watch(musicEnabledProvider);
+
     final step = _currentStep;
     final nextStep = _nextStep;
     final exercise = _currentExercise;
@@ -651,6 +735,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     final accent = _isPaused
         ? c.warning
         : (_isPreparing ? c.warning : (isRest ? c.success : c.primary));
+    final accentLight = Color.lerp(accent, const Color(0xFFFFB07C), 0.35)!;
 
     final phaseLabel = _isPaused
         ? s.t('ПАУЗА', 'PAUSED')
@@ -680,6 +765,15 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     }
 
     final currentRound = step?.stepNumber ?? 1;
+    final timeText = _isPreparing
+        ? '00:0$_prepareLeft'
+        : _formatTime(_phaseTimeLeft);
+
+    final bgColor = isDark ? const Color(0xFF0C0E13) : c.bg;
+    final dockColor = isDark ? const Color(0xFF151821) : c.surface;
+    final dockBorder = isDark
+        ? Colors.white.withValues(alpha: 0.09)
+        : c.border;
 
     return PopScope(
       canPop: false,
@@ -690,227 +784,325 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: c.bg,
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              children: [
-                // Верхняя панель: закрыть · сегменты раундов · звук
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: () async {
-                        if (await _confirmExit() && context.mounted) {
-                          Navigator.pop(context, false);
-                        }
-                      },
-                      icon: Icon(Icons.close_rounded, color: c.textSecondary),
+        backgroundColor: bgColor,
+        body: Stack(
+          children: [
+            // Мягкое амбиентное свечение за медальоном
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 420),
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.22),
+                      radius: 0.85,
+                      colors: [
+                        accent.withValues(alpha: isDark ? 0.20 : 0.12),
+                        accent.withValues(alpha: isDark ? 0.05 : 0.02),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.52, 1.0],
                     ),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Text(
-                            s.t(
-                              'РАУНД $currentRound ИЗ $_totalWorkSteps',
-                              'ROUND $currentRound OF $_totalWorkSteps',
-                            ),
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _SegmentedRoundBar(
-                            total: _totalWorkSteps,
-                            current: currentRound,
-                            activeColor: c.primary,
-                            inactiveColor: c.surfaceElevated,
-                          ),
-                        ],
-                      ),
-                    ),
-                    GestureDetector(
-                      onLongPress: _showAudioSheet,
-                      child: IconButton(
-                        onPressed: _toggleMute,
-                        icon: Icon(
-                          _isMuted
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_up_rounded,
-                          color: _isMuted ? c.textMuted : c.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const Spacer(),
-
-                // Векторная анимация упражнения (наглядность для новичка)
-                if (exercise != null) ...[
-                  ExerciseVisual(
-                    exerciseId: exercise.id,
-                    accentColor: accent,
-                    isAnimating: !_isPaused && !_isPreparing && !isRest,
-                  ),
-                ],
-
-                // Центральное кольцо прогресса и таймер
-                SizedBox(
-                  width: 196,
-                  height: 196,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _ringController,
-                          builder: (_, _) => CustomPaint(
-                            size: const Size(196, 196),
-                            painter: _TimerRingPainter(
-                              progress: _ringController.value,
-                              activeColor: accent,
-                              trackColor: c.surfaceElevated,
-                              strokeWidth: 10,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _isPreparing
-                                ? '00:0$_prepareLeft'
-                                : _formatTime(_phaseTimeLeft),
-                            style: TextStyle(
-                              fontSize: 44,
-                              fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
-                              letterSpacing: -1.5,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            phaseLabel,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: accent,
-                              letterSpacing: 2.0,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
                   ),
                 ),
-
-                const SizedBox(height: 20),
-
-                // Название упражнения и следующий шаг
-                Text(
-                  mainTitle,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: c.textPrimary,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                if (!isRest &&
-                    exercise != null &&
-                    exercise.tips.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    exercise.tips.first,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: c.textSecondary,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-                if (nextLabel != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    nextLabel,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: c.textSecondary),
-                  ),
-                ],
-
-                // Компактные чипы: техника и упрощение
-                if ((exercise != null && exercise.tips.isNotEmpty) ||
-                    easier != null) ...[
-                  const SizedBox(height: 18),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      if (exercise != null && exercise.tips.isNotEmpty)
-                        _FocusActionChip(
-                          icon: Icons.info_outline_rounded,
-                          label: s.t('Техника', 'Form tips'),
-                          onTap: () => _showTipsSheet(exercise),
-                        ),
-                      if (easier != null)
-                        _FocusActionChip(
-                          icon: Icons.auto_fix_high_rounded,
-                          label: s.t('Упростить', 'Make easier'),
-                          onTap: _simplifyCurrentExercise,
-                        ),
-                    ],
-                  ),
-                ],
-
-                const Spacer(),
-
-                // 2 крупные плоские кнопки снизу
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _togglePause,
-                        icon: Icon(
-                          _isPaused
-                              ? Icons.play_arrow_rounded
-                              : Icons.pause_rounded,
-                          size: 22,
-                        ),
-                        label: Text(
-                          _isPaused
-                              ? s.t('Продолжить', 'Resume')
-                              : s.t('Пауза', 'Pause'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _isPreparing
-                            ? null
-                            : () => _advanceStep(skipped: true),
-                        icon: const Icon(Icons.skip_next_rounded, size: 22),
-                        label: Text(s.t('Далее', 'Next')),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
+
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxHeight < 700;
+                  final ringDiameter = math.min(
+                    constraints.maxWidth - 68,
+                    compact ? 220.0 : 272.0,
+                  ).clamp(196.0, 286.0);
+                  final innerDiameter = ringDiameter - 32;
+                  final capsuleOverlap = compact ? 38.0 : 46.0;
+
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      18,
+                      compact ? 8 : 12,
+                      18,
+                      compact ? 14 : 18,
+                    ),
+                    child: Column(
+                      children: [
+                        // 1. Верхняя панель: круглая кнопка закрытия · раунды · звук
+                        Row(
+                          children: [
+                            _GlassCircleIconButton(
+                              icon: Icons.close_rounded,
+                              onTap: () async {
+                                if (await _confirmExit() && context.mounted) {
+                                  Navigator.pop(context, false);
+                                }
+                              },
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    s.t(
+                                      'РАУНД $currentRound ИЗ $_totalWorkSteps',
+                                      'ROUND $currentRound OF $_totalWorkSteps',
+                                    ),
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.3,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _SegmentedRoundBar(
+                                    total: _totalWorkSteps,
+                                    current: currentRound,
+                                    activeColor: accent,
+                                    inactiveColor: isDark
+                                        ? Colors.white.withValues(alpha: 0.10)
+                                        : c.surfaceElevated,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            _GlassCircleIconButton(
+                              icon: _isMuted
+                                  ? Icons.volume_off_rounded
+                                  : (musicOn
+                                        ? Icons.volume_up_rounded
+                                        : Icons.record_voice_over_rounded),
+                              iconColor: _isMuted
+                                  ? c.textMuted
+                                  : c.textPrimary,
+                              showActiveDot: !_isMuted && musicOn,
+                              dotColor: accent,
+                              onTap: _showAudioSheet,
+                              onLongPress: _toggleMute,
+                            ),
+                          ],
+                        ),
+
+                        const Spacer(),
+
+                        // 2. Центральный медальон с упражнением внутри неонового кольца + капсула времени
+                        SizedBox(
+                          width: ringDiameter + 24,
+                          height: ringDiameter + capsuleOverlap + 22,
+                          child: Stack(
+                            alignment: Alignment.topCenter,
+                            clipBehavior: Clip.none,
+                            children: [
+                              // Неоновое кольцо + круглый медальон
+                              SizedBox(
+                                width: ringDiameter,
+                                height: ringDiameter,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    // Гладкое светящееся кольцо 60–120 FPS (без насечек)
+                                    RepaintBoundary(
+                                      child: AnimatedBuilder(
+                                        animation: _ringController,
+                                        builder: (_, _) => CustomPaint(
+                                          size: Size(
+                                            ringDiameter,
+                                            ringDiameter,
+                                          ),
+                                          painter: _GlowTimerRingPainter(
+                                            progress: _ringController.value,
+                                            activeColor: accent,
+                                            highlightColor: accentLight,
+                                            trackColor: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.08,
+                                                  )
+                                                : c.surfaceElevated,
+                                            strokeWidth: 11,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Бесшовный круглый медальон с иллюстрацией упражнения
+                                    if (exercise != null)
+                                      AnimatedOpacity(
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
+                                        opacity: isRest ? 0.84 : 1.0,
+                                        child: ExerciseVisual(
+                                          exerciseId: exercise.id,
+                                          accentColor: accent,
+                                          isAnimating:
+                                              !_isPaused &&
+                                              !_isPreparing &&
+                                              !isRest,
+                                          circular: true,
+                                          size: innerDiameter,
+                                          backgroundColor:
+                                              ExerciseVisual.studioBackdrop,
+                                          fallback: _MedallionFallback(
+                                            size: innerDiameter,
+                                            accent: accent,
+                                            isRest: isRest,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      _MedallionFallback(
+                                        size: innerDiameter,
+                                        accent: accent,
+                                        isRest: isRest,
+                                      ),
+                                  ],
+                                ),
+                              ),
+
+                              // Парящая тёмно-стеклянная капсула времени поверх нижней дуги
+                              Positioned(
+                                bottom: 0,
+                                child: _FloatingTimeCapsule(
+                                  timeText: timeText,
+                                  phaseLabel: phaseLabel,
+                                  accent: accent,
+                                  isDark: isDark,
+                                  compact: compact,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const Spacer(),
+
+                        // 3. Нижний стеклянный док с описанием, чипами и кнопками управления
+                        Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.fromLTRB(
+                            18,
+                            compact ? 14 : 18,
+                            18,
+                            compact ? 14 : 16,
+                          ),
+                          decoration: BoxDecoration(
+                            color: dockColor,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: dockBorder, width: 1),
+                            boxShadow: [
+                              if (isDark)
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.38),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 10),
+                                ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                mainTitle,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: compact ? 20 : 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.textPrimary,
+                                  letterSpacing: -0.3,
+                                  height: 1.2,
+                                ),
+                              ),
+                              if (!isRest &&
+                                  exercise != null &&
+                                  exercise.tips.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  exercise.tips.first,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.textSecondary,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+
+                              // Ряд компактных стеклянных пилюль: Далее / Техника / Упростить
+                              if (nextLabel != null ||
+                                  (exercise != null &&
+                                      exercise.tips.isNotEmpty) ||
+                                  easier != null) ...[
+                                SizedBox(height: compact ? 10 : 14),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    if (nextLabel != null)
+                                      _DockInfoPill(label: nextLabel),
+                                    if (exercise != null &&
+                                        exercise.tips.isNotEmpty)
+                                      _FocusActionChip(
+                                        icon: Icons.info_outline_rounded,
+                                        label: s.t('Техника', 'Form tips'),
+                                        onTap: () => _showTipsSheet(exercise),
+                                      ),
+                                    if (easier != null)
+                                      _FocusActionChip(
+                                        icon: Icons.auto_fix_high_rounded,
+                                        label: s.t('Упростить', 'Make easier'),
+                                        onTap: _simplifyCurrentExercise,
+                                      ),
+                                  ],
+                                ),
+                              ],
+
+                              SizedBox(height: compact ? 14 : 18),
+
+                              // 2 крупные эргономичные кнопки: Пауза и Далее
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _DockSecondaryButton(
+                                      icon: _isPaused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_rounded,
+                                      label: _isPaused
+                                          ? s.t('Продолжить', 'Resume')
+                                          : s.t('Пауза', 'Pause'),
+                                      onTap: _togglePause,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _DockPrimaryButton(
+                                      icon: Icons.skip_next_rounded,
+                                      label: s.t('Далее', 'Next'),
+                                      accent: c.primary,
+                                      onTap: _isPreparing
+                                          ? null
+                                          : () => _advanceStep(skipped: true),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1029,6 +1221,67 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   }
 }
 
+class _GlassCircleIconButton extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool showActiveDot;
+  final Color? dotColor;
+
+  const _GlassCircleIconButton({
+    required this.icon,
+    required this.onTap,
+    this.iconColor,
+    this.onLongPress,
+    this.showActiveDot = false,
+    this.dotColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    return Material(
+      color: isDark ? const Color(0xFF1A1E29) : c.surface,
+      shape: CircleBorder(
+        side: BorderSide(
+          color: isDark ? Colors.white.withValues(alpha: 0.10) : c.border,
+          width: 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: 20, color: iconColor ?? c.textPrimary),
+              if (showActiveDot)
+                Positioned(
+                  right: 9,
+                  top: 9,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: dotColor ?? c.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SegmentedRoundBar extends StatelessWidget {
   final int total;
   final int current;
@@ -1049,30 +1302,42 @@ class _SegmentedRoundBar extends StatelessWidget {
       children: [
         for (var i = 0; i < segments; i++) ...[
           Expanded(
-            child: Container(
-              height: 4,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 280),
+              height: 5,
               decoration: BoxDecoration(
                 color: i < current ? activeColor : inactiveColor,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(3),
+                boxShadow: i == current - 1
+                    ? [
+                        BoxShadow(
+                          color: activeColor.withValues(alpha: 0.55),
+                          blurRadius: 8,
+                          spreadRadius: 0.5,
+                        ),
+                      ]
+                    : null,
               ),
             ),
           ),
-          if (i < segments - 1) const SizedBox(width: 4),
+          if (i < segments - 1) const SizedBox(width: 5),
         ],
       ],
     );
   }
 }
 
-class _TimerRingPainter extends CustomPainter {
+class _GlowTimerRingPainter extends CustomPainter {
   final double progress;
   final Color activeColor;
+  final Color highlightColor;
   final Color trackColor;
   final double strokeWidth;
 
-  _TimerRingPainter({
+  _GlowTimerRingPainter({
     required this.progress,
     required this.activeColor,
+    required this.highlightColor,
     required this.trackColor,
     required this.strokeWidth,
   });
@@ -1081,33 +1346,220 @@ class _TimerRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final p = progress.clamp(0.0, 1.0);
 
+    // Базовый трек кольца
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, trackPaint);
 
-    final activePaint = Paint()
-      ..color = activeColor
+    if (p <= 0.001) return;
+
+    const startAngle = -math.pi / 2;
+    final sweepAngle = 2 * math.pi * p;
+
+    // Мягкое внешнее свечение активной дуги
+    final glowPaint = Paint()
+      ..color = activeColor.withValues(alpha: 0.42)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth + 6
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9);
+    canvas.drawArc(rect, startAngle, sweepAngle, false, glowPaint);
+
+    // Гладкий градиентный прогресс
+    final arcPaint = Paint()
+      ..shader = SweepGradient(
+        startAngle: 0,
+        endAngle: math.pi * 2,
+        colors: [highlightColor, activeColor, highlightColor],
+        stops: const [0.0, 0.55, 1.0],
+        transform: const GradientRotation(startAngle),
+      ).createShader(rect)
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, startAngle, sweepAngle, false, arcPaint);
 
-    canvas.drawCircle(center, radius, trackPaint);
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress.clamp(0.0, 1.0),
-      false,
-      activePaint,
+    // Световая точка на кончике прогресса
+    final endAngle = startAngle + sweepAngle;
+    final tip = Offset(
+      center.dx + radius * math.cos(endAngle),
+      center.dy + radius * math.sin(endAngle),
+    );
+    canvas.drawCircle(
+      tip,
+      strokeWidth * 0.36,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _TimerRingPainter oldDelegate) {
+  bool shouldRepaint(covariant _GlowTimerRingPainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.activeColor != activeColor ||
+        oldDelegate.highlightColor != highlightColor ||
         oldDelegate.trackColor != trackColor;
+  }
+}
+
+class _MedallionFallback extends StatelessWidget {
+  final double size;
+  final Color accent;
+  final bool isRest;
+
+  const _MedallionFallback({
+    required this.size,
+    required this.accent,
+    required this.isRest,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDarkTheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            accent.withValues(alpha: 0.16),
+            isDark ? const Color(0xFF161A23) : const Color(0xFFEAF0F6),
+          ],
+        ),
+      ),
+      child: Icon(
+        isRest ? Icons.self_improvement_rounded : Icons.fitness_center_rounded,
+        size: size * 0.34,
+        color: accent.withValues(alpha: 0.85),
+      ),
+    );
+  }
+}
+
+class _FloatingTimeCapsule extends StatelessWidget {
+  final String timeText;
+  final String phaseLabel;
+  final Color accent;
+  final bool isDark;
+  final bool compact;
+
+  const _FloatingTimeCapsule({
+    required this.timeText,
+    required this.phaseLabel,
+    required this.accent,
+    required this.isDark,
+    required this.compact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return Container(
+      constraints: BoxConstraints(minWidth: compact ? 156 : 178),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 22 : 28,
+        vertical: compact ? 10 : 12,
+      ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(34),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDark
+              ? [const Color(0xEE232734), const Color(0xF513161E)]
+              : [Colors.white, const Color(0xFFF3F6FA)],
+        ),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.38 : 0.45),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.48 : 0.12),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+            blurRadius: 18,
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            timeText,
+            style: TextStyle(
+              fontSize: compact ? 34 : 40,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+              height: 1.05,
+              letterSpacing: -1.0,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.45),
+                width: 1,
+              ),
+            ),
+            child: Text(
+              phaseLabel,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: accent,
+                letterSpacing: 1.6,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DockInfoPill extends StatelessWidget {
+  final String label;
+
+  const _DockInfoPill({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : c.surfaceElevated,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : c.border,
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: c.textSecondary,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
   }
 }
 
@@ -1125,30 +1577,165 @@ class _FocusActionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.badge),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(AppRadius.badge),
-          border: Border.all(color: c.border),
+    final isDark = context.isDarkTheme;
+    return Material(
+      color: isDark ? Colors.white.withValues(alpha: 0.06) : c.surfaceElevated,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark ? Colors.white.withValues(alpha: 0.12) : c.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: c.textSecondary),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: c.textSecondary),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+      ),
+    );
+  }
+}
+
+class _DockSecondaryButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _DockSecondaryButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    return Material(
+      color: isDark ? const Color(0xFF212532) : c.surfaceElevated,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isDark ? Colors.white.withValues(alpha: 0.12) : c.border,
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 20, color: c.textPrimary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockPrimaryButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accent;
+  final VoidCallback? onTap;
+
+  const _DockPrimaryButton({
+    required this.icon,
+    required this.label,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final topColor = Color.lerp(accent, const Color(0xFFFF965A), 0.28)!;
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.48,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [topColor, accent],
+          ),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.40),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 21, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

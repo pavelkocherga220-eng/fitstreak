@@ -13,12 +13,25 @@ class ExerciseVisual extends StatefulWidget {
   final Color accentColor;
   final bool isAnimating;
 
+  /// Режим круглого студийного медальона (для обновлённого экрана тренировки).
+  final bool circular;
+  final double? size;
+  final Color? backgroundColor;
+  final Widget? fallback;
+
   const ExerciseVisual({
     super.key,
     required this.exerciseId,
     required this.accentColor,
     required this.isAnimating,
+    this.circular = false,
+    this.size,
+    this.backgroundColor,
+    this.fallback,
   });
+
+  /// Базовый оттенок фона 2D-иллюстраций RepDB для бесшовной интеграции.
+  static const Color studioBackdrop = Color(0xFFE6F3FA);
 
   static Set<String>? _cachedAssets;
   static Future<Set<String>>? _manifestAssetsFuture;
@@ -169,7 +182,6 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       return;
     }
 
-    // Резервная проверка, если AssetManifest недоступен
     Future<bool> hasAsset(String path) async {
       try {
         await rootBundle.load(path);
@@ -224,15 +236,18 @@ class _ExerciseVisualState extends State<ExerciseVisual>
   @override
   Widget build(BuildContext context) {
     final start = _startAsset;
-    if (start == null) return const SizedBox.shrink();
+    if (start == null) {
+      return widget.fallback ?? const SizedBox.shrink();
+    }
 
     final c = context.appColors;
     final peak = _peakAsset;
+    final decodeWidth = widget.circular ? 520 : 360;
 
     Widget content;
     if (_isLottie) {
       content = Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
         child: Lottie.asset(
           start,
           controller: _lottieController,
@@ -253,7 +268,7 @@ class _ExerciseVisualState extends State<ExerciseVisual>
           _showPeak ? peak : start,
           key: ValueKey<String>(_showPeak ? peak : start),
           fit: BoxFit.contain,
-          cacheWidth: 360,
+          cacheWidth: decodeWidth,
           gaplessPlayback: true,
         ),
       );
@@ -261,17 +276,32 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       content = Image.asset(
         start,
         fit: BoxFit.contain,
-        cacheWidth: 360,
+        cacheWidth: decodeWidth,
+      );
+    }
+
+    if (widget.circular) {
+      final d = widget.size ?? 220;
+      return RepaintBoundary(
+        child: ClipOval(
+          child: Container(
+            width: d,
+            height: d,
+            color: widget.backgroundColor ?? ExerciseVisual.studioBackdrop,
+            padding: const EdgeInsets.all(10),
+            child: Center(child: content),
+          ),
+        ),
       );
     }
 
     return RepaintBoundary(
       child: Container(
-        width: 156,
-        height: 136,
+        width: widget.size ?? 156,
+        height: widget.size ?? 136,
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: c.surface,
+          color: widget.backgroundColor ?? c.surface,
           borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(color: c.border),
         ),
