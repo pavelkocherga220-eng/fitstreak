@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fitstreak/models/course.dart';
@@ -38,6 +39,13 @@ void main() {
             courseCatalogProvider.overrideWith((ref) async => catalog),
           ],
           child: const MaterialApp(
+            locale: Locale('ru'),
+            supportedLocales: [Locale('ru'), Locale('en')],
+            localizationsDelegates: [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             home: PathScreen(
               primaryColor: Colors.orange,
               secondaryColor: Colors.deepOrange,
@@ -70,6 +78,13 @@ void main() {
             streakProvider.overrideWith(_FakeStreakNotifier.new),
           ],
           child: MaterialApp(
+            locale: const Locale('ru'),
+            supportedLocales: const [Locale('ru'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             home: WorkoutPlayerScreen(
               lesson: lesson,
               catalog: catalog,
@@ -85,7 +100,7 @@ void main() {
 
       // Изначально показаны «Приседания» и кнопка упрощения до «Полуприседания»
       expect(find.text('Приседания'), findsOneWidget);
-      final simplifyBtn = find.textContaining('упростить');
+      final simplifyBtn = find.text('Упростить');
       expect(simplifyBtn, findsOneWidget);
 
       await tester.ensureVisible(simplifyBtn);

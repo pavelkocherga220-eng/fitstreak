@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fitstreak/logic/streak_logic.dart';
@@ -66,6 +67,13 @@ void main() {
             streakProvider.overrideWith(_FakeStreakNotifier.new),
           ],
           child: const MaterialApp(
+            locale: Locale('ru'),
+            supportedLocales: [Locale('ru'), Locale('en')],
+            localizationsDelegates: [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             home: ShopScreen(
               primaryColor: Colors.orange,
               secondaryColor: Colors.deepOrange,
@@ -74,7 +82,7 @@ void main() {
         ),
       );
 
-      expect(find.textContaining('Посмотреть видео'), findsOneWidget);
+      expect(find.textContaining('Смотреть (+'), findsOneWidget);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -84,6 +92,13 @@ void main() {
             subscriptionProvider.overrideWith(_ProSubNotifier.new),
           ],
           child: const MaterialApp(
+            locale: Locale('ru'),
+            supportedLocales: [Locale('ru'), Locale('en')],
+            localizationsDelegates: [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             home: ShopScreen(
               primaryColor: Colors.orange,
               secondaryColor: Colors.deepOrange,
@@ -93,7 +108,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.textContaining('Посмотреть видео'), findsNothing);
+      expect(find.textContaining('Смотреть (+'), findsNothing);
     });
   });
 }

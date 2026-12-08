@@ -6,10 +6,8 @@ import 'package:lottie/lottie.dart';
 
 import '../theme/app_theme.dart';
 
-/// Отображает наглядную демонстрацию упражнения:
-/// 1) 2-кадровую анимацию RepDB (`<id>_start.webp` <-> `<id>_peak.webp`);
-/// 2) одиночную иллюстрацию для статики/растяжки (`<id>.webp|.png|.jpg`);
-/// 3) Lottie-анимацию (`assets/animations/<id>.json`).
+/// Отображает наглядную демонстрацию упражнения с O(1)-поиском ассетов
+/// через закешированный AssetManifest (без лишнего дискового I/O на каждом шаге).
 class ExerciseVisual extends StatefulWidget {
   final String exerciseId;
   final Color accentColor;
@@ -28,6 +26,8 @@ class ExerciseVisual extends StatefulWidget {
 
 class _ExerciseVisualState extends State<ExerciseVisual>
     with SingleTickerProviderStateMixin {
+  static Future<Set<String>>? _manifestAssetsFuture;
+
   late final AnimationController _lottieController;
   Timer? _frameTimer;
 
@@ -36,6 +36,13 @@ class _ExerciseVisualState extends State<ExerciseVisual>
   bool _isLottie = false;
   bool _lottieLoaded = false;
   bool _showPeak = false;
+
+  static Future<Set<String>> _getManifestAssets() {
+    return _manifestAssetsFuture ??=
+        AssetManifest.loadFromAssetBundle(rootBundle)
+            .then((manifest) => manifest.listAssets().toSet())
+            .catchError((_) => <String>{});
+  }
 
   @override
   void initState() {
@@ -84,22 +91,25 @@ class _ExerciseVisualState extends State<ExerciseVisual>
     }
   }
 
-  Future<bool> _assetExists(String path) async {
-    try {
-      await rootBundle.load(path);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> _resolveAssets() async {
     final id = widget.exerciseId;
+    final assets = await _getManifestAssets();
+    if (!mounted || widget.exerciseId != id) return;
 
-    // 1. Проверяем пару RepDB (start + peak)
+    Future<bool> hasAsset(String path) async {
+      if (assets.isNotEmpty) return assets.contains(path);
+      try {
+        await rootBundle.load(path);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // 1. Пара RepDB (start + peak)
     final startPath = 'assets/exercises/${id}_start.webp';
     final peakPath = 'assets/exercises/${id}_peak.webp';
-    if (await _assetExists(startPath) && await _assetExists(peakPath)) {
+    if (await hasAsset(startPath) && await hasAsset(peakPath)) {
       if (!mounted || widget.exerciseId != id) return;
       setState(() {
         _startAsset = startPath;
@@ -111,9 +121,9 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       return;
     }
 
-    // 2. Проверяем Lottie
+    // 2. Lottie
     final lottiePath = 'assets/animations/$id.json';
-    if (await _assetExists(lottiePath)) {
+    if (await hasAsset(lottiePath)) {
       if (!mounted || widget.exerciseId != id) return;
       setState(() {
         _startAsset = lottiePath;
@@ -123,10 +133,10 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       return;
     }
 
-    // 3. Проверяем одиночное изображение (main / stretch / hold)
+    // 3. Одиночная иллюстрация (статика / растяжка)
     for (final ext in const ['webp', 'gif', 'png', 'jpg', 'jpeg']) {
       final singlePath = 'assets/exercises/$id.$ext';
-      if (await _assetExists(singlePath)) {
+      if (await hasAsset(singlePath)) {
         if (!mounted || widget.exerciseId != id) return;
         setState(() {
           _startAsset = singlePath;
@@ -177,32 +187,39 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       );
     } else if (peak != null) {
       content = AnimatedSwitcher(
-        duration: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 300),
         switchInCurve: Curves.easeInOut,
         switchOutCurve: Curves.easeInOut,
         child: Image.asset(
           _showPeak ? peak : start,
           key: ValueKey<String>(_showPeak ? peak : start),
           fit: BoxFit.contain,
+          cacheWidth: 360,
           gaplessPlayback: true,
         ),
       );
     } else {
-      content = Image.asset(start, fit: BoxFit.contain);
+      content = Image.asset(
+        start,
+        fit: BoxFit.contain,
+        cacheWidth: 360,
+      );
     }
 
-    return Container(
-      width: 156,
-      height: 136,
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: c.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.card - 1),
-        child: content,
+    return RepaintBoundary(
+      child: Container(
+        width: 156,
+        height: 136,
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: c.border),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card - 1),
+          child: content,
+        ),
       ),
     );
   }

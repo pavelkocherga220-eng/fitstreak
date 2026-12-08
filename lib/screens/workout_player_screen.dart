@@ -58,12 +58,14 @@ class WorkoutPlayerScreen extends ConsumerStatefulWidget {
       _WorkoutPlayerScreenState();
 }
 
-class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
+class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
+    with SingleTickerProviderStateMixin {
   late List<_PlayerStep> _queue;
   int _idx = 0;
   int _totalWorkSteps = 1;
 
   Timer? _timer;
+  late final AnimationController _ringController;
   bool _isPreparing = true;
   bool _isPaused = false;
   bool _isCompleted = false;
@@ -84,6 +86,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _ringController = AnimationController(vsync: this, value: 1.0);
     _prepareLeft = widget.prepareSeconds;
     _isPreparing = _prepareLeft > 0;
     _buildQueue();
@@ -140,9 +143,15 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       final now = DateTime.now();
       _segmentStart = now;
       _phaseEndTime = now.add(Duration(seconds: _queue.first.seconds));
+      _startRingAnimation(Duration(seconds: _queue.first.seconds));
       _speakCurrentStep();
-    } else if (!_isMuted) {
-      playSound('countdown');
+    } else {
+      if (_isPreparing) {
+        _startRingAnimation(Duration(seconds: widget.prepareSeconds));
+      }
+      if (!_isMuted) {
+        playSound('countdown');
+      }
     }
 
     _timer = Timer.periodic(
@@ -151,9 +160,20 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     );
   }
 
+  void _startRingAnimation(Duration duration) {
+    _ringController.stop();
+    if (duration.inMilliseconds <= 0) {
+      _ringController.value = 0.0;
+      return;
+    }
+    _ringController.duration = duration;
+    _ringController.reverse(from: 1.0);
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
+    _ringController.dispose();
     VoiceService.instance.stop();
     WorkoutMusicService.instance.stop();
     if (!kIsWeb) {
@@ -191,20 +211,6 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     return (_accumulatedWorkMs + runningMs) ~/ 1000;
   }
 
-  double get _ringProgress {
-    if (_isPreparing) {
-      if (widget.prepareSeconds <= 0) return 1.0;
-      return (_prepareLeft / widget.prepareSeconds).clamp(0.0, 1.0);
-    }
-    final step = _currentStep;
-    if (step == null || step.seconds <= 0) return 0.0;
-    if (_isPaused) {
-      return (_pausedPhaseMsLeft / (step.seconds * 1000)).clamp(0.0, 1.0);
-    }
-    if (_phaseEndTime == null) return 1.0;
-    final msLeft = _phaseEndTime!.difference(DateTime.now()).inMilliseconds;
-    return (msLeft / (step.seconds * 1000)).clamp(0.0, 1.0);
-  }
 
   void _toggleMute() {
     setState(() => _isMuted = !_isMuted);
@@ -323,6 +329,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
           if (_queue.isNotEmpty) {
             _phaseEndTime = now.add(Duration(seconds: _queue.first.seconds));
             _phaseTimeLeft = _queue.first.seconds;
+            _startRingAnimation(Duration(seconds: _queue.first.seconds));
             _speakCurrentStep();
           }
         }
@@ -336,9 +343,10 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       _advanceStep();
     } else {
       final msLeft = _phaseEndTime!.difference(now).inMilliseconds;
-      setState(() {
-        _phaseTimeLeft = (msLeft / 1000).ceil().clamp(0, 3600);
-      });
+      final nextSec = (msLeft / 1000).ceil().clamp(0, 3600);
+      if (nextSec != _phaseTimeLeft) {
+        setState(() => _phaseTimeLeft = nextSec);
+      }
     }
   }
 
@@ -356,6 +364,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
       _phaseTimeLeft = next.seconds;
       _phaseEndTime = DateTime.now().add(Duration(seconds: next.seconds));
     });
+    _startRingAnimation(Duration(seconds: _queue[_idx].seconds));
     WorkoutMusicService.instance.setRestPhase(_queue[_idx].isRest);
     _signalTransition();
     _speakCurrentStep();
@@ -366,6 +375,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
     setState(() {
       if (!_isPaused) {
         _isPaused = true;
+        _ringController.stop();
         VoiceService.instance.stop();
         WorkoutMusicService.instance.pause();
         if (!_isPreparing) {
@@ -390,6 +400,12 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
           final now = DateTime.now();
           _segmentStart = now;
           _phaseEndTime = now.add(Duration(milliseconds: _pausedPhaseMsLeft));
+          _ringController.animateTo(
+            0.0,
+            duration: Duration(milliseconds: _pausedPhaseMsLeft),
+          );
+        } else {
+          _ringController.reverse();
         }
       }
     });
@@ -499,6 +515,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
   Future<void> _finishLesson({required bool completedAll}) async {
     if (_isCompleted) return;
     _timer?.cancel();
+    _ringController.stop();
     VoiceService.instance.stop();
     WorkoutMusicService.instance.stop();
     if (!kIsWeb) {
@@ -748,13 +765,18 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen> {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      CustomPaint(
-                        size: const Size(196, 196),
-                        painter: _TimerRingPainter(
-                          progress: _ringProgress,
-                          activeColor: accent,
-                          trackColor: c.surfaceElevated,
-                          strokeWidth: 10,
+                      RepaintBoundary(
+                        child: AnimatedBuilder(
+                          animation: _ringController,
+                          builder: (_, _) => CustomPaint(
+                            size: const Size(196, 196),
+                            painter: _TimerRingPainter(
+                              progress: _ringController.value,
+                              activeColor: accent,
+                              trackColor: c.surfaceElevated,
+                              strokeWidth: 10,
+                            ),
+                          ),
                         ),
                       ),
                       Column(

@@ -218,8 +218,8 @@ function Build-Catalog($lang) {
   }
 }
 
-[System.IO.File]::WriteAllText("assets\data\courses_ru.json", ((Build-Catalog "ru") | ConvertTo-Json -Depth 20), $utf8NoBom)
-[System.IO.File]::WriteAllText("assets\data\courses_en.json", ((Build-Catalog "en") | ConvertTo-Json -Depth 20), $utf8NoBom)
+[System.IO.File]::WriteAllText("assets\data\courses_ru.json", ((Build-Catalog "ru") | ConvertTo-Json -Depth 20 -Compress), $utf8NoBom)
+[System.IO.File]::WriteAllText("assets\data\courses_en.json", ((Build-Catalog "en") | ConvertTo-Json -Depth 20 -Compress), $utf8NoBom)
 Write-Host "[OK] Built assets\data\courses_ru.json and assets\data\courses_en.json" -ForegroundColor Green
 
 if ($downloaded -gt 0 -and -not $SkipPubGet) {

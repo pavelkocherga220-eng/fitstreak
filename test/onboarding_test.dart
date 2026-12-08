@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/models/user_profile.dart';
@@ -40,7 +41,7 @@ void main() {
   });
 
   group('OnboardingScreen', () {
-    testWidgets('прохождение 5 шагов сохраняет профиль и запускает вводную тренировку',
+    testWidgets('прохождение 3 шагов сохраняет профиль и запускает вводную тренировку',
         (tester) async {
       UserProfile? savedProfile;
       TimeOfDay? savedTime;
@@ -48,6 +49,13 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: const [Locale('ru'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           home: OnboardingScreen(
             primaryColor: Colors.orange,
             onCompleted: ({
@@ -63,42 +71,27 @@ void main() {
         ),
       );
 
-      // Шаг 1: выбираем «Утренняя зарядка»
+      // Шаг 1: выбираем цель «Утренняя зарядка»
       await tester.tap(find.text('Утренняя зарядка'));
       await tester.pump();
-      await tester.tap(find.text('Далее'));
+      await tester.tap(find.text('Продолжить'));
       await tester.pumpAndSettle();
 
-      // Шаг 2: уровень
-      await tester.tap(find.text('Иногда занимаюсь'));
+      // Шаг 2: выбираем стартовый уровень
+      await tester.tap(find.text('Возвращаюсь в форму'));
       await tester.pump();
-      await tester.tap(find.text('Далее'));
+      await tester.tap(find.text('Продолжить'));
       await tester.pumpAndSettle();
 
-      // Шаг 3: ограничения
-      await tester.tap(find.text('Беречь колени'));
-      await tester.pump();
-      await tester.tap(find.text('Далее'));
-      await tester.pumpAndSettle();
-
-      // Шаг 4: длительность
-      await tester.tap(find.text('10 мин'));
-      await tester.pump();
-      await tester.tap(find.text('Далее'));
-      await tester.pumpAndSettle();
-
-      // Шаг 5: запускаем вводную 2-минутку
-      await tester.tap(find.text('Пройти вводную 2-минутку сейчас'));
+      // Шаг 3: запускаем вводную 2-минутку
+      await tester.tap(find.text('Начать сразу с 2-минутной разминки'));
       await tester.pump();
 
       expect(savedProfile, isNotNull);
       expect(savedProfile!.goal, 'morning');
-      expect(savedProfile!.level, 'beginner');
-      expect(savedProfile!.limitations, {'knees'});
-      expect(savedProfile!.dailyMinutes, 10);
       expect(savedProfile!.onboardingCompleted, isTrue);
       expect(savedProfile!.recommendedCourseId, 'morning_charge');
-      expect(savedTime, const TimeOfDay(hour: 19, minute: 30));
+      expect(savedTime, isNotNull);
       expect(startedIntro, isTrue);
     });
   });

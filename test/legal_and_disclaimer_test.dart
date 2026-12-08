@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fitstreak/config/legal_config.dart';
 import 'package:fitstreak/screens/disclaimer_screen.dart';
@@ -24,6 +25,13 @@ void main() {
       var accepted = false;
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: const [Locale('ru'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           home: DisclaimerScreen(
             primaryColor: Colors.orange,
             onAccepted: () => accepted = true,

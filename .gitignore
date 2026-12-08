@@ -54,3 +54,9 @@ android/key.properties
 android/app/fitstreak-release-key.jks
 *.jks
 *.keystore
+
+# Temp audit/context dumps and patches
+*_context.txt
+code_for_audit.txt
+*.patch
+project.zip

@@ -535,6 +535,11 @@ class StreakNotifier extends Notifier<StreakState> {
     required String type,
     bool isLesson = false,
     bool skippedAnyStep = false,
+    String? title,
+    String? lessonId,
+    String? courseId,
+    int laps = 1,
+    List<String> exerciseIds = const [],
   }) async {
     _checkWeekReset();
     processGapIfNeeded();
@@ -546,15 +551,26 @@ class StreakNotifier extends Notifier<StreakState> {
         state.lastCompletionDate!.month == now.month &&
         state.lastCompletionDate!.day == now.day;
 
-    final newSession =
-        WorkoutSession(date: now, type: type, durationSeconds: seconds);
-    final newSessions = [...state.sessions, newSession];
-    if (newSessions.length > 365) newSessions.removeAt(0);
-
     int baseXp = 10 + (seconds ~/ 60) * 10;
     int earnedXp = baseXp;
     bool boostApplied = state.hasXpBoost;
     if (boostApplied) earnedXp *= 2;
+
+    final newSession = WorkoutSession(
+      id: '${now.microsecondsSinceEpoch}',
+      date: now,
+      type: type,
+      durationSeconds: seconds,
+      title: title,
+      lessonId: lessonId,
+      courseId: courseId,
+      xpEarned: earnedXp,
+      laps: laps,
+      exerciseIds: exerciseIds,
+      note: note.trim().isNotEmpty ? note.trim() : null,
+    );
+    final newSessions = [...state.sessions, newSession];
+    if (newSessions.length > 365) newSessions.removeAt(0);
 
     final newNotes = note.trim().isNotEmpty
         ? [WorkoutNote(type: type, text: note.trim(), date: now), ...state.notes]
@@ -635,6 +651,73 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
   // СУНДУКИ И МАГАЗИН
   // ============================================================
+
+  /// Удаляет ошибочную запись тренировки из истории и пересчитывает статистику.
+  Future<void> deleteSession(WorkoutSession target) async {
+    final idx = state.sessions.indexWhere(
+      (s) =>
+          s.id == target.id ||
+          (s.date.isAtSameMomentAs(target.date) &&
+              s.durationSeconds == target.durationSeconds &&
+              s.type == target.type),
+    );
+    if (idx == -1) return;
+
+    final removed = state.sessions[idx];
+    final updatedSessions = [...state.sessions]..removeAt(idx);
+
+    final now = DateTime.now();
+    bool sameDay(DateTime a, DateTime b) =>
+        a.year == b.year && a.month == b.month && a.day == b.day;
+
+    final wasToday = sameDay(removed.date, now);
+    final remainingTodayCount =
+        updatedSessions.where((s) => sameDay(s.date, now)).length;
+
+    final counts = Map<String, int>.from(state.workoutTypeCounts);
+    if (counts.containsKey(removed.type)) {
+      final nextCount = (counts[removed.type]! - 1).clamp(0, 100000);
+      if (nextCount == 0 && !defaultWorkoutTypes.contains(removed.type)) {
+        counts.remove(removed.type);
+      } else {
+        counts[removed.type] = nextCount;
+      }
+    }
+
+    final currentWeek = _currentWeekStart();
+    final isInCurrentWeek = !removed.date.isBefore(currentWeek);
+
+    DateTime? nextLastCompletion;
+    if (updatedSessions.isNotEmpty) {
+      nextLastCompletion = updatedSessions
+          .map((s) => s.date)
+          .reduce((a, b) => a.isAfter(b) ? a : b);
+    }
+
+    int nextStreak = state.streakCount;
+    if (wasToday && remainingTodayCount == 0 && nextStreak > 0) {
+      nextStreak = (nextStreak - 1).clamp(0, 10000);
+    }
+
+    state = state.copyWith(
+      sessions: updatedSessions,
+      totalWorkoutsCompleted:
+          (state.totalWorkoutsCompleted - 1).clamp(0, 100000),
+      totalSecondsSpent:
+          (state.totalSecondsSpent - removed.durationSeconds).clamp(0, 100000000),
+      xp: (state.xp - removed.xpEarned).clamp(0, 10000000),
+      weeklyXp: isInCurrentWeek
+          ? (state.weeklyXp - removed.xpEarned).clamp(0, 1000000)
+          : state.weeklyXp,
+      workoutTypeCounts: counts,
+      todayWorkoutsCount: remainingTodayCount,
+      streakCount: nextStreak,
+      lastCompletionDate: nextLastCompletion,
+      clearLastCompletionDate: nextLastCompletion == null,
+    );
+
+    await saveAll();
+  }
 
   Future<({int gems, bool leveledUp})> openChest(DailyQuest quest) async {
     if (quest.chestRarity == null || quest.isRewardClaimed) {

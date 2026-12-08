@@ -31,34 +31,60 @@ void main() {
   });
 
   group('ExerciseVisual', () {
-    testWidgets('отображает иконку упражнения в статичном и активном режиме',
+    testWidgets('отображает иллюстрацию упражнения и скрывается для неизвестного id',
         (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
             body: ExerciseVisual(
-              exerciseId: 'squat',
+              exerciseId: 'squats',
               accentColor: Colors.orange,
               isAnimating: false,
             ),
           ),
         ),
       );
-      expect(find.byIcon(Icons.accessibility_new), findsOneWidget);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
 
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
             body: ExerciseVisual(
-              exerciseId: 'cardio',
+              exerciseId: 'squats',
               accentColor: Colors.orange,
               isAnimating: true,
             ),
           ),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byIcon(Icons.directions_run), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 950));
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ExerciseVisual(
+              exerciseId: 'non_existent_exercise',
+              accentColor: Colors.orange,
+              isAnimating: false,
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+
+      // Освобождаем виджет и таймеры до завершения теста
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     });
   });
 }
