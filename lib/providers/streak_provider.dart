@@ -209,6 +209,84 @@ class StreakNotifier extends Notifier<StreakState> {
     await _pushToCloud();
   }
 
+  /// Поля, которыми управляет исключительно бэкенд (Cloud Functions + firestore.rules).
+  static const Set<String> serverEconomyFields = {
+    'xp',
+    'weekly_xp',
+    'crystals',
+    'streak_count',
+    'max_streak',
+    'streak_freezes',
+    'has_xp_boost',
+    'league_division',
+    'last_league_summary',
+    '_daily_xp_date',
+    '_daily_xp_earned',
+    '_claimed_quests_date',
+    '_claimed_quest_ids',
+  };
+
+  /// Собирает безопасный клиентский payload для users/{uid}, совместимый с firestore.rules.
+  /// При обновлении исключает все серверные поля экономики; при создании задаёт нулевой старт.
+  static Map<String, dynamic> buildClientCloudPayload(
+    StreakState s, {
+    required bool isCreate,
+  }) {
+    final data = Map<String, dynamic>.from(s.toJson());
+    for (final field in serverEconomyFields) {
+      data.remove(field);
+    }
+
+    final trimmedName = s.userName.trim();
+    data['user_name'] = trimmedName.isEmpty
+        ? 'Атлет'
+        : (trimmedName.length > 30 ? trimmedName.substring(0, 30) : trimmedName);
+
+    if (isCreate) {
+      data['xp'] = 0;
+      data['weekly_xp'] = 0;
+      data['crystals'] = 0;
+      data['streak_count'] = 0;
+      data['max_streak'] = 0;
+      data['streak_freezes'] = 1;
+      data['has_xp_boost'] = false;
+      data['league_division'] = 'bronze';
+    }
+    return data;
+  }
+
+  /// Определяет источник истины при синхронизации: серверный timestamp `updated_at`
+  /// имеет приоритет (если нет более свежей локальной оффлайн-тренировки).
+  static bool shouldPreferCloud({
+    required StreakState local,
+    required StreakState cloud,
+    DateTime? cloudUpdatedAt,
+  }) {
+    final localLast = local.lastCompletionDate;
+    final cloudLast = cloud.lastCompletionDate;
+
+    if (cloudUpdatedAt != null) {
+      if (localLast == null || !localLast.isAfter(cloudUpdatedAt)) {
+        return true;
+      }
+    }
+
+    if (cloudLast != null && localLast != null) {
+      if (cloudLast.isAfter(localLast)) return true;
+      if (localLast.isAfter(cloudLast)) return false;
+      return cloud.xp >= local.xp;
+    }
+    if (cloudLast != null) return true;
+    if (localLast != null) return false;
+    return cloud.xp >= local.xp;
+  }
+
+  static DateTime? _parseCloudTimestamp(dynamic raw) {
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is String) return DateTime.tryParse(raw);
+    return null;
+  }
+
   Future<void> _pushToCloud() async {
     if (_loadFailed) return;
     if (Firebase.apps.isEmpty) return;
@@ -226,24 +304,26 @@ class StreakNotifier extends Notifier<StreakState> {
     }
     if (owner == null) await box.put(_ownerKey, user.uid);
 
-    final data = state.toJson();
-    try {
-      // Без merge: личный документ целиком принадлежит владельцу, иначе удалённые
-      // ключи вложенных словарей (planned_workouts) остаются в облаке.
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set(data);
+    final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
+    final updateData = buildClientCloudPayload(state, isCreate: false)
+      ..['updated_at'] = FieldValue.serverTimestamp();
 
-      await FirebaseFirestore.instance
-          .collection('leaderboard')
-          .doc(user.uid)
-          .set({
-            'user_name': state.userName,
-            'xp': state.xp,
-            'weekly_xp': state.weeklyXp, // для недельной лиги
-            'avatar_index': state.avatarIndex,
-          }, SetOptions(merge: true));
+    try {
+      // update() заменяет только клиентские поля (включая целиком planned_workouts),
+      // не трогая экономику и служебные поля Cloud Functions.
+      await userRef.update(updateData);
+    } on FirebaseException catch (e) {
+      if (e.code == 'not-found') {
+        try {
+          final createData = buildClientCloudPayload(state, isCreate: true)
+            ..['updated_at'] = FieldValue.serverTimestamp();
+          await userRef.set(createData);
+        } catch (createErr) {
+          debugPrint('Ошибка создания профиля в облаке: $createErr');
+        }
+      } else {
+        debugPrint('Ошибка сохранения в облако (${e.code}): ${e.message}');
+      }
     } catch (e) {
       debugPrint('Ошибка сохранения в облако: $e');
     }
@@ -287,30 +367,14 @@ class StreakNotifier extends Notifier<StreakState> {
 
       final cloudData = doc.data()!;
       final cloudState = StreakState.fromJson(cloudData);
+      final cloudUpdatedAt = _parseCloudTimestamp(cloudData['updated_at']);
 
-      // Определяем источник по свежести последней тренировки (при равенстве — по XP),
-      // чтобы оффлайн-прогресс не перезатирался устаревшим стриком из облака.
-      final localXp = state.xp;
-      final localLastCompletion = state.lastCompletionDate;
-      final cloudXp = cloudState.xp;
-      final cloudLastCompletion = cloudState.lastCompletionDate;
-
-      final bool useCloud;
-      if (cloudLastCompletion != null && localLastCompletion != null) {
-        if (cloudLastCompletion.isAfter(localLastCompletion)) {
-          useCloud = true;
-        } else if (localLastCompletion.isAfter(cloudLastCompletion)) {
-          useCloud = false;
-        } else {
-          useCloud = cloudXp >= localXp;
-        }
-      } else if (cloudLastCompletion != null) {
-        useCloud = true;
-      } else if (localLastCompletion != null) {
-        useCloud = false;
-      } else {
-        useCloud = cloudXp >= localXp;
-      }
+      final useCloud = switchedAccount ||
+          shouldPreferCloud(
+            local: state,
+            cloud: cloudState,
+            cloudUpdatedAt: cloudUpdatedAt,
+          );
 
       if (useCloud) {
         state = cloudState.copyWith(

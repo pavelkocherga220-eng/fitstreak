@@ -10,7 +10,7 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Поля экономики изменяются только через Firebase Cloud Functions (Admin SDK).
+    // Поля экономики и лиг изменяются только через Firebase Cloud Functions (Admin SDK).
     function economyFieldsUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
         'xp',
@@ -20,6 +20,8 @@ service cloud.firestore {
         'max_streak',
         'streak_freezes',
         'has_xp_boost',
+        'league_division',
+        'last_league_summary',
         '_daily_xp_date',
         '_daily_xp_earned',
         '_claimed_quests_date',
@@ -32,7 +34,7 @@ service cloud.firestore {
       allow read: if isOwner(userId);
       allow delete: if isOwner(userId);
 
-      // Первичное создание документа разрешено только с нулевой экономикой
+      // Первичное создание документа разрешено только с нулевой экономикой и бронзовой лигой
       allow create: if isOwner(userId)
         && request.resource.data.user_name is string
         && request.resource.data.user_name.size() <= 30
@@ -40,9 +42,12 @@ service cloud.firestore {
         && request.resource.data.get('weekly_xp', 0) == 0
         && request.resource.data.get('crystals', 0) == 0
         && request.resource.data.get('streak_count', 0) == 0
-        && request.resource.data.get('streak_freezes', 1) <= 1;
+        && request.resource.data.get('max_streak', 0) == 0
+        && request.resource.data.get('streak_freezes', 1) <= 1
+        && request.resource.data.get('has_xp_boost', false) == false
+        && request.resource.data.get('league_division', 'bronze') == 'bronze';
 
-      // Клиент может обновлять только настройки профиля, круги, заметки и план
+      // Клиент может обновлять только настройки профиля, сессии, круги, заметки и план
       allow update: if isOwner(userId)
         && request.resource.data.user_name is string
         && request.resource.data.user_name.size() <= 30

@@ -162,7 +162,7 @@ class QuestsScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      quest.title,
+                      quest.localizedTitle(s),
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 15,
@@ -341,7 +341,7 @@ Future<void> showDailyQuestsSheet(BuildContext context) {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                quest.title,
+                                quest.localizedTitle(s),
                                 style: TextStyle(
                                   color: colors.textPrimary,
                                   fontSize: 14,

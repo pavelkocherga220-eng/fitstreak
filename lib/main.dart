@@ -28,6 +28,7 @@ void main() async {
 
   // Вместо пустого серого экрана в release показываем аккуратную карточку ошибки
   ErrorWidget.builder = (FlutterErrorDetails details) {
+    final s = AppStrings.forCode(PlatformDispatcher.instance.locale.languageCode);
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Material(
@@ -51,10 +52,10 @@ void main() async {
                     size: 36,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Что-то пошло не так',
+                  Text(
+                    s.t('Что-то пошло не так', 'Something went wrong'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: AppColors.darkTextPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -64,7 +65,10 @@ void main() async {
                   Text(
                     kDebugMode
                         ? details.exceptionAsString()
-                        : 'Попробуйте вернуться назад или перезапустить экран.',
+                        : s.t(
+                            'Попробуйте вернуться назад или перезапустить экран.',
+                            'Try going back or reopening this screen.',
+                          ),
                     textAlign: TextAlign.center,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
