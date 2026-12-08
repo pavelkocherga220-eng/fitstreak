@@ -32,8 +32,8 @@ class Course {
       };
 
   factory Course.fromJson(Map<String, dynamic> json) => Course(
-        id: json['id'] as String,
-        title: json['title'] as String,
+        id: (json['id'] as String?) ?? 'unknown',
+        title: (json['title'] as String?) ?? '',
         description: (json['description'] as String?) ?? '',
         level: (json['level'] as String?) ?? 'beginner',
         goalTag: (json['goal_tag'] as String?) ?? 'habit',

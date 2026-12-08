@@ -12,8 +12,18 @@ enum StreakMode {
   }
 }
 
+/// Ограничивает множество ISO-ключей (YYYY-MM-DD / YYYY-MM) последними [limit] записями.
+Set<String> _capRecentKeys(Set<String> keys, int limit) {
+  if (keys.length <= limit) return keys;
+  final sorted = keys.toList()..sort();
+  return sorted.sublist(sorted.length - limit).toSet();
+}
+
 /// Конфигурация целей пользователя и история полученных наград.
 class GoalConfig {
+  static const int maxClaimedWeeklyKeys = 52;
+  static const int maxClaimedMonthlyKeys = 24;
+
   final StreakMode streakMode;
   final int weeklyWorkoutsTarget;
   final int weeklyMinutesTarget;
@@ -47,8 +57,14 @@ class GoalConfig {
           (weeklyWorkoutsTarget ?? this.weeklyWorkoutsTarget).clamp(2, 7),
       weeklyMinutesTarget:
           (weeklyMinutesTarget ?? this.weeklyMinutesTarget).clamp(20, 300),
-      claimedWeeklyKeys: claimedWeeklyKeys ?? this.claimedWeeklyKeys,
-      claimedMonthlyKeys: claimedMonthlyKeys ?? this.claimedMonthlyKeys,
+      claimedWeeklyKeys: _capRecentKeys(
+        claimedWeeklyKeys ?? this.claimedWeeklyKeys,
+        maxClaimedWeeklyKeys,
+      ),
+      claimedMonthlyKeys: _capRecentKeys(
+        claimedMonthlyKeys ?? this.claimedMonthlyKeys,
+        maxClaimedMonthlyKeys,
+      ),
       dismissedAdaptationWeekKey:
           dismissedAdaptationWeekKey ?? this.dismissedAdaptationWeekKey,
     );
@@ -64,6 +80,12 @@ class GoalConfig {
       };
 
   factory GoalConfig.fromJson(Map<String, dynamic> json) {
+    final weeklyKeys = ((json['claimed_weekly_keys'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toSet();
+    final monthlyKeys = ((json['claimed_monthly_keys'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toSet();
     return GoalConfig(
       streakMode: StreakMode.fromId(json['streak_mode'] as String?),
       weeklyWorkoutsTarget:
@@ -71,12 +93,8 @@ class GoalConfig {
       weeklyMinutesTarget:
           ((json['weekly_minutes_target'] as num?)?.toInt() ?? 60)
               .clamp(20, 300),
-      claimedWeeklyKeys: ((json['claimed_weekly_keys'] as List?) ?? const [])
-          .map((e) => e.toString())
-          .toSet(),
-      claimedMonthlyKeys: ((json['claimed_monthly_keys'] as List?) ?? const [])
-          .map((e) => e.toString())
-          .toSet(),
+      claimedWeeklyKeys: _capRecentKeys(weeklyKeys, maxClaimedWeeklyKeys),
+      claimedMonthlyKeys: _capRecentKeys(monthlyKeys, maxClaimedMonthlyKeys),
       dismissedAdaptationWeekKey:
           (json['dismissed_adaptation_week_key'] as String?) ?? '',
     );

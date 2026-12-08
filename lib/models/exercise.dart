@@ -29,8 +29,8 @@ class Exercise {
       };
 
   factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
-        id: json['id'] as String,
-        name: json['name'] as String,
+        id: (json['id'] as String?) ?? 'unknown',
+        name: (json['name'] as String?) ?? '',
         muscleGroup: (json['muscle_group'] as String?) ?? 'Всё тело',
         tips: ((json['tips'] as List?) ?? const [])
             .map((e) => e.toString())

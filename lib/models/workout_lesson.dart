@@ -17,9 +17,11 @@ class LessonStep {
       };
 
   factory LessonStep.fromJson(Map<String, dynamic> json) => LessonStep(
-        exerciseId: json['exercise_id'] as String,
-        workSeconds: ((json['work_seconds'] as num?)?.toInt() ?? 30).clamp(5, 600),
-        restSeconds: ((json['rest_seconds'] as num?)?.toInt() ?? 10).clamp(0, 300),
+        exerciseId: (json['exercise_id'] as String?) ?? 'unknown',
+        workSeconds:
+            ((json['work_seconds'] as num?)?.toInt() ?? 30).clamp(5, 600),
+        restSeconds:
+            ((json['rest_seconds'] as num?)?.toInt() ?? 10).clamp(0, 300),
       );
 }
 
@@ -72,14 +74,15 @@ class WorkoutLesson {
       };
 
   factory WorkoutLesson.fromJson(Map<String, dynamic> json) => WorkoutLesson(
-        id: json['id'] as String,
-        title: json['title'] as String,
+        id: (json['id'] as String?) ?? 'unknown',
+        title: (json['title'] as String?) ?? '',
         subtitle: (json['subtitle'] as String?) ?? '',
         workoutType: (json['workout_type'] as String?) ?? 'Силовая',
         xpReward: ((json['xp_reward'] as num?)?.toInt() ?? 50).clamp(10, 1000),
         laps: ((json['laps'] as num?)?.toInt() ?? 1).clamp(1, 10),
         steps: ((json['steps'] as List?) ?? const [])
-            .map((e) => LessonStep.fromJson(Map<String, dynamic>.from(e as Map)))
+            .whereType()
+            .map((e) => LessonStep.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
       );
 }

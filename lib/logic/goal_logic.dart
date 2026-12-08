@@ -16,6 +16,58 @@ String monthKey(DateTime dt) {
   return '${dt.year}-$mm';
 }
 
+/// Строит словарь {weekKey: количество тренировок} за один проход O(N).
+Map<String, int> _buildWeekCounts(List<WorkoutSession> sessions) {
+  final map = <String, int>{};
+  for (final s in sessions) {
+    final k = weekKey(s.date);
+    map[k] = (map[k] ?? 0) + 1;
+  }
+  return map;
+}
+
+/// Количество тренировок в той календарной неделе, куда попадает [anyDateInWeek].
+int workoutsInWeekFor(List<WorkoutSession> sessions, DateTime anyDateInWeek) {
+  final targetKey = weekKey(anyDateInWeek);
+  var count = 0;
+  for (final s in sessions) {
+    if (weekKey(s.date) == targetKey) count++;
+  }
+  return count;
+}
+
+/// Считает актуальный дневной стрик по истории сессий (непрерывная цепочка дней
+/// от сегодня или вчера назад).
+int computeDailyStreakFromSessions(
+  List<WorkoutSession> sessions,
+  DateTime now,
+) {
+  if (sessions.isEmpty) return 0;
+  final days = <DateTime>{};
+  for (final s in sessions) {
+    days.add(DateTime.utc(s.date.year, s.date.month, s.date.day));
+  }
+
+  final today = DateTime.utc(now.year, now.month, now.day);
+  final yesterday = today.subtract(const Duration(days: 1));
+
+  DateTime cursor;
+  if (days.contains(today)) {
+    cursor = today;
+  } else if (days.contains(yesterday)) {
+    cursor = yesterday;
+  } else {
+    return 0;
+  }
+
+  var streak = 0;
+  while (days.contains(cursor)) {
+    streak++;
+    cursor = cursor.subtract(const Duration(days: 1));
+  }
+  return streak;
+}
+
 class WeeklyGoalProgress {
   final String key;
   final int workoutsDone;
@@ -102,36 +154,25 @@ class GoalAdaptationSuggestion {
   });
 }
 
-int _workoutsInWeek(List<WorkoutSession> sessions, DateTime monday) {
-  final nextMonday = monday.add(const Duration(days: 7));
-  var count = 0;
-  for (final s in sessions) {
-    final d = DateTime(s.date.year, s.date.month, s.date.day);
-    if (!d.isBefore(monday) && d.isBefore(nextMonday)) {
-      count++;
-    }
-  }
-  return count;
-}
-
-/// Подсчитывает серию последовательно закрытых недель (с учётом текущей, если она уже закрыта).
+/// Подсчитывает серию последовательно закрытых недель за O(N).
 int computeWeeklyGoalStreak(
   List<WorkoutSession> sessions,
   GoalConfig config,
   DateTime now,
 ) {
+  final counts = _buildWeekCounts(sessions);
   final currentMon = weekStart(now);
   var streak = 0;
 
-  if (_workoutsInWeek(sessions, currentMon) >= config.weeklyWorkoutsTarget) {
+  if ((counts[weekKey(currentMon)] ?? 0) >= config.weeklyWorkoutsTarget) {
     streak++;
   }
 
-  var cursor = currentMon.subtract(const Duration(days: 7));
+  var cursor = DateTime(currentMon.year, currentMon.month, currentMon.day - 7);
   for (var i = 0; i < 104; i++) {
-    if (_workoutsInWeek(sessions, cursor) >= config.weeklyWorkoutsTarget) {
+    if ((counts[weekKey(cursor)] ?? 0) >= config.weeklyWorkoutsTarget) {
       streak++;
-      cursor = cursor.subtract(const Duration(days: 7));
+      cursor = DateTime(cursor.year, cursor.month, cursor.day - 7);
     } else {
       break;
     }
@@ -145,7 +186,7 @@ WeeklyGoalProgress computeWeeklyProgress(
   DateTime now,
 ) {
   final mon = weekStart(now);
-  final nextMon = mon.add(const Duration(days: 7));
+  final nextMon = DateTime(mon.year, mon.month, mon.day + 7);
   final key = weekKey(now);
 
   var workouts = 0;
@@ -212,13 +253,14 @@ GoalAdaptationSuggestion? evaluateGoalAdaptation(
   final currentKey = weekKey(now);
   if (config.dismissedAdaptationWeekKey == currentKey) return null;
 
+  final counts = _buildWeekCounts(sessions);
   final curMon = weekStart(now);
-  final prevMon = curMon.subtract(const Duration(days: 7));
-  final prev2Mon = curMon.subtract(const Duration(days: 14));
+  final prevMon = DateTime(curMon.year, curMon.month, curMon.day - 7);
+  final prev2Mon = DateTime(curMon.year, curMon.month, curMon.day - 14);
 
-  final curCount = _workoutsInWeek(sessions, curMon);
-  final prevCount = _workoutsInWeek(sessions, prevMon);
-  final prev2Count = _workoutsInWeek(sessions, prev2Mon);
+  final curCount = counts[weekKey(curMon)] ?? 0;
+  final prevCount = counts[weekKey(prevMon)] ?? 0;
+  final prev2Count = counts[weekKey(prev2Mon)] ?? 0;
   final target = config.weeklyWorkoutsTarget;
 
   // 1. Повышение: 2 недели подряд >= 100%
@@ -291,6 +333,7 @@ GapResult processWeeklyStreakGap({
     return (missed: 0, streak: 0, freezes: freezes, streakLost: false);
   }
 
+  final counts = _buildWeekCounts(sessions);
   final currentWeek = weekStart(now);
   final lastCompWeek = weekStart(lastCompletion);
   final lastProcWeek =
@@ -309,11 +352,11 @@ GapResult processWeeklyStreakGap({
   var cursor = checkWeek;
   var safety = 0;
   while (cursor.isBefore(currentWeek) && safety < 200) {
-    final done = _workoutsInWeek(sessions, cursor);
+    final done = counts[weekKey(cursor)] ?? 0;
     if (done < weeklyWorkoutsTarget) {
       missedWeeks++;
     }
-    cursor = cursor.add(const Duration(days: 7));
+    cursor = DateTime(cursor.year, cursor.month, cursor.day + 7);
     safety++;
   }
 

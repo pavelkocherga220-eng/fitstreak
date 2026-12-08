@@ -10,9 +10,14 @@ final localeProvider = NotifierProvider<LocaleNotifier, Locale?>(
 
 class LocaleNotifier extends Notifier<Locale?> {
   static const String _localeKey = 'app_locale';
+  bool _userOverrode = false;
+  bool _disposed = false;
 
   @override
   Locale? build() {
+    _userOverrode = false;
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
     _load();
     return null;
   }
@@ -20,6 +25,7 @@ class LocaleNotifier extends Notifier<Locale?> {
   Future<void> _load() async {
     try {
       final box = await StorageService.open();
+      if (_disposed || _userOverrode) return;
       final code = box.get(_localeKey) as String?;
       if (code == 'ru' || code == 'en') {
         state = Locale(code!);
@@ -28,6 +34,7 @@ class LocaleNotifier extends Notifier<Locale?> {
   }
 
   Future<void> setLocaleCode(String? code) async {
+    _userOverrode = true;
     if (code == null || code.isEmpty) {
       state = null;
     } else if (code == 'ru' || code == 'en') {

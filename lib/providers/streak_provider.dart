@@ -553,13 +553,6 @@ class StreakNotifier extends Notifier<StreakState> {
     int laps = 1,
     List<String> exerciseIds = const [],
   }) async {
-    final weeklyModeActive = state.goalConfig.streakMode == StreakMode.weekly;
-    final prevStreakBeforeWorkout = state.streakCount;
-    final prevWeekWorkouts = weeklyModeActive
-        ? goal_logic
-            .computeWeeklyProgress(state.sessions, state.goalConfig, DateTime.now())
-            .workoutsDone
-        : 0;
     _checkWeekReset();
     processGapIfNeeded();
     seconds = seconds.clamp(0, maxWorkoutSeconds);
@@ -598,8 +591,28 @@ class StreakNotifier extends Notifier<StreakState> {
     final counts = Map<String, int>.from(state.workoutTypeCounts);
     counts[type] = (counts[type] ?? 0) + 1;
 
+    final weeklyModeActive = state.goalConfig.streakMode == StreakMode.weekly;
+    final int nextStreak;
+    if (weeklyModeActive) {
+      final target = state.goalConfig.weeklyWorkoutsTarget;
+      final prevWeekWorkouts = goal_logic
+          .computeWeeklyProgress(state.sessions, state.goalConfig, now)
+          .workoutsDone;
+      final afterWeekWorkouts = goal_logic
+          .computeWeeklyProgress(newSessions, state.goalConfig, now)
+          .workoutsDone;
+      nextStreak = (prevWeekWorkouts < target && afterWeekWorkouts >= target)
+          ? state.streakCount + 1
+          : state.streakCount;
+    } else {
+      nextStreak = wasCompletedToday ? state.streakCount : state.streakCount + 1;
+    }
+    final nextMaxStreak =
+        nextStreak > state.maxStreak ? nextStreak : state.maxStreak;
+
     state = state.copyWith(
-      streakCount: wasCompletedToday ? state.streakCount : state.streakCount + 1,
+      streakCount: nextStreak,
+      maxStreak: nextMaxStreak,
       lastCompletionDate: now,
       totalWorkoutsCompleted: state.totalWorkoutsCompleted + 1,
       totalSecondsSpent: state.totalSecondsSpent + seconds,
@@ -624,7 +637,10 @@ class StreakNotifier extends Notifier<StreakState> {
     final regUnlocked = Set<String>.from(state.regularUnlocked);
     for (var ach in achievements) {
       if (ach.isSecret) continue;
-      if (state.streakCount >= ach.requiredStreak &&
+      final achMet = ach.id == 'first'
+          ? state.totalWorkoutsCompleted >= 1
+          : state.streakCount >= ach.requiredStreak;
+      if (achMet &&
           !regUnlocked.contains(ach.id)) {
         regUnlocked.add(ach.id);
         newlyUnlocked.add(ach);
@@ -652,20 +668,6 @@ class StreakNotifier extends Notifier<StreakState> {
 
     await saveAll();
     // Синхронизируем тренировку через серверную функцию (или кладём в оффлайн-очередь)
-    if (weeklyModeActive) {
-      final afterWeekWorkouts = goal_logic
-          .computeWeeklyProgress(state.sessions, state.goalConfig, DateTime.now())
-          .workoutsDone;
-      final target = state.goalConfig.weeklyWorkoutsTarget;
-      final weeklyStreak = (prevWeekWorkouts < target && afterWeekWorkouts >= target)
-          ? prevStreakBeforeWorkout + 1
-          : prevStreakBeforeWorkout;
-      final nextMax = weeklyStreak > state.maxStreak ? weeklyStreak : state.maxStreak;
-      if (state.streakCount != weeklyStreak || state.maxStreak != nextMax) {
-        state = state.copyWith(streakCount: weeklyStreak, maxStreak: nextMax);
-        await saveAll();
-      }
-    }
     unawaited(BackendService.completeWorkout(seconds: seconds, type: type));
     unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
@@ -709,13 +711,14 @@ class StreakNotifier extends Notifier<StreakState> {
 
     final counts = Map<String, int>.from(state.workoutTypeCounts);
     if (counts.containsKey(removed.type)) {
-      final nextCount = (counts[removed.type]! - 1).clamp(0, 100000);
-      if (nextCount == 0 && !defaultWorkoutTypes.contains(removed.type)) {
-        counts.remove(removed.type);
-      } else {
-        counts[removed.type] = nextCount;
-      }
+      counts[removed.type] = (counts[removed.type]! - 1).clamp(0, 100000);
     }
+    counts.removeWhere(
+      (k, v) =>
+          v <= 0 &&
+          !defaultWorkoutTypes.contains(k) &&
+          !state.customWorkoutTypes.contains(k),
+    );
 
     final currentWeek = _currentWeekStart();
     final isInCurrentWeek = !removed.date.isBefore(currentWeek);
@@ -727,20 +730,47 @@ class StreakNotifier extends Notifier<StreakState> {
           .reduce((a, b) => a.isAfter(b) ? a : b);
     }
 
+    final remainingRemovedDayCount =
+        updatedSessions.where((s) => sameDay(s.date, removed.date)).length;
     int nextStreak = state.streakCount;
     if (state.goalConfig.streakMode == StreakMode.weekly) {
       final target = state.goalConfig.weeklyWorkoutsTarget;
-      final beforeWeek = goal_logic
-          .computeWeeklyProgress(state.sessions, state.goalConfig, now)
-          .workoutsDone;
-      final afterWeek = goal_logic
-          .computeWeeklyProgress(updatedSessions, state.goalConfig, now)
-          .workoutsDone;
-      if (isInCurrentWeek && beforeWeek >= target && afterWeek < target && nextStreak > 0) {
-        nextStreak = (nextStreak - 1).clamp(0, 10000);
+      final beforeRemovedWeek =
+          goal_logic.workoutsInWeekFor(state.sessions, removed.date);
+      final afterRemovedWeek =
+          goal_logic.workoutsInWeekFor(updatedSessions, removed.date);
+      if (beforeRemovedWeek >= target && afterRemovedWeek < target) {
+        if (isInCurrentWeek) {
+          nextStreak = (nextStreak - 1).clamp(0, 10000);
+        } else {
+          final recomputed = goal_logic.computeWeeklyGoalStreak(
+            updatedSessions,
+            state.goalConfig,
+            now,
+          );
+          nextStreak = min(nextStreak, recomputed).clamp(0, 10000);
+        }
       }
-    } else if (wasToday && remainingTodayCount == 0 && nextStreak > 0) {
-      nextStreak = (nextStreak - 1).clamp(0, 10000);
+    } else if (remainingRemovedDayCount == 0 && nextStreak > 0) {
+      final todayDate = DateTime.utc(now.year, now.month, now.day);
+      final removedDate = DateTime.utc(
+        removed.date.year,
+        removed.date.month,
+        removed.date.day,
+      );
+      final daysAgo = todayDate.difference(removedDate).inDays;
+      final recomputed =
+          goal_logic.computeDailyStreakFromSessions(updatedSessions, now);
+      if (wasToday) {
+        final yesterday = DateTime(now.year, now.month, now.day - 1);
+        final hasYesterday =
+            updatedSessions.any((s) => sameDay(s.date, yesterday));
+        nextStreak = hasYesterday
+            ? (nextStreak - 1).clamp(0, 10000)
+            : min(nextStreak - 1, recomputed).clamp(0, 10000);
+      } else if (daysAgo >= 0 && daysAgo <= nextStreak) {
+        nextStreak = min(nextStreak, recomputed).clamp(0, 10000);
+      }
     }
 
     state = state.copyWith(
