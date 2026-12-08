@@ -6,8 +6,8 @@ import 'package:lottie/lottie.dart';
 
 import '../theme/app_theme.dart';
 
-/// Отображает наглядную демонстрацию упражнения с O(1)-поиском ассетов
-/// через закешированный AssetManifest (без лишнего дискового I/O на каждом шаге).
+/// Отображает наглядную демонстрацию упражнения с синхронным O(1)-поиском
+/// ассетов через закешированный AssetManifest (без лишнего дискового I/O).
 class ExerciseVisual extends StatefulWidget {
   final String exerciseId;
   final Color accentColor;
@@ -20,14 +20,39 @@ class ExerciseVisual extends StatefulWidget {
     required this.isAnimating,
   });
 
+  static Set<String>? _cachedAssets;
+  static Future<Set<String>>? _manifestAssetsFuture;
+
+  @visibleForTesting
+  static void setCachedAssetsForTest(Set<String>? assets) {
+    _cachedAssets = assets;
+    _manifestAssetsFuture = null;
+  }
+
+  /// Загружает и кеширует список ассетов в память для мгновенного показа упражнений.
+  static Future<Set<String>> preloadManifest() {
+    if (_cachedAssets != null && _cachedAssets!.isNotEmpty) {
+      return Future.value(_cachedAssets!);
+    }
+    return _manifestAssetsFuture ??=
+        AssetManifest.loadFromAssetBundle(rootBundle).then((manifest) {
+          final set = manifest.listAssets().toSet();
+          if (set.isNotEmpty) {
+            _cachedAssets = set;
+          }
+          return set;
+        }).catchError((_) {
+          _manifestAssetsFuture = null;
+          return <String>{};
+        });
+  }
+
   @override
   State<ExerciseVisual> createState() => _ExerciseVisualState();
 }
 
 class _ExerciseVisualState extends State<ExerciseVisual>
     with SingleTickerProviderStateMixin {
-  static Future<Set<String>>? _manifestAssetsFuture;
-
   late final AnimationController _lottieController;
   Timer? _frameTimer;
 
@@ -37,18 +62,16 @@ class _ExerciseVisualState extends State<ExerciseVisual>
   bool _lottieLoaded = false;
   bool _showPeak = false;
 
-  static Future<Set<String>> _getManifestAssets() {
-    return _manifestAssetsFuture ??=
-        AssetManifest.loadFromAssetBundle(rootBundle)
-            .then((manifest) => manifest.listAssets().toSet())
-            .catchError((_) => <String>{});
-  }
-
   @override
   void initState() {
     super.initState();
     _lottieController = AnimationController(vsync: this);
-    _resolveAssets();
+    final cached = ExerciseVisual._cachedAssets;
+    if (cached != null && cached.isNotEmpty) {
+      _applyFromManifest(cached);
+    } else {
+      _resolveAssets();
+    }
   }
 
   @override
@@ -58,7 +81,12 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       _stopAnimations();
       _lottieLoaded = false;
       _showPeak = false;
-      _resolveAssets();
+      final cached = ExerciseVisual._cachedAssets;
+      if (cached != null && cached.isNotEmpty) {
+        _applyFromManifest(cached);
+      } else {
+        _resolveAssets();
+      }
     } else if (oldWidget.isAnimating != widget.isAnimating) {
       _syncPlayback();
     }
@@ -91,13 +119,58 @@ class _ExerciseVisualState extends State<ExerciseVisual>
     }
   }
 
+  void _applyFromManifest(Set<String> assets) {
+    final id = widget.exerciseId;
+
+    // 1. Пара RepDB (start + peak)
+    final startPath = 'assets/exercises/${id}_start.webp';
+    final peakPath = 'assets/exercises/${id}_peak.webp';
+    if (assets.contains(startPath) && assets.contains(peakPath)) {
+      _startAsset = startPath;
+      _peakAsset = peakPath;
+      _isLottie = false;
+      _showPeak = false;
+      _syncPlayback();
+      return;
+    }
+
+    // 2. Lottie
+    final lottiePath = 'assets/animations/$id.json';
+    if (assets.contains(lottiePath)) {
+      _startAsset = lottiePath;
+      _peakAsset = null;
+      _isLottie = true;
+      return;
+    }
+
+    // 3. Одиночная иллюстрация (статика / растяжка)
+    for (final ext in const ['webp', 'gif', 'png', 'jpg', 'jpeg']) {
+      final singlePath = 'assets/exercises/$id.$ext';
+      if (assets.contains(singlePath)) {
+        _startAsset = singlePath;
+        _peakAsset = null;
+        _isLottie = false;
+        return;
+      }
+    }
+
+    _startAsset = null;
+    _peakAsset = null;
+    _isLottie = false;
+  }
+
   Future<void> _resolveAssets() async {
     final id = widget.exerciseId;
-    final assets = await _getManifestAssets();
+    final assets = await ExerciseVisual.preloadManifest();
     if (!mounted || widget.exerciseId != id) return;
 
+    if (assets.isNotEmpty) {
+      setState(() => _applyFromManifest(assets));
+      return;
+    }
+
+    // Резервная проверка, если AssetManifest недоступен
     Future<bool> hasAsset(String path) async {
-      if (assets.isNotEmpty) return assets.contains(path);
       try {
         await rootBundle.load(path);
         return true;
@@ -106,7 +179,6 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       }
     }
 
-    // 1. Пара RepDB (start + peak)
     final startPath = 'assets/exercises/${id}_start.webp';
     final peakPath = 'assets/exercises/${id}_peak.webp';
     if (await hasAsset(startPath) && await hasAsset(peakPath)) {
@@ -121,19 +193,6 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       return;
     }
 
-    // 2. Lottie
-    final lottiePath = 'assets/animations/$id.json';
-    if (await hasAsset(lottiePath)) {
-      if (!mounted || widget.exerciseId != id) return;
-      setState(() {
-        _startAsset = lottiePath;
-        _peakAsset = null;
-        _isLottie = true;
-      });
-      return;
-    }
-
-    // 3. Одиночная иллюстрация (статика / растяжка)
     for (final ext in const ['webp', 'gif', 'png', 'jpg', 'jpeg']) {
       final singlePath = 'assets/exercises/$id.$ext';
       if (await hasAsset(singlePath)) {

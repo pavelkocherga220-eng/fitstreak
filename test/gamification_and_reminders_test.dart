@@ -31,6 +31,17 @@ void main() {
   });
 
   group('ExerciseVisual', () {
+    setUp(() {
+      ExerciseVisual.setCachedAssetsForTest(const {
+        'assets/exercises/squats_start.webp',
+        'assets/exercises/squats_peak.webp',
+      });
+    });
+
+    tearDown(() {
+      ExerciseVisual.setCachedAssetsForTest(null);
+    });
+
     testWidgets('отображает иллюстрацию упражнения и скрывается для неизвестного id',
         (tester) async {
       await tester.pumpWidget(
@@ -44,10 +55,6 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pumpAndSettle();
       expect(find.byType(Image), findsOneWidget);
 
       await tester.pumpWidget(
@@ -62,7 +69,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 950));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(Image), findsOneWidget);
 
       await tester.pumpWidget(
@@ -76,13 +83,8 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pumpAndSettle();
       expect(find.byType(Image), findsNothing);
 
-      // Освобождаем виджет и таймеры до завершения теста
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     });
