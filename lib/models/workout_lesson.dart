@@ -80,9 +80,9 @@ class WorkoutLesson {
         workoutType: (json['workout_type'] as String?) ?? 'Силовая',
         xpReward: ((json['xp_reward'] as num?)?.toInt() ?? 50).clamp(10, 1000),
         laps: ((json['laps'] as num?)?.toInt() ?? 1).clamp(1, 10),
-        steps: ((json['steps'] as List?) ?? const [])
-            .whereType()
-            .map((e) => LessonStep.fromJson(Map<String, dynamic>.from(e)))
-            .toList(),
+        steps: [
+          for (final e in (json['steps'] as List?) ?? const [])
+            if (e is Map) LessonStep.fromJson(Map<String, dynamic>.from(e)),
+        ],
       );
 }
