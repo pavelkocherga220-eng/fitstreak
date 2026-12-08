@@ -54,25 +54,30 @@ class WeeklyGoalCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Заголовок и плашка награды
+          // Заголовок и плашка награды (адаптивно без переполнения на узких экранах)
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           s.t('ЦЕЛЬ НЕДЕЛИ', 'WEEKLY GOAL'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: c.textMuted,
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
+                            letterSpacing: 0.8,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -85,8 +90,11 @@ class WeeklyGoalCard extends ConsumerWidget {
                           ),
                           child: Text(
                             isWeeklyStreak
-                                ? s.t('Понедельный', 'Weekly')
-                                : s.t('Ежедневный', 'Daily'),
+                                ? s.t('Неделя', 'Weekly')
+                                : s.t('День', 'Daily'),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: isWeeklyStreak ? c.success : c.primary,
                               fontSize: 9.5,
@@ -96,9 +104,11 @@ class WeeklyGoalCard extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       s.t('Цель недели', 'Weekly Goal'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 17,
@@ -109,6 +119,7 @@ class WeeklyGoalCard extends ConsumerWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
@@ -138,18 +149,20 @@ class WeeklyGoalCard extends ConsumerWidget {
                           ? Colors.white
                           : (weekly.isClaimed ? c.success : c.primary),
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 4),
                     Text(
                       weekly.canClaim
                           ? s.t('Забрать!', 'Claim!')
                           : (weekly.isClaimed
                                 ? s.t('Получено', 'Claimed')
                                 : '+${weekly.rewardXp} XP · ${weekly.rewardCrystals}'),
+                      maxLines: 1,
+                      softWrap: false,
                       style: TextStyle(
                         color: weekly.canClaim
                             ? Colors.white
                             : (weekly.isClaimed ? c.success : c.textPrimary),
-                        fontSize: 11.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -234,6 +247,8 @@ class WeeklyGoalCard extends ConsumerWidget {
                         const SizedBox(height: 8),
                         Text(
                           s.t('Тренировки', 'Workouts'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: c.textSecondary,
                             fontSize: 11.5,
@@ -302,6 +317,8 @@ class WeeklyGoalCard extends ConsumerWidget {
                         const SizedBox(height: 8),
                         Text(
                           s.t('Активность', 'Active time'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: c.textSecondary,
                             fontSize: 11.5,
@@ -367,6 +384,8 @@ class WeeklyGoalCard extends ConsumerWidget {
                   const SizedBox(width: 6),
                   Text(
                     s.t('Настроить', 'Adjust'),
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       color: c.warning,
                       fontSize: 11.5,
@@ -450,6 +469,8 @@ class _WeekDayBadge extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             label,
+            maxLines: 1,
+            softWrap: false,
             style: TextStyle(
               color: done || isToday ? c.textPrimary : c.textMuted,
               fontSize: 10.5,
