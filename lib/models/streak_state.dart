@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'custom_interval.dart';
 import 'daily_quest.dart';
+import 'goal_config.dart';
 import 'user_profile.dart';
 import 'workout_note.dart';
 import 'workout_session.dart';
@@ -42,6 +43,7 @@ class StreakState {
   final DateTime? streakLostAt;
   final String adRewardsDate;
   final int adRewardsCount;
+  final GoalConfig goalConfig;
 
   const StreakState({
     this.streakCount = 0,
@@ -80,6 +82,7 @@ class StreakState {
     this.streakLostAt,
     this.adRewardsDate = '',
     this.adRewardsCount = 0,
+    this.goalConfig = const GoalConfig(),
   });
 
   StreakState copyWith({
@@ -121,6 +124,7 @@ class StreakState {
     bool clearStreakLostAt = false,
     String? adRewardsDate,
     int? adRewardsCount,
+    GoalConfig? goalConfig,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -159,6 +163,7 @@ class StreakState {
       streakLostAt: clearStreakLostAt ? null : (streakLostAt ?? this.streakLostAt),
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
       adRewardsCount: adRewardsCount ?? this.adRewardsCount,
+      goalConfig: goalConfig ?? this.goalConfig,
     );
   }
 
@@ -186,6 +191,7 @@ class StreakState {
         'streak_lost_at': streakLostAt?.toIso8601String(),
         'ad_rewards_date': adRewardsDate,
         'ad_rewards_count': adRewardsCount,
+        'goal_config': goalConfig.toJson(),
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -287,6 +293,7 @@ class StreakState {
           : null,
       adRewardsDate: (data['ad_rewards_date'] as String?) ?? '',
       adRewardsCount: ((data['ad_rewards_count'] as num?)?.toInt() ?? 0).clamp(0, 10),
+      goalConfig: data['goal_config'] is Map ? GoalConfig.fromJson(Map<String, dynamic>.from(data['goal_config'] as Map)) : const GoalConfig(),
     );
   }
 }

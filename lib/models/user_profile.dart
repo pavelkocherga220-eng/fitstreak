@@ -12,6 +12,12 @@ class UserProfile {
   /// Желаемая длительность тренировки в минутах: 5, 10, 15
   final int dailyMinutes;
 
+  /// Режим отсчёта стрика: 'daily' (ежедневно) или 'weekly' (понедельный план)
+  final String streakMode;
+
+  /// Целевое количество тренировок в неделю (2–7)
+  final int weeklyWorkoutsTarget;
+
   /// Пройден ли онбординг
   final bool onboardingCompleted;
 
@@ -20,6 +26,8 @@ class UserProfile {
     this.level = 'zero',
     this.limitations = const {},
     this.dailyMinutes = 5,
+    this.streakMode = 'daily',
+    this.weeklyWorkoutsTarget = 4,
     this.onboardingCompleted = false,
   });
 
@@ -43,6 +51,8 @@ class UserProfile {
     String? level,
     Set<String>? limitations,
     int? dailyMinutes,
+    String? streakMode,
+    int? weeklyWorkoutsTarget,
     bool? onboardingCompleted,
   }) {
     return UserProfile(
@@ -50,6 +60,9 @@ class UserProfile {
       level: level ?? this.level,
       limitations: limitations ?? this.limitations,
       dailyMinutes: dailyMinutes ?? this.dailyMinutes,
+      streakMode: streakMode ?? this.streakMode,
+      weeklyWorkoutsTarget:
+          (weeklyWorkoutsTarget ?? this.weeklyWorkoutsTarget).clamp(2, 7),
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
@@ -59,6 +72,8 @@ class UserProfile {
         'level': level,
         'limitations': limitations.toList(),
         'daily_minutes': dailyMinutes,
+        'streak_mode': streakMode,
+        'weekly_workouts_target': weeklyWorkoutsTarget,
         'onboarding_completed': onboardingCompleted,
       };
 
@@ -68,7 +83,14 @@ class UserProfile {
         limitations: ((json['limitations'] as List?) ?? const [])
             .map((e) => e.toString())
             .toSet(),
-        dailyMinutes: ((json['daily_minutes'] as num?)?.toInt() ?? 5).clamp(2, 60),
+        dailyMinutes:
+            ((json['daily_minutes'] as num?)?.toInt() ?? 5).clamp(2, 60),
+        streakMode: (json['streak_mode'] as String?) == 'weekly'
+            ? 'weekly'
+            : 'daily',
+        weeklyWorkoutsTarget:
+            ((json['weekly_workouts_target'] as num?)?.toInt() ?? 4)
+                .clamp(2, 7),
         onboardingCompleted: json['onboarding_completed'] as bool? ?? false,
       );
 }

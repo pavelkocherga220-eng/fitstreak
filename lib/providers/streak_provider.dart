@@ -13,6 +13,8 @@ import '../models/achievement.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/streak_state.dart';
+import '../logic/goal_logic.dart' as goal_logic;
+import '../models/goal_config.dart';
 import '../models/user_profile.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
@@ -347,13 +349,23 @@ class StreakNotifier extends Notifier<StreakState> {
     DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
     final today = dateOnly(DateTime.now());
 
-    final gap = logic.processGap(
-      lastCompletion: state.lastCompletionDate!,
-      lastGapProcessed: state.lastGapProcessedDate,
-      now: DateTime.now(),
-      streak: state.streakCount,
-      freezes: state.streakFreezes,
-    );
+    final gap = state.goalConfig.streakMode == StreakMode.weekly
+        ? goal_logic.processWeeklyStreakGap(
+            sessions: state.sessions,
+            lastCompletion: state.lastCompletionDate!,
+            lastGapProcessed: state.lastGapProcessedDate,
+            now: DateTime.now(),
+            streak: state.streakCount,
+            freezes: state.streakFreezes,
+            weeklyWorkoutsTarget: state.goalConfig.weeklyWorkoutsTarget,
+          )
+        : logic.processGap(
+            lastCompletion: state.lastCompletionDate!,
+            lastGapProcessed: state.lastGapProcessedDate,
+            now: DateTime.now(),
+            streak: state.streakCount,
+            freezes: state.streakFreezes,
+          );
 
     if (gap.missed > 0) {
       final newStreak = gap.streak;
@@ -532,7 +544,13 @@ class StreakNotifier extends Notifier<StreakState> {
       finishWorkout(
     int seconds,
     String note, {
-    required String type,
+    final weeklyModeActive = state.goalConfig.streakMode == StreakMode.weekly;
+    final prevStreakBeforeWorkout = state.streakCount;
+    final prevWeekWorkouts = weeklyModeActive
+        ? goal_logic
+            .computeWeeklyProgress(state.sessions, state.goalConfig, DateTime.now())
+            .workoutsDone
+        : 0;    required String type,
     bool isLesson = false,
     bool skippedAnyStep = false,
     String? title,
@@ -633,6 +651,20 @@ class StreakNotifier extends Notifier<StreakState> {
 
     await saveAll();
     // Синхронизируем тренировку через серверную функцию (или кладём в оффлайн-очередь)
+    if (weeklyModeActive) {
+      final afterWeekWorkouts = goal_logic
+          .computeWeeklyProgress(state.sessions, state.goalConfig, DateTime.now())
+          .workoutsDone;
+      final target = state.goalConfig.weeklyWorkoutsTarget;
+      final weeklyStreak = (prevWeekWorkouts < target && afterWeekWorkouts >= target)
+          ? prevStreakBeforeWorkout + 1
+          : prevStreakBeforeWorkout;
+      final nextMax = weeklyStreak > state.maxStreak ? weeklyStreak : state.maxStreak;
+      if (state.streakCount != weeklyStreak || state.maxStreak != nextMax) {
+        state = state.copyWith(streakCount: weeklyStreak, maxStreak: nextMax);
+        await saveAll();
+      }
+    }
     unawaited(BackendService.completeWorkout(seconds: seconds, type: type));
     unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
@@ -695,7 +727,18 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     int nextStreak = state.streakCount;
-    if (wasToday && remainingTodayCount == 0 && nextStreak > 0) {
+    if (state.goalConfig.streakMode == StreakMode.weekly) {
+      final target = state.goalConfig.weeklyWorkoutsTarget;
+      final beforeWeek = goal_logic
+          .computeWeeklyProgress(state.sessions, state.goalConfig, now)
+          .workoutsDone;
+      final afterWeek = goal_logic
+          .computeWeeklyProgress(updatedSessions, state.goalConfig, now)
+          .workoutsDone;
+      if (isInCurrentWeek && beforeWeek >= target && afterWeek < target && nextStreak > 0) {
+        nextStreak = (nextStreak - 1).clamp(0, 10000);
+      }
+    } else if (wasToday && remainingTodayCount == 0 && nextStreak > 0) {
       nextStreak = (nextStreak - 1).clamp(0, 10000);
     }
 
@@ -888,10 +931,128 @@ class StreakNotifier extends Notifier<StreakState> {
     required TimeOfDay reminderTime,
   }) async {
     final completedProfile = profile.copyWith(onboardingCompleted: true);
+    final mode = StreakMode.fromId(completedProfile.streakMode);
+    final weeklyWorkouts = completedProfile.weeklyWorkoutsTarget.clamp(2, 7);
+    final suggestedMinutes =
+        (weeklyWorkouts * (completedProfile.dailyMinutes < 10 ? 15 : completedProfile.dailyMinutes))
+            .clamp(30, 180);
+    final nextGoals = state.goalConfig.copyWith(
+      streakMode: mode,
+      weeklyWorkoutsTarget: weeklyWorkouts,
+      weeklyMinutesTarget: suggestedMinutes,
+    );
     state = state.copyWith(
       userProfile: completedProfile,
+      goalConfig: nextGoals,
       activeCourseId: completedProfile.recommendedCourseId,
       reminderTimes: [reminderTime],
+    );
+    await saveAll();
+  }
+
+  // ============================================================
+  // ПРОАКТИВНАЯ СИСТЕМА ЦЕЛЕЙ И РЕЖИМ СТРИКА
+  // ============================================================
+
+  Future<void> updateGoalConfig(GoalConfig nextConfig) async {
+    final prevMode = state.goalConfig.streakMode;
+    var nextStreak = state.streakCount;
+    if (prevMode != nextConfig.streakMode &&
+        nextConfig.streakMode == StreakMode.weekly &&
+        nextStreak == 0) {
+      nextStreak = goal_logic.computeWeeklyGoalStreak(
+        state.sessions,
+        nextConfig,
+        DateTime.now(),
+      );
+    }
+    state = state.copyWith(
+      goalConfig: nextConfig,
+      streakCount: nextStreak,
+      maxStreak: nextStreak > state.maxStreak ? nextStreak : state.maxStreak,
+      userProfile: state.userProfile.copyWith(
+        streakMode: nextConfig.streakMode.id,
+        weeklyWorkoutsTarget: nextConfig.weeklyWorkoutsTarget,
+      ),
+    );
+    await saveAll();
+  }
+
+  Future<({int xp, int crystals, bool leveledUp})> claimWeeklyGoalReward() async {
+    final now = DateTime.now();
+    final progress = goal_logic.computeWeeklyProgress(
+      state.sessions,
+      state.goalConfig,
+      now,
+    );
+    if (!progress.canClaim) {
+      return (xp: 0, crystals: 0, leveledUp: false);
+    }
+    final oldLevel = level;
+    final nextConfig = state.goalConfig.copyWith(
+      claimedWeeklyKeys: {...state.goalConfig.claimedWeeklyKeys, progress.key},
+    );
+    state = state.copyWith(
+      goalConfig: nextConfig,
+      xp: state.xp + progress.rewardXp,
+      weeklyXp: state.weeklyXp + progress.rewardXp,
+      crystals: state.crystals + progress.rewardCrystals,
+    );
+    await saveAll();
+    return (
+      xp: progress.rewardXp,
+      crystals: progress.rewardCrystals,
+      leveledUp: level > oldLevel,
+    );
+  }
+
+  Future<({int xp, int crystals, bool leveledUp})> claimMonthlyGoalReward() async {
+    final now = DateTime.now();
+    final progress = goal_logic.computeMonthlyProgress(
+      state.sessions,
+      state.goalConfig,
+      now,
+    );
+    if (!progress.canClaim) {
+      return (xp: 0, crystals: 0, leveledUp: false);
+    }
+    final oldLevel = level;
+    final nextConfig = state.goalConfig.copyWith(
+      claimedMonthlyKeys: {...state.goalConfig.claimedMonthlyKeys, progress.key},
+    );
+    state = state.copyWith(
+      goalConfig: nextConfig,
+      xp: state.xp + progress.rewardXp,
+      weeklyXp: state.weeklyXp + progress.rewardXp,
+      crystals: state.crystals + progress.rewardCrystals,
+      regularUnlocked: {...state.regularUnlocked, 'monthly_goal_champ'},
+    );
+    await saveAll();
+    return (
+      xp: progress.rewardXp,
+      crystals: progress.rewardCrystals,
+      leveledUp: level > oldLevel,
+    );
+  }
+
+  Future<void> acceptGoalAdaptation(
+    goal_logic.GoalAdaptationSuggestion suggestion,
+  ) async {
+    final curKey = goal_logic.weekKey(DateTime.now());
+    final next = state.goalConfig.copyWith(
+      weeklyWorkoutsTarget: suggestion.suggestedWorkouts,
+      weeklyMinutesTarget: suggestion.suggestedMinutes,
+      dismissedAdaptationWeekKey: curKey,
+    );
+    await updateGoalConfig(next);
+  }
+
+  Future<void> dismissGoalAdaptation() async {
+    final curKey = goal_logic.weekKey(DateTime.now());
+    state = state.copyWith(
+      goalConfig: state.goalConfig.copyWith(
+        dismissedAdaptationWeekKey: curKey,
+      ),
     );
     await saveAll();
   }

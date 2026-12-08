@@ -5,7 +5,7 @@ import '../models/user_profile.dart';
 import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
 
-/// Быстрый 3-шаговый онбординг для новичков в единой дизайн-системе FitStreak.
+/// 4-шаговый онбординг для новичков: цель, уровень, режим стрика и напоминание.
 class OnboardingScreen extends StatefulWidget {
   final Color primaryColor;
   final void Function({
@@ -26,7 +26,7 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const int _totalSteps = 3;
+  static const int _totalSteps = 4;
 
   final PageController _pageController = PageController();
   int _step = 0;
@@ -34,6 +34,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String _goal = 'habit';
   String _level = 'zero';
   int _dailyMinutes = 5;
+  String _streakMode = 'weekly';
+  int _weeklyWorkoutsTarget = 4;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 8, minute: 30);
 
   @override
@@ -53,6 +55,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     level: _level,
     limitations: const {},
     dailyMinutes: _dailyMinutes,
+    streakMode: _streakMode,
+    weeklyWorkoutsTarget: _weeklyWorkoutsTarget,
     onboardingCompleted: true,
   );
 
@@ -176,6 +180,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: [
                   _buildGoalStep(s, c),
                   _buildLevelStep(s, c),
+                  _buildStreakModeStep(s, c),
                   _buildReminderStep(s, c),
                 ],
               ),
@@ -256,9 +261,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         title: s.t('Тонус и выносливость', 'Active Cardio'),
         subtitle: s.t(
           'Домашнее кардио без лишней нагрузки',
-          'Low-impact stamina at home',
+          'Low-impact home cardio',
         ),
-        icon: Icons.bolt_rounded,
+        icon: Icons.directions_run_rounded,
       ),
     ];
 
@@ -268,7 +273,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            s.t('Какая у вас цель?', 'What is your goal?'),
+            s.t('Какая у вас главная цель?', 'What is your main goal?'),
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w700,
@@ -279,8 +284,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 6),
           Text(
             s.t(
-              'Выберите то, что важнее всего прямо сейчас',
-              'Choose what matters most to you',
+              'Подберём комфортный стартовый курс под вас',
+              'We will match a comfortable starter course for you',
             ),
             style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
@@ -302,33 +307,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final levels = [
       (
         id: 'zero',
-        minutes: 5,
-        title: s.t('Новичок', 'Beginner'),
+        title: s.t('Начинаю с нуля', 'Starting from scratch'),
         subtitle: s.t(
-          '5–10 мин/день · Опыт не нужен',
-          '5–10 min/day · Zero experience needed',
+          'Давно не занимался, хочу мягкий вход',
+          'Haven’t trained in a while, gentle start',
         ),
-        icon: Icons.signal_cellular_alt_1_bar_rounded,
+        icon: Icons.spa_outlined,
+        minutes: 5,
       ),
       (
         id: 'beginner',
-        minutes: 10,
-        title: s.t('Возвращаюсь в форму', 'Returning'),
+        title: s.t('Возвращаюсь в форму', 'Getting back in shape'),
         subtitle: s.t(
-          '10–15 мин/день · Восстанавливаю ритм',
-          '10–15 min/day · Getting back on track',
+          'Иногда тренируюсь, нужен стабильный ритм',
+          'Occasional workouts, want consistency',
         ),
-        icon: Icons.history_rounded,
+        icon: Icons.trending_up_rounded,
+        minutes: 10,
       ),
       (
         id: 'basic',
-        minutes: 15,
-        title: s.t('Активный', 'Active'),
+        title: s.t('Уверенная база', 'Solid foundation'),
         subtitle: s.t(
-          '15–20 мин/день · Готов к нагрузке',
-          '15–20 min/day · Ready to push harder',
+          'Готов к бодрым интервалам и нагрузке',
+          'Ready for energetic sessions',
         ),
-        icon: Icons.keyboard_double_arrow_up_rounded,
+        icon: Icons.bolt_rounded,
+        minutes: 15,
       ),
     ];
 
@@ -338,7 +343,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            s.t('Ваш стартовый уровень?', 'Your starting level?'),
+            s.t('Ваш стартовый уровень', 'Your starting level'),
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w700,
@@ -349,21 +354,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 6),
           Text(
             s.t(
-              'Мы подстроим ежедневный темп под вас',
-              'We will adapt your daily pace',
+              'Нагрузку и сложность упражнений можно менять в любой момент',
+              'You can adjust intensity anytime',
             ),
             style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 24),
-          for (final lvl in levels)
+          for (final lv in levels)
             _OnboardingOptionCard(
-              title: lvl.title,
-              subtitle: lvl.subtitle,
-              icon: lvl.icon,
-              selected: _level == lvl.id,
+              title: lv.title,
+              subtitle: lv.subtitle,
+              icon: lv.icon,
+              selected: _level == lv.id,
               onTap: () => setState(() {
-                _level = lvl.id;
-                _dailyMinutes = lvl.minutes;
+                _level = lv.id;
+                _dailyMinutes = lv.minutes;
               }),
             ),
         ],
@@ -371,21 +376,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildReminderStep(AppStrings s, AppThemeColors c) {
-    final presets = [
-      (
-        label: s.t('Утро', 'Morning'),
-        time: const TimeOfDay(hour: 8, minute: 30),
-      ),
-      (
-        label: s.t('День', 'Afternoon'),
-        time: const TimeOfDay(hour: 13, minute: 30),
-      ),
-      (
-        label: s.t('Вечер', 'Evening'),
-        time: const TimeOfDay(hour: 19, minute: 30),
-      ),
-    ];
+  Widget _buildStreakModeStep(AppStrings s, AppThemeColors c) {
+    final isWeekly = _streakMode == 'weekly';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
@@ -393,7 +385,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            s.t('Ежедневное напоминание', 'Daily reminder'),
+            s.t('Как считать ваш стрик?', 'How should we count your streak?'),
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w700,
@@ -404,8 +396,126 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 6),
           Text(
             s.t(
-              'Короткие шаги каждый день создают крепкий стрик',
-              'Small daily steps build lasting streaks',
+              'Выберите комфортный ритм — его всегда можно сменить в «Целях»',
+              'Choose your preferred rhythm — changeable anytime in Goals',
+            ),
+            style: TextStyle(color: c.textSecondary, fontSize: 14),
+          ),
+          const SizedBox(height: 22),
+          _OnboardingOptionCard(
+            title: s.t('Понедельный план', 'Weekly plan'),
+            subtitle: s.t(
+              'Ставите норму на неделю (например, 4 тренировки) — выходные не сжигают стрик',
+              'Set a weekly target (e.g. 4 workouts) — rest days never break your streak',
+            ),
+            icon: Icons.date_range_rounded,
+            selected: isWeekly,
+            onTap: () => setState(() => _streakMode = 'weekly'),
+          ),
+          _OnboardingOptionCard(
+            title: s.t('Ежедневный стрик', 'Daily streak'),
+            subtitle: s.t(
+              'Короткая активность каждый день (от 2 минут) для железной привычки',
+              'A short workout every day (2+ min) for an unbreakable daily habit',
+            ),
+            icon: Icons.local_fire_department_rounded,
+            selected: !isWeekly,
+            onTap: () => setState(() => _streakMode = 'daily'),
+          ),
+          const SizedBox(height: 12),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t('ЦЕЛЬ ТРЕНИРОВОК В НЕДЕЛЮ', 'WEEKLY WORKOUT TARGET'),
+                  style: TextStyle(
+                    color: c.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (var n = 2; n <= 7; n++) ...[
+                      Expanded(
+                        child: _PresetPill(
+                          label: '$n',
+                          selected: _weeklyWorkoutsTarget == n,
+                          onTap: () =>
+                              setState(() => _weeklyWorkoutsTarget = n),
+                        ),
+                      ),
+                      if (n < 7) const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: c.success,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isWeekly
+                            ? s.t(
+                                'Выполните $_weeklyWorkoutsTarget тренировки за неделю — и серия продолжится!',
+                                'Complete $_weeklyWorkoutsTarget workouts in a week to keep your streak alive!',
+                              )
+                            : s.t(
+                                'Ежедневный стрик + бонусный сундук за $_weeklyWorkoutsTarget тренировки в неделю.',
+                                'Daily streak + bonus chest when you hit $_weeklyWorkoutsTarget workouts/week.',
+                              ),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12.5,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReminderStep(AppStrings s, AppThemeColors c) {
+    final presets = [
+      (label: s.t('Утро', 'Morning'), time: const TimeOfDay(hour: 8, minute: 30)),
+      (label: s.t('День', 'Midday'), time: const TimeOfDay(hour: 13, minute: 0)),
+      (label: s.t('Вечер', 'Evening'), time: const TimeOfDay(hour: 19, minute: 30)),
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            s.t('Напоминание о тренировке', 'Workout reminder'),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            s.t(
+              'Мягкий сигнал в удобное время поможет не пропустить занятие',
+              'A gentle cue at your best time keeps you on track',
             ),
             style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),

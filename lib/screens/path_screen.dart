@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import 'paywall_screen.dart';
 import 'quests_screen.dart';
 import 'shop_screen.dart';
+import '../widgets/weekly_goal_card.dart';
 import 'workout_player_screen.dart';
 
 /// Главная вкладка «Путь»: вертикальная карта уроков активного курса,
@@ -379,6 +380,10 @@ class PathScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 12),
+
+              // Карточка «Цель недели» с прогрессом и умным тренером
+              const WeeklyGoalCard(),
               const SizedBox(height: 12),
 
               // Баннер восстановления стрика (если доступен)

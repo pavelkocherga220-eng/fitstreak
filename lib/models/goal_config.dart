@@ -1,0 +1,84 @@
+/// Режим подсчёта серии (стрика): каждый день или по выполнению недельного плана.
+enum StreakMode {
+  daily('daily'),
+  weekly('weekly');
+
+  final String id;
+  const StreakMode(this.id);
+
+  static StreakMode fromId(String? id) {
+    if (id == 'weekly') return StreakMode.weekly;
+    return StreakMode.daily;
+  }
+}
+
+/// Конфигурация целей пользователя и история полученных наград.
+class GoalConfig {
+  final StreakMode streakMode;
+  final int weeklyWorkoutsTarget;
+  final int weeklyMinutesTarget;
+  final Set<String> claimedWeeklyKeys;
+  final Set<String> claimedMonthlyKeys;
+  final String dismissedAdaptationWeekKey;
+
+  const GoalConfig({
+    this.streakMode = StreakMode.daily,
+    this.weeklyWorkoutsTarget = 4,
+    this.weeklyMinutesTarget = 60,
+    this.claimedWeeklyKeys = const {},
+    this.claimedMonthlyKeys = const {},
+    this.dismissedAdaptationWeekKey = '',
+  });
+
+  int get monthlyWorkoutsTarget => weeklyWorkoutsTarget * 4;
+  int get monthlyMinutesTarget => weeklyMinutesTarget * 4;
+
+  GoalConfig copyWith({
+    StreakMode? streakMode,
+    int? weeklyWorkoutsTarget,
+    int? weeklyMinutesTarget,
+    Set<String>? claimedWeeklyKeys,
+    Set<String>? claimedMonthlyKeys,
+    String? dismissedAdaptationWeekKey,
+  }) {
+    return GoalConfig(
+      streakMode: streakMode ?? this.streakMode,
+      weeklyWorkoutsTarget:
+          (weeklyWorkoutsTarget ?? this.weeklyWorkoutsTarget).clamp(2, 7),
+      weeklyMinutesTarget:
+          (weeklyMinutesTarget ?? this.weeklyMinutesTarget).clamp(20, 300),
+      claimedWeeklyKeys: claimedWeeklyKeys ?? this.claimedWeeklyKeys,
+      claimedMonthlyKeys: claimedMonthlyKeys ?? this.claimedMonthlyKeys,
+      dismissedAdaptationWeekKey:
+          dismissedAdaptationWeekKey ?? this.dismissedAdaptationWeekKey,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'streak_mode': streakMode.id,
+        'weekly_workouts_target': weeklyWorkoutsTarget,
+        'weekly_minutes_target': weeklyMinutesTarget,
+        'claimed_weekly_keys': claimedWeeklyKeys.toList(),
+        'claimed_monthly_keys': claimedMonthlyKeys.toList(),
+        'dismissed_adaptation_week_key': dismissedAdaptationWeekKey,
+      };
+
+  factory GoalConfig.fromJson(Map<String, dynamic> json) {
+    return GoalConfig(
+      streakMode: StreakMode.fromId(json['streak_mode'] as String?),
+      weeklyWorkoutsTarget:
+          ((json['weekly_workouts_target'] as num?)?.toInt() ?? 4).clamp(2, 7),
+      weeklyMinutesTarget:
+          ((json['weekly_minutes_target'] as num?)?.toInt() ?? 60)
+              .clamp(20, 300),
+      claimedWeeklyKeys: ((json['claimed_weekly_keys'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toSet(),
+      claimedMonthlyKeys: ((json['claimed_monthly_keys'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toSet(),
+      dismissedAdaptationWeekKey:
+          (json['dismissed_adaptation_week_key'] as String?) ?? '',
+    );
+  }
+}

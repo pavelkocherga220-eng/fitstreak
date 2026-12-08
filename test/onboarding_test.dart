@@ -15,12 +15,14 @@ void main() {
       expect(const UserProfile(goal: 'unknown').recommendedCourseId, 'starter_habit');
     });
 
-    test('переживает toJson/fromJson внутри StreakState', () {
-      final profile = const UserProfile(
+    test('переживает toJson/fromJson внутри StreakState с режимом стрика', () {
+      const profile = UserProfile(
         goal: 'back',
         level: 'beginner',
         limitations: {'knees', 'back'},
         dailyMinutes: 10,
+        streakMode: 'weekly',
+        weeklyWorkoutsTarget: 5,
         onboardingCompleted: true,
       );
       final state = const StreakState().copyWith(userProfile: profile);
@@ -29,6 +31,8 @@ void main() {
       expect(restored.userProfile.level, 'beginner');
       expect(restored.userProfile.limitations, {'knees', 'back'});
       expect(restored.userProfile.dailyMinutes, 10);
+      expect(restored.userProfile.streakMode, 'weekly');
+      expect(restored.userProfile.weeklyWorkoutsTarget, 5);
       expect(restored.userProfile.onboardingCompleted, isTrue);
     });
 
@@ -36,12 +40,15 @@ void main() {
       final json = const StreakState().toJson()..remove('user_profile');
       final restored = StreakState.fromJson(json);
       expect(restored.userProfile.goal, 'habit');
+      expect(restored.userProfile.streakMode, 'daily');
+      expect(restored.userProfile.weeklyWorkoutsTarget, 4);
       expect(restored.userProfile.onboardingCompleted, isFalse);
     });
   });
 
   group('OnboardingScreen', () {
-    testWidgets('прохождение 3 шагов сохраняет профиль и запускает вводную тренировку',
+    testWidgets(
+        'прохождение 4 шагов сохраняет профиль, режим стрика и запускает вводную тренировку',
         (tester) async {
       UserProfile? savedProfile;
       TimeOfDay? savedTime;
@@ -83,12 +90,22 @@ void main() {
       await tester.tap(find.text('Продолжить'));
       await tester.pumpAndSettle();
 
-      // Шаг 3: запускаем вводную 2-минутку
+      // Шаг 3: выбираем понедельный план и 5 тренировок в неделю
+      await tester.tap(find.text('Понедельный план'));
+      await tester.pump();
+      await tester.tap(find.text('5'));
+      await tester.pump();
+      await tester.tap(find.text('Продолжить'));
+      await tester.pumpAndSettle();
+
+      // Шаг 4: запускаем вводную 2-минутку
       await tester.tap(find.text('Начать сразу с 2-минутной разминки'));
       await tester.pump();
 
       expect(savedProfile, isNotNull);
       expect(savedProfile!.goal, 'morning');
+      expect(savedProfile!.streakMode, 'weekly');
+      expect(savedProfile!.weeklyWorkoutsTarget, 5);
       expect(savedProfile!.onboardingCompleted, isTrue);
       expect(savedProfile!.recommendedCourseId, 'morning_charge');
       expect(savedTime, isNotNull);

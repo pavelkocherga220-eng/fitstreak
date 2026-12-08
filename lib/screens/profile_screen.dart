@@ -12,7 +12,9 @@ import '../services/notification_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
+import '../models/goal_config.dart';
 import 'achievements_screen.dart';
+import 'goals_screen.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
@@ -688,11 +690,49 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 3. Полноширинные строки: Достижения и Магазин (без обрезки текста)
+          // 3. Полноширинные строки: Цели, Достижения и Магазин
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.flag_rounded,
+                    color: c.success,
+                    size: 22,
+                  ),
+                  title: Text(
+                    s.t('Цели и режим стрика', 'Goals & Streak Mode'),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    state.goalConfig.streakMode == StreakMode.weekly
+                        ? s.t(
+                            'Понедельно · ${state.goalConfig.weeklyWorkoutsTarget} трен./нед',
+                            'Weekly · ${state.goalConfig.weeklyWorkoutsTarget} workouts/wk',
+                          )
+                        : s.t(
+                            'Ежедневно · цель ${state.goalConfig.weeklyWorkoutsTarget}/нед',
+                            'Daily · goal ${state.goalConfig.weeklyWorkoutsTarget}/wk',
+                          ),
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const GoalsScreen(),
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: c.border),
                 ListTile(
                   leading: Icon(
                     Icons.military_tech_rounded,
