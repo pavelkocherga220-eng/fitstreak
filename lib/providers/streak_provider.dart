@@ -544,13 +544,7 @@ class StreakNotifier extends Notifier<StreakState> {
       finishWorkout(
     int seconds,
     String note, {
-    final weeklyModeActive = state.goalConfig.streakMode == StreakMode.weekly;
-    final prevStreakBeforeWorkout = state.streakCount;
-    final prevWeekWorkouts = weeklyModeActive
-        ? goal_logic
-            .computeWeeklyProgress(state.sessions, state.goalConfig, DateTime.now())
-            .workoutsDone
-        : 0;    required String type,
+    required String type,
     bool isLesson = false,
     bool skippedAnyStep = false,
     String? title,
@@ -559,6 +553,13 @@ class StreakNotifier extends Notifier<StreakState> {
     int laps = 1,
     List<String> exerciseIds = const [],
   }) async {
+    final weeklyModeActive = state.goalConfig.streakMode == StreakMode.weekly;
+    final prevStreakBeforeWorkout = state.streakCount;
+    final prevWeekWorkouts = weeklyModeActive
+        ? goal_logic
+            .computeWeeklyProgress(state.sessions, state.goalConfig, DateTime.now())
+            .workoutsDone
+        : 0;
     _checkWeekReset();
     processGapIfNeeded();
     seconds = seconds.clamp(0, maxWorkoutSeconds);
