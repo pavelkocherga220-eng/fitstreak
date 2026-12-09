@@ -19,7 +19,8 @@ import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
-import 'quests_screen.dart';
+import '../widgets/muscle_map_widget.dart';
+import '../widgets/victory_story_card.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -641,10 +642,6 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       _leveledUp = result.leveledUp;
     });
     await _openPendingChests();
-    if (mounted &&
-        ref.read(streakProvider).dailyQuests.any((q) => !q.isCompleted)) {
-      await showDailyQuestsSheet(context);
-    }
   }
 
   Future<void> _openPendingChests() async {
@@ -1111,116 +1108,36 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   Widget _buildSummaryScreen() {
     final state = ref.watch(streakProvider);
     final s = AppStrings.of(context);
-    final c = context.appColors;
+    final course = widget.catalog.courses
+        .where((cr) => cr.lessons.any((l) => l.id == widget.lesson.id))
+        .firstOrNull;
+    final regions = MuscleMapAnalyzer.regionsForLesson(
+      widget.lesson,
+      widget.catalog,
+    );
+    final mins = _elapsedSeconds >= 60
+        ? (_elapsedSeconds / 60).round().clamp(1, 180)
+        : widget.lesson.estimatedMinutes;
+    final exCount = widget.lesson.steps.length;
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Center(
-                child: Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: c.success,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    color: Colors.white,
-                    size: 38,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                s.t('Тренировка завершена', 'Workout Complete'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${widget.lesson.title} · ${widget.lesson.estimatedMinutes} ${s.t('мин', 'min')}',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.textSecondary, fontSize: 14),
-              ),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  Expanded(
-                    child: _SummaryStatCard(
-                      icon: Icons.bolt_rounded,
-                      color: c.warning,
-                      value: '+$_earnedXp XP',
-                      label: s.t('Опыт', 'Experience Points'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _SummaryStatCard(
-                      icon: Icons.local_fire_department_rounded,
-                      color: c.primary,
-                      value: s.streakLong(
-                        state.streakCount,
-                        isWeekly: state.isWeeklyStreak,
-                      ),
-                      label: s.t('Стрик', 'Current Streak'),
-                    ),
-                  ),
-                ],
-              ),
-              if (_leveledUp) ...[
-                const SizedBox(height: 12),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  borderColor: c.success,
-                  backgroundColor: c.success.withValues(alpha: 0.1),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.trending_up_rounded, color: c.success),
-                      const SizedBox(width: 8),
-                      Text(
-                        s.t(
-                          'Новый уровень: ${ref.read(streakProvider.notifier).level}',
-                          'Level Up: ${ref.read(streakProvider.notifier).level}',
-                        ),
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const Spacer(),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(s.t('Готово', 'Done')),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return VictoryScreenBody(
+      streakCount: state.streakCount,
+      isWeeklyStreak: state.isWeeklyStreak,
+      title: widget.lesson.title,
+      subtitle: course != null
+          ? s.t('Курс «${course.title}» · Выполнено', '${course.title} · Completed')
+          : s.t('Урок завершён', 'Lesson completed'),
+      durationValue: s.t('$mins мин', '$mins min'),
+      xpValue: '+$_earnedXp XP',
+      thirdValue: s.t('$exCount упр.', '$exCount ex.'),
+      thirdLabel: s.t('Выполнено', 'Completed'),
+      activeRegions: regions,
+      leveledUp: _leveledUp,
+      currentLevel: ref.read(streakProvider.notifier).level,
+      onDone: (_, _) => Navigator.pop(context, true),
     );
   }
 }
-
 class _GlassCircleIconButton extends StatelessWidget {
   final IconData icon;
   final Color? iconColor;
@@ -1737,48 +1654,6 @@ class _DockPrimaryButton extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SummaryStatCard extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String value;
-  final String label;
-
-  const _SummaryStatCard({
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 26),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            style: TextStyle(
-              color: c.textPrimary,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: c.textSecondary, fontSize: 12),
-          ),
-        ],
       ),
     );
   }

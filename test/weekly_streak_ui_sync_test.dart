@@ -150,7 +150,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('0 нед.'), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
+      expect(find.text('НЕДЕЛЬ ПОДРЯД'), findsOneWidget);
       expect(find.textContaining('дн.'), findsNothing);
     });
 

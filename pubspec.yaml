@@ -59,6 +59,8 @@ dependencies:
   purchases_flutter: ^8.2.0
   google_mobile_ads: ^9.2.0
   in_app_review: ^2.0.9
+  share_plus: 10.1.4
+  path_provider: 2.1.5
 
 dev_dependencies:
   flutter_test:

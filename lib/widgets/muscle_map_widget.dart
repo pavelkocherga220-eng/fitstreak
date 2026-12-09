@@ -79,6 +79,23 @@ class MuscleMapAnalyzer {
     return result;
   }
 
+  static Set<MuscleRegion> regionsForWorkoutType(String workoutType) {
+    final t = workoutType.toLowerCase();
+    if (t.contains('кардио') || t.contains('cardio') || t.contains('бег') || t.contains('run')) {
+      return const {MuscleRegion.cardio, MuscleRegion.legs};
+    }
+    if (t.contains('йог') || t.contains('yoga') || t.contains('растяж') || t.contains('stretch') || t.contains('пилатес')) {
+      return const {MuscleRegion.back, MuscleRegion.core};
+    }
+    if (t.contains('спин') || t.contains('back')) {
+      return const {MuscleRegion.back, MuscleRegion.shoulders};
+    }
+    if (t.contains('ног') || t.contains('leg') || t.contains('ягодиц')) {
+      return const {MuscleRegion.legs, MuscleRegion.glutes};
+    }
+    return const {MuscleRegion.chest, MuscleRegion.core, MuscleRegion.legs};
+  }
+
   static Set<MuscleRegion> regionsForLesson(
     WorkoutLesson lesson,
     CourseCatalog catalog,

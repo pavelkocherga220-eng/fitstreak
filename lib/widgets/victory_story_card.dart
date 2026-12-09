@@ -1,0 +1,845 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../l10n/app_strings.dart';
+import '../services/storage_service.dart';
+import '../theme/app_theme.dart';
+import 'muscle_map_widget.dart';
+
+enum WorkoutEffort {
+  easy('easy'),
+  justRight('just_right'),
+  hard('hard');
+
+  final String id;
+  const WorkoutEffort(this.id);
+
+  static WorkoutEffort fromId(String? id) {
+    for (final e in WorkoutEffort.values) {
+      if (e.id == id) return e;
+    }
+    return WorkoutEffort.justRight;
+  }
+}
+
+/// Сохраняет последние 5 оценок нагрузки в Hive для мягкой адаптации темпа.
+class EffortTracker {
+  static const String _storageKey = 'recent_workout_efforts';
+  static const int _maxHistory = 5;
+
+  static Future<List<WorkoutEffort>> loadRecent() async {
+    if (!Hive.isBoxOpen(StorageService.boxName)) {
+      return const [];
+    }
+    try {
+      final box = Hive.box<dynamic>(StorageService.boxName);
+      final raw = (box.get(_storageKey) as List?) ?? const [];
+      return raw.map((e) => WorkoutEffort.fromId(e.toString())).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<List<WorkoutEffort>> record(WorkoutEffort effort) async {
+    final current = await loadRecent();
+    final updated = [...current, effort];
+    final trimmed = updated.length > _maxHistory
+        ? updated.sublist(updated.length - _maxHistory)
+        : updated;
+    if (Hive.isBoxOpen(StorageService.boxName)) {
+      try {
+        final box = Hive.box<dynamic>(StorageService.boxName);
+        await box.put(_storageKey, trimmed.map((e) => e.id).toList());
+      } catch (_) {}
+    }
+    return trimmed;
+  }
+
+  static bool shouldSuggestEasierPace(List<WorkoutEffort> recent) {
+    if (recent.length < 2) return false;
+    return recent[recent.length - 1] == WorkoutEffort.hard &&
+        recent[recent.length - 2] == WorkoutEffort.hard;
+  }
+}
+
+/// Карточка-постер победы в формате сторис (рендерится в PNG через RepaintBoundary).
+class VictoryStoryCard extends StatelessWidget {
+  final int streakCount;
+  final bool isWeeklyStreak;
+  final String title;
+  final String subtitle;
+  final String durationValue;
+  final String xpValue;
+  final String thirdValue;
+  final String thirdLabel;
+  final Set<MuscleRegion> activeRegions;
+
+  const VictoryStoryCard({
+    super.key,
+    required this.streakCount,
+    required this.isWeeklyStreak,
+    required this.title,
+    required this.subtitle,
+    required this.durationValue,
+    required this.xpValue,
+    required this.thirdValue,
+    required this.thirdLabel,
+    required this.activeRegions,
+  });
+
+  String _streakCaption(AppStrings s) {
+    if (isWeeklyStreak) {
+      if (s.isEn) return streakCount == 1 ? 'WEEK IN A ROW' : 'WEEKS IN A ROW';
+      final mod10 = streakCount % 10;
+      final mod100 = streakCount % 100;
+      if (mod10 == 1 && mod100 != 11) return 'НЕДЕЛЯ ПОДРЯД';
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+        return 'НЕДЕЛИ ПОДРЯД';
+      }
+      return 'НЕДЕЛЬ ПОДРЯД';
+    }
+    if (s.isEn) return streakCount == 1 ? 'DAY IN A ROW' : 'DAYS IN A ROW';
+    final mod10 = streakCount % 10;
+    final mod100 = streakCount % 100;
+    if (mod10 == 1 && mod100 != 11) return 'ДЕНЬ ПОДРЯД';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+      return 'ДНЯ ПОДРЯД';
+    }
+    return 'ДНЕЙ ПОДРЯД';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    const cardBgTop = Color(0xFF211A1B);
+    const cardBgBottom = Color(0xFF13161E);
+    const primary = AppColors.primary;
+    const success = AppColors.success;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [cardBgTop, cardBgBottom],
+        ),
+        border: Border.all(
+          color: primary.withValues(alpha: 0.65),
+          width: 1.4,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: primary.withValues(alpha: 0.18),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Верхняя строка брендинга
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.local_fire_department_rounded,
+                color: primary,
+                size: 14,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  s.t(
+                    'FITSTREAK · ТРЕНИРОВКА ЗАВЕРШЕНА',
+                    'FITSTREAK · WORKOUT COMPLETE',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: primary.withValues(alpha: 0.92),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // Крупная эмблема пламени + цифра серии
+          Center(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 112,
+                  height: 112,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        primary.withValues(alpha: 0.36),
+                        primary.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 98,
+                  color: primary.withValues(alpha: 0.85),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    '$streakCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 44,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                      letterSpacing: -1.5,
+                      shadows: [
+                        Shadow(
+                          color: Color(0x88000000),
+                          blurRadius: 12,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _streakCaption(s),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Color(0xFFFF8F6B),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.2,
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // Название тренировки + анатомическая мини-карта мышц
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: success,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 12.5,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              MuscleMapWidget(
+                activeRegions: activeRegions,
+                width: 68,
+                height: 96,
+                primaryGlow: primary,
+                secondaryGlow: success,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // Нижняя 3-колоночная панель итогов
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.10),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _CardMetric(
+                    icon: Icons.schedule_rounded,
+                    iconColor: const Color(0xFF94A3B8),
+                    value: durationValue,
+                    label: s.t('Время', 'Time'),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 30,
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+                Expanded(
+                  child: _CardMetric(
+                    icon: Icons.bolt_rounded,
+                    iconColor: primary,
+                    value: xpValue,
+                    valueColor: primary,
+                    label: s.t('Опыт', 'XP'),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  height: 30,
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+                Expanded(
+                  child: _CardMetric(
+                    icon: Icons.checklist_rounded,
+                    iconColor: success,
+                    value: thirdValue,
+                    label: thirdLabel,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CardMetric extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String value;
+  final Color? valueColor;
+  final String label;
+
+  const _CardMetric({
+    required this.icon,
+    required this.iconColor,
+    required this.value,
+    this.valueColor,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: iconColor),
+                const SizedBox(width: 4),
+                Text(
+                  value,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: valueColor ?? Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF94A3B8),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Полное тело экрана завершения тренировки:
+/// Карточка победы для сторис + чек-ин «Как ощущения?» + опциональная заметка + «Поделиться» и «Готово».
+class VictoryScreenBody extends StatefulWidget {
+  final int streakCount;
+  final bool isWeeklyStreak;
+  final String title;
+  final String subtitle;
+  final String durationValue;
+  final String xpValue;
+  final String thirdValue;
+  final String thirdLabel;
+  final Set<MuscleRegion> activeRegions;
+  final bool leveledUp;
+  final int currentLevel;
+  final bool showNoteField;
+  final void Function(String note, WorkoutEffort effort) onDone;
+
+  const VictoryScreenBody({
+    super.key,
+    required this.streakCount,
+    required this.isWeeklyStreak,
+    required this.title,
+    required this.subtitle,
+    required this.durationValue,
+    required this.xpValue,
+    required this.thirdValue,
+    required this.thirdLabel,
+    required this.activeRegions,
+    this.leveledUp = false,
+    this.currentLevel = 1,
+    this.showNoteField = false,
+    required this.onDone,
+  });
+
+  @override
+  State<VictoryScreenBody> createState() => _VictoryScreenBodyState();
+}
+
+class _VictoryScreenBodyState extends State<VictoryScreenBody> {
+  final GlobalKey _posterKey = GlobalKey();
+  WorkoutEffort _effort = WorkoutEffort.justRight;
+  String _note = '';
+  bool _showNoteInput = false;
+  bool _sharing = false;
+  bool _suggestEasierPace = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkEffortHistory();
+  }
+
+  Future<void> _checkEffortHistory() async {
+    final recent = await EffortTracker.loadRecent();
+    if (!mounted) return;
+    if (recent.isNotEmpty && recent.last == WorkoutEffort.hard) {
+      setState(() => _suggestEasierPace = true);
+    }
+  }
+
+  Future<void> _sharePoster() async {
+    if (_sharing) return;
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    HapticFeedback.mediumImpact();
+
+    if (kIsWeb) {
+      await Share.share(
+        s.t(
+          'FitStreak: ${widget.title} выполнена! Серия: ${widget.streakCount}',
+          'FitStreak: ${widget.title} complete! Streak: ${widget.streakCount}',
+        ),
+      );
+      return;
+    }
+
+    setState(() => _sharing = true);
+    try {
+      final boundary = _posterKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) return;
+
+      final image = await boundary.toImage(pixelRatio: 3.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return;
+
+      final bytes = byteData.buffer.asUint8List();
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}/fitstreak_victory_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await file.writeAsBytes(bytes, flush: true);
+
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: s.t(
+          'Тренировка в FitStreak выполнена! ${widget.xpValue}',
+          'Workout completed in FitStreak! ${widget.xpValue}',
+        ),
+      );
+    } catch (e) {
+      debugPrint('sharePoster error: $e');
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Не удалось подготовить карточку для отправки.',
+                'Could not prepare the share card.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  Future<void> _finish() async {
+    HapticFeedback.lightImpact();
+    await EffortTracker.record(_effort);
+    if (!mounted) return;
+    widget.onDone(_note.trim(), _effort);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
+    final showHardHint =
+        _effort == WorkoutEffort.hard && _suggestEasierPace;
+
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(
+        backgroundColor: c.bg,
+        leading: IconButton(
+          icon: Icon(Icons.close_rounded, color: c.textSecondary),
+          onPressed: _finish,
+        ),
+        title: Text(
+          'FitStreak',
+          style: TextStyle(
+            color: c.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 1. Постер для сторис (обёрнут в RepaintBoundary для PNG-рендера)
+              RepaintBoundary(
+                key: _posterKey,
+                child: VictoryStoryCard(
+                  streakCount: widget.streakCount,
+                  isWeeklyStreak: widget.isWeeklyStreak,
+                  title: widget.title,
+                  subtitle: widget.subtitle,
+                  durationValue: widget.durationValue,
+                  xpValue: widget.xpValue,
+                  thirdValue: widget.thirdValue,
+                  thirdLabel: widget.thirdLabel,
+                  activeRegions: widget.activeRegions,
+                ),
+              ),
+
+              if (widget.leveledUp) ...[
+                const SizedBox(height: 12),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  borderColor: c.success,
+                  backgroundColor: c.success.withValues(alpha: 0.10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.trending_up_rounded, color: c.success),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.t(
+                          'Новый уровень: ${widget.currentLevel}',
+                          'Level Up: ${widget.currentLevel}',
+                        ),
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 18),
+
+              // 2. Чек-ин «Как ощущения?»
+              Text(
+                s.t('Как ощущения?', 'How did it feel?'),
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _EffortPill(
+                      label: s.t('Легко', 'Easy'),
+                      selected: _effort == WorkoutEffort.easy,
+                      accent: const Color(0xFF38BDF8),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _effort = WorkoutEffort.easy);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _EffortPill(
+                      label: s.t('В самый раз', 'Just right'),
+                      selected: _effort == WorkoutEffort.justRight,
+                      accent: c.success,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _effort = WorkoutEffort.justRight);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _EffortPill(
+                      label: s.t('Тяжело', 'Tough'),
+                      selected: _effort == WorkoutEffort.hard,
+                      accent: c.warning,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _effort = WorkoutEffort.hard);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+
+              if (showHardHint) ...[
+                const SizedBox(height: 10),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  borderColor: c.warning.withValues(alpha: 0.45),
+                  backgroundColor: c.warning.withValues(alpha: 0.08),
+                  child: Row(
+                    children: [
+                      Icon(Icons.spa_outlined, color: c.warning, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.t(
+                            'В следующий раз попробуйте кнопку «Упростить» в программе урока — сохраним ритм без перегрузки.',
+                            'Next time try the "Simplify" button in the lesson briefing to stay consistent without burnout.',
+                          ),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // 3. Опциональная заметка (для свободной тренировки)
+              if (widget.showNoteField) ...[
+                const SizedBox(height: 14),
+                if (!_showNoteInput)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _showNoteInput = true),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: Icon(
+                        Icons.edit_note_rounded,
+                        color: c.textSecondary,
+                        size: 18,
+                      ),
+                      label: Text(
+                        s.t('Добавить заметку', 'Add a workout note'),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  TextField(
+                    onChanged: (v) => _note = v,
+                    maxLines: 2,
+                    minLines: 1,
+                    style: TextStyle(color: c.textPrimary, fontSize: 14),
+                    decoration: InputDecoration(
+                      prefixIcon: Icon(
+                        Icons.edit_note_rounded,
+                        color: c.textMuted,
+                        size: 20,
+                      ),
+                      hintText: s.t(
+                        'Добавить заметку (необязательно)...',
+                        'Add a quick note (optional)...',
+                      ),
+                    ),
+                  ),
+              ],
+
+              const SizedBox(height: 18),
+
+              // 4. Кнопки действий
+              ElevatedButton.icon(
+                onPressed: _sharing ? null : _sharePoster,
+                icon: _sharing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.ios_share_rounded, size: 19),
+                label: Text(s.t('Поделиться в сторис', 'Share to Stories')),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: _finish,
+                child: Text(s.t('Готово', 'Done')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EffortPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _EffortPill({
+    required this.label,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? accent : c.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? accent : c.border,
+            width: selected ? 1.5 : 1,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.30),
+                    blurRadius: 12,
+                  ),
+                ]
+              : null,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(Icons.check_rounded, color: Colors.white, size: 14),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: selected ? Colors.white : c.textSecondary,
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
