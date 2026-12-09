@@ -60,6 +60,7 @@ class WorkoutSummaryScreen extends ConsumerWidget {
       thirdValue: s.t('Свободная', 'Free'),
       thirdLabel: s.t('Формат', 'Mode'),
       activeRegions: regions,
+      workoutType: workoutType,
       showNoteField: true,
       onDone: (note, _) => Navigator.pop(context, note),
     );

@@ -98,7 +98,7 @@ void main() {
       expect(find.text('12'), findsOneWidget);
       expect(find.text('ДНЕЙ ПОДРЯД'), findsOneWidget);
       expect(find.text('Силовая'), findsOneWidget);
-      expect(find.byType(MuscleMapWidget), findsOneWidget);
+      expect(find.text('СЕРИЯ ПРОДОЛЖАЕТСЯ'), findsOneWidget);
       expect(find.text('Как ощущения?'), findsOneWidget);
       expect(find.text('Легко'), findsOneWidget);
       expect(find.text('В самый раз'), findsOneWidget);

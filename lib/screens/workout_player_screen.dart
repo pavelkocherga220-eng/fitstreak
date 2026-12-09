@@ -21,7 +21,6 @@ import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
-import '../widgets/muscle_map_widget.dart';
 import '../widgets/victory_story_card.dart';
 
 class _PlayerStep {
