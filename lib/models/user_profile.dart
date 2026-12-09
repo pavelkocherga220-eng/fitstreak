@@ -15,8 +15,11 @@ class UserProfile {
   /// Режим отсчёта стрика: 'daily' (ежедневно) или 'weekly' (понедельный план)
   final String streakMode;
 
-  /// Целевое количество тренировок в неделю (2–7)
+  /// Целевое количество тренировок в неделю (2–7) для понедельного режима
   final int weeklyWorkoutsTarget;
+
+  /// Первая цель дней подряд (7 / 14 / 30 / 60) для ежедневного режима
+  final int dailyStreakTarget;
 
   /// Пройден ли онбординг
   final bool onboardingCompleted;
@@ -28,6 +31,7 @@ class UserProfile {
     this.dailyMinutes = 5,
     this.streakMode = 'daily',
     this.weeklyWorkoutsTarget = 4,
+    this.dailyStreakTarget = 14,
     this.onboardingCompleted = false,
   });
 
@@ -53,6 +57,7 @@ class UserProfile {
     int? dailyMinutes,
     String? streakMode,
     int? weeklyWorkoutsTarget,
+    int? dailyStreakTarget,
     bool? onboardingCompleted,
   }) {
     return UserProfile(
@@ -63,6 +68,8 @@ class UserProfile {
       streakMode: streakMode ?? this.streakMode,
       weeklyWorkoutsTarget:
           (weeklyWorkoutsTarget ?? this.weeklyWorkoutsTarget).clamp(2, 7),
+      dailyStreakTarget:
+          (dailyStreakTarget ?? this.dailyStreakTarget).clamp(7, 60),
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
@@ -74,6 +81,7 @@ class UserProfile {
         'daily_minutes': dailyMinutes,
         'streak_mode': streakMode,
         'weekly_workouts_target': weeklyWorkoutsTarget,
+        'daily_streak_target': dailyStreakTarget,
         'onboarding_completed': onboardingCompleted,
       };
 
@@ -91,6 +99,8 @@ class UserProfile {
         weeklyWorkoutsTarget:
             ((json['weekly_workouts_target'] as num?)?.toInt() ?? 4)
                 .clamp(2, 7),
+        dailyStreakTarget:
+            ((json['daily_streak_target'] as num?)?.toInt() ?? 14).clamp(7, 60),
         onboardingCompleted: json['onboarding_completed'] as bool? ?? false,
       );
 }

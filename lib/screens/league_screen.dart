@@ -1,14 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
-class LeagueScreen extends ConsumerWidget {
+class LeagueScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
   final Color secondaryColor;
 
@@ -17,6 +19,22 @@ class LeagueScreen extends ConsumerWidget {
     required this.primaryColor,
     required this.secondaryColor,
   });
+
+  @override
+  ConsumerState<LeagueScreen> createState() => _LeagueScreenState();
+}
+
+class _LeagueScreenState extends ConsumerState<LeagueScreen> {
+  late final Stream<User?> _userStream;
+  bool _signingIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _userStream = Firebase.apps.isNotEmpty
+        ? AuthService().userStream
+        : Stream<User?>.value(null);
+  }
 
   List<LeagueDivision> _orderedDivisions(LeagueDivision current) {
     var first = current;
@@ -41,11 +59,45 @@ class LeagueScreen extends ConsumerWidget {
     return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
+  Future<void> _signInWithGoogle() async {
+    if (_signingIn) return;
+    setState(() => _signingIn = true);
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final creds = await AuthService().signInWithGoogle();
+      if (!mounted) return;
+      if (creds == null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Вход не выполнен. Попробуйте ещё раз.',
+                'Sign-in failed. Please try again.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      await ref.read(streakProvider.notifier).loadFromCloud();
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Вы вошли в лигу!', 'Welcome to the league!'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
-    final currentUser = FirebaseAuth.instance.currentUser;
     final state = ref.watch(streakProvider);
     final division = LeagueDivision.fromId(state.leagueDivision);
     final allDivisions = _orderedDivisions(division);
@@ -76,10 +128,13 @@ class LeagueScreen extends ConsumerWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak),
+                s.streakShort(
+                  state.streakCount,
+                  isWeekly: state.isWeeklyStreak,
+                ),
                 style: TextStyle(
                   color: c.textPrimary,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -90,7 +145,7 @@ class LeagueScreen extends ConsumerWidget {
                 '${state.weeklyXp} XP',
                 style: TextStyle(
                   color: c.textPrimary,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -109,7 +164,7 @@ class LeagueScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: AppCard(
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
               child: Column(
                 children: [
                   Row(
@@ -126,9 +181,9 @@ class LeagueScreen extends ConsumerWidget {
                         ),
                         if (i < allDivisions.length - 1)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 26),
+                            padding: const EdgeInsets.only(bottom: 24),
                             child: Icon(
-                              Icons.arrow_forward_rounded,
+                              Icons.chevron_right_rounded,
                               size: 14,
                               color: i < currentIndex ? c.success : c.textMuted,
                             ),
@@ -153,16 +208,16 @@ class LeagueScreen extends ConsumerWidget {
                         child: Text(
                           division.next != null
                               ? s.t(
-                                  '${division.title} · Топ-${LeagueDivision.promotionCount} → ${division.next!.title}',
-                                  '${division.localizedTitle(s)} · Top ${LeagueDivision.promotionCount} → ${division.next!.localizedTitle(s)}',
+                                  '${division.localizedShortTitle(s)} · Топ-${LeagueDivision.promotionCount} → ${division.next!.localizedShortTitle(s)}',
+                                  '${division.localizedShortTitle(s)} · Top ${LeagueDivision.promotionCount} → ${division.next!.localizedShortTitle(s)}',
                                 )
                               : s.t(
-                                  '${division.title} · Высший дивизион',
+                                  '${division.localizedTitle(s)} · Высший дивизион',
                                   '${division.localizedTitle(s)} · Top division',
                                 ),
                           style: TextStyle(
                             color: c.textPrimary,
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                           ),
                           maxLines: 1,
@@ -191,194 +246,290 @@ class LeagueScreen extends ConsumerWidget {
             ),
           ),
 
-          // Список лидеров
+          // Список лидеров или приглашение войти через Google
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('leaderboard')
-                  .orderBy('weekly_xp', descending: true)
-                  .limit(30)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  debugPrint('League stream error: ${snapshot.error}');
-                  return Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.cloud_off_rounded,
-                          size: 48,
-                          color: c.textMuted,
+            child: StreamBuilder<User?>(
+              stream: _userStream,
+              initialData: Firebase.apps.isNotEmpty
+                  ? FirebaseAuth.instance.currentUser
+                  : null,
+              builder: (context, authSnap) {
+                final currentUser = authSnap.data;
+                if (currentUser == null) {
+                  return Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                      child: AppCard(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: c.primary.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: c.primary.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.emoji_events_rounded,
+                                color: c.primary,
+                                size: 28,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              s.t(
+                                'Участвуйте в еженедельной лиге',
+                                'Join the Weekly League',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              s.t(
+                                'Войдите через Google, чтобы копить XP недели, соревноваться с другими атлетами и подниматься в Алмазную лигу.',
+                                'Sign in with Google to earn weekly XP, compete with other athletes, and climb to Diamond League.',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 13.5,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: _signingIn ? null : _signInWithGoogle,
+                                icon: _signingIn
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.login_rounded, size: 20),
+                                label: Text(
+                                  s.t(
+                                    'Войти через Google',
+                                    'Sign in with Google',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          s.t(
-                            'Не удалось загрузить лигу.\nПроверьте подключение к интернету.',
-                            'Failed to load leaderboard.\nCheck your internet connection.',
-                          ),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        s.t(
-                          'Пока нет участников.\nНачните тренироваться и станьте первым!',
-                          'No participants yet.\nStart training to take the first spot!',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: c.textSecondary, fontSize: 14),
                       ),
                     ),
                   );
                 }
 
-                final users = snapshot.data!.docs;
-
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: users.length,
-                  itemBuilder: (context, index) {
-                    final data = users[index].data() as Map<String, dynamic>;
-                    final isMe =
-                        currentUser != null &&
-                        users[index].id == currentUser.uid;
-                    final zone = division.zoneForRank(index, users.length);
-
-                    final name =
-                        (data['user_name'] as String? ??
-                        s.t('Атлет', 'Athlete'));
-                    final xp = (data['weekly_xp'] as num?)?.toInt() ?? 0;
-
-                    final isPromotion = zone == LeagueZone.promotion;
-                    final isDemotion = zone == LeagueZone.demotion;
-
-                    final rankColor = isMe
-                        ? c.primary
-                        : (isPromotion
-                              ? c.success
-                              : (isDemotion ? c.danger : c.textSecondary));
-
-                    final borderColor = isMe
-                        ? c.primary
-                        : (isPromotion
-                              ? c.success.withValues(alpha: 0.35)
-                              : (isDemotion
-                                    ? c.danger.withValues(alpha: 0.35)
-                                    : c.border));
-
-                    return Column(
-                      children: [
-                        if (index == 0 && division.next != null)
-                          _ZoneBanner(
-                            text: s.t(
-                              'Зона повышения (Топ-${LeagueDivision.promotionCount})',
-                              'Promotion Zone (Top ${LeagueDivision.promotionCount})',
+                return StreamBuilder<QuerySnapshot>(
+                  stream: FirebaseFirestore.instance
+                      .collection('leaderboard')
+                      .orderBy('weekly_xp', descending: true)
+                      .limit(30)
+                      .snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      debugPrint('League stream error: ${snapshot.error}');
+                      return Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.cloud_off_rounded,
+                              size: 48,
+                              color: c.textMuted,
                             ),
-                            icon: Icons.arrow_drop_up_rounded,
-                            color: c.success,
-                          ),
-                        if (division.previous != null &&
-                            users.length >= 10 &&
-                            index ==
-                                users.length - LeagueDivision.demotionCount)
-                          _ZoneBanner(
-                            text: s.t('Зона вылета', 'Demotion Zone'),
-                            icon: Icons.arrow_drop_down_rounded,
-                            color: c.danger,
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: AppCard(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
+                            const SizedBox(height: 12),
+                            Text(
+                              s.t(
+                                'Не удалось загрузить лигу.\nПроверьте подключение к интернету.',
+                                'Failed to load leaderboard.\nCheck your internet connection.',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 14,
+                              ),
                             ),
-                            borderColor: borderColor,
-                            backgroundColor: isMe
-                                ? c.primary.withValues(alpha: 0.08)
-                                : c.surface,
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 26,
-                                  child: Text(
-                                    '${index + 1}',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: rankColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: isMe ? c.primary : c.surfaceElevated,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Text(
-                                    _initials(name),
-                                    style: TextStyle(
-                                      color: isMe
-                                          ? Colors.white
-                                          : c.textPrimary,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    isMe
-                                        ? s.t('$name (вы)', '$name (You)')
-                                        : name,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontWeight: isMe
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      fontSize: 15,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '$xp XP',
-                                  style: TextStyle(
-                                    color: isMe ? c.primary : c.textSecondary,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
+                          ],
+                        ),
+                      );
+                    }
+
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+
+                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: Text(
+                            s.t(
+                              'Пока нет участников.\nНачните тренироваться и станьте первым!',
+                              'No participants yet.\nStart training to take the first spot!',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 14,
                             ),
                           ),
                         ),
-                      ],
+                      );
+                    }
+
+                    final users = snapshot.data!.docs;
+
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      itemCount: users.length,
+                      itemBuilder: (context, index) {
+                        final data =
+                            users[index].data() as Map<String, dynamic>;
+                        final isMe = users[index].id == currentUser.uid;
+                        final zone = division.zoneForRank(index, users.length);
+
+                        final name =
+                            (data['user_name'] as String? ??
+                            s.t('Атлет', 'Athlete'));
+                        final xp = (data['weekly_xp'] as num?)?.toInt() ?? 0;
+
+                        final isPromotion = zone == LeagueZone.promotion;
+                        final isDemotion = zone == LeagueZone.demotion;
+
+                        final rankColor = isMe
+                            ? c.primary
+                            : (isPromotion
+                                  ? c.success
+                                  : (isDemotion ? c.danger : c.textSecondary));
+
+                        final borderColor = isMe
+                            ? c.primary
+                            : (isPromotion
+                                  ? c.success.withValues(alpha: 0.35)
+                                  : (isDemotion
+                                        ? c.danger.withValues(alpha: 0.35)
+                                        : c.border));
+
+                        return Column(
+                          children: [
+                            if (index == 0 && division.next != null)
+                              _ZoneBanner(
+                                text: s.t(
+                                  'Зона повышения (Топ-${LeagueDivision.promotionCount})',
+                                  'Promotion Zone (Top ${LeagueDivision.promotionCount})',
+                                ),
+                                icon: Icons.arrow_drop_up_rounded,
+                                color: c.success,
+                              ),
+                            if (division.previous != null &&
+                                users.length >= 10 &&
+                                index ==
+                                    users.length - LeagueDivision.demotionCount)
+                              _ZoneBanner(
+                                text: s.t('Зона вылета', 'Demotion Zone'),
+                                icon: Icons.arrow_drop_down_rounded,
+                                color: c.danger,
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: AppCard(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
+                                ),
+                                borderColor: borderColor,
+                                backgroundColor: isMe
+                                    ? c.primary.withValues(alpha: 0.08)
+                                    : c.surface,
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 26,
+                                      child: Text(
+                                        '${index + 1}',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: rankColor,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: isMe
+                                            ? c.primary
+                                            : c.surfaceElevated,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Text(
+                                        _initials(name),
+                                        style: TextStyle(
+                                          color: isMe
+                                              ? Colors.white
+                                              : c.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        isMe
+                                            ? s.t('$name (вы)', '$name (You)')
+                                            : name,
+                                        style: TextStyle(
+                                          color: c.textPrimary,
+                                          fontWeight: isMe
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          fontSize: 15,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '$xp XP',
+                                      style: TextStyle(
+                                        color: isMe
+                                            ? c.primary
+                                            : c.textSecondary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     );
                   },
                 );
@@ -418,30 +569,32 @@ class _DivisionStep extends StatelessWidget {
       children: [
         if (isCurrent)
           Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            margin: const EdgeInsets.only(bottom: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             decoration: BoxDecoration(
               color: c.primary,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              s.t('ТЕКУЩАЯ', 'CURRENT'),
+              s.t('ВЫ', 'YOU'),
+              maxLines: 1,
+              softWrap: false,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 8,
+                fontSize: 9,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
+                letterSpacing: 0.6,
               ),
             ),
           )
         else
-          const SizedBox(height: 18),
+          const SizedBox(height: 19),
         Stack(
           clipBehavior: Clip.none,
           children: [
             Container(
-              width: isCurrent ? 42 : 36,
-              height: isCurrent ? 42 : 36,
+              width: isCurrent ? 40 : 34,
+              height: isCurrent ? 40 : 34,
               decoration: BoxDecoration(
                 color: isCurrent
                     ? division.color.withValues(alpha: 0.16)
@@ -454,7 +607,7 @@ class _DivisionStep extends StatelessWidget {
               ),
               child: Icon(
                 Icons.shield_rounded,
-                size: isCurrent ? 22 : 18,
+                size: isCurrent ? 20 : 17,
                 color: badgeColor,
               ),
             ),
@@ -463,15 +616,15 @@ class _DivisionStep extends StatelessWidget {
                 right: -3,
                 bottom: -3,
                 child: Container(
-                  width: 15,
-                  height: 15,
+                  width: 14,
+                  height: 14,
                   decoration: BoxDecoration(
                     color: c.success,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.check_rounded,
-                    size: 10,
+                    size: 9,
                     color: Colors.white,
                   ),
                 ),
@@ -481,41 +634,48 @@ class _DivisionStep extends StatelessWidget {
                 right: -3,
                 bottom: -3,
                 child: Container(
-                  width: 15,
-                  height: 15,
+                  width: 14,
+                  height: 14,
                   decoration: BoxDecoration(
                     color: c.surface,
                     shape: BoxShape.circle,
                     border: Border.all(color: c.border),
                   ),
-                  child: Icon(Icons.lock_rounded, size: 9, color: c.textMuted),
+                  child: Icon(Icons.lock_rounded, size: 8, color: c.textMuted),
                 ),
               ),
           ],
         ),
         const SizedBox(height: 6),
-        Text(
-          division.localizedShortTitle(s),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: isCurrent ? c.textPrimary : c.textSecondary,
-            fontSize: 11,
-            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            division.localizedShortTitle(s),
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              color: isCurrent ? c.textPrimary : c.textSecondary,
+              fontSize: 11,
+              fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
-        Text(
-          isCurrent
-              ? s.t('Вы здесь', 'You')
-              : (isCompleted
-                    ? s.t('Пройдена', 'Done')
-                    : (isNext ? s.t('Далее', 'Next') : s.t('Цель', 'Goal'))),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: isCurrent ? c.primary : c.textMuted,
-            fontSize: 9,
-            fontWeight: FontWeight.w600,
+        const SizedBox(height: 1),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            isCurrent
+                ? s.t('Здесь', 'Here')
+                : (isCompleted
+                      ? s.t('Пройдена', 'Done')
+                      : (isNext ? s.t('Далее', 'Next') : s.t('Цель', 'Goal'))),
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              color: isCurrent ? c.primary : c.textMuted,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],

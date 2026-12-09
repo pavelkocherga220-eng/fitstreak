@@ -27,6 +27,7 @@ class GoalConfig {
   final StreakMode streakMode;
   final int weeklyWorkoutsTarget;
   final int weeklyMinutesTarget;
+  final int dailyStreakTarget;
   final Set<String> claimedWeeklyKeys;
   final Set<String> claimedMonthlyKeys;
   final Set<int> claimedDailyMilestones;
@@ -36,6 +37,7 @@ class GoalConfig {
     this.streakMode = StreakMode.daily,
     this.weeklyWorkoutsTarget = 4,
     this.weeklyMinutesTarget = 60,
+    this.dailyStreakTarget = 7,
     this.claimedWeeklyKeys = const {},
     this.claimedMonthlyKeys = const {},
     this.claimedDailyMilestones = const {},
@@ -49,6 +51,7 @@ class GoalConfig {
     StreakMode? streakMode,
     int? weeklyWorkoutsTarget,
     int? weeklyMinutesTarget,
+    int? dailyStreakTarget,
     Set<String>? claimedWeeklyKeys,
     Set<String>? claimedMonthlyKeys,
     Set<int>? claimedDailyMilestones,
@@ -60,6 +63,8 @@ class GoalConfig {
           (weeklyWorkoutsTarget ?? this.weeklyWorkoutsTarget).clamp(2, 7),
       weeklyMinutesTarget:
           (weeklyMinutesTarget ?? this.weeklyMinutesTarget).clamp(20, 300),
+      dailyStreakTarget:
+          (dailyStreakTarget ?? this.dailyStreakTarget).clamp(7, 60),
       claimedWeeklyKeys: _capRecentKeys(
         claimedWeeklyKeys ?? this.claimedWeeklyKeys,
         maxClaimedWeeklyKeys,
@@ -79,6 +84,7 @@ class GoalConfig {
         'streak_mode': streakMode.id,
         'weekly_workouts_target': weeklyWorkoutsTarget,
         'weekly_minutes_target': weeklyMinutesTarget,
+        'daily_streak_target': dailyStreakTarget,
         'claimed_weekly_keys': claimedWeeklyKeys.toList(),
         'claimed_monthly_keys': claimedMonthlyKeys.toList(),
         'claimed_daily_milestones': claimedDailyMilestones.toList(),
@@ -105,6 +111,8 @@ class GoalConfig {
       weeklyMinutesTarget:
           ((json['weekly_minutes_target'] as num?)?.toInt() ?? 60)
               .clamp(20, 300),
+      dailyStreakTarget:
+          ((json['daily_streak_target'] as num?)?.toInt() ?? 7).clamp(7, 60),
       claimedWeeklyKeys: _capRecentKeys(weeklyKeys, maxClaimedWeeklyKeys),
       claimedMonthlyKeys: _capRecentKeys(monthlyKeys, maxClaimedMonthlyKeys),
       claimedDailyMilestones: dailyMilestones,

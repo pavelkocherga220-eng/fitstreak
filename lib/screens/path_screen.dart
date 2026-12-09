@@ -19,11 +19,13 @@ import 'workout_player_screen.dart';
 class PathScreen extends ConsumerWidget {
   final Color primaryColor;
   final Color secondaryColor;
+  final VoidCallback? onOpenGoals;
 
   const PathScreen({
     super.key,
     required this.primaryColor,
     required this.secondaryColor,
+    this.onOpenGoals,
   });
 
   void _openLesson(
@@ -468,22 +470,42 @@ class PathScreen extends ConsumerWidget {
               state.streakCount,
               isWeekly: state.isWeeklyStreak,
             ),
+            onTap: onOpenGoals,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           _StatChip(
             icon: Icons.diamond_rounded,
             color: const Color(0xFF38BDF8),
             value: '${state.crystals}',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const ShopScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                ),
+              ),
+            ),
           ),
           if (state.streakFreezes > 0) ...[
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             _StatChip(
               icon: Icons.ac_unit_rounded,
-              color: const Color(0xFF38BDF8),
+              color: const Color(0xFFA5F3FC),
               value: '${state.streakFreezes}',
+              tintedBg: const Color(0xFF38BDF8).withValues(alpha: 0.12),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ShopScreen(
+                    primaryColor: AppColors.primary,
+                    secondaryColor: AppColors.success,
+                  ),
+                ),
+              ),
             ),
           ],
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -537,54 +559,76 @@ class PathScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
             children: [
-              // 1. Компактная 1-строчная шапка курса (тап открывает выбор курса)
+              // 1. Компактная шапка курса (полное название без обрезки + тонкая полоса прогресса)
               InkWell(
                 onTap: () =>
                     _showCoursePicker(context, ref, catalog, course.id),
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Flexible(
-                        child: Text(
-                          course.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    course.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: c.textSecondary,
+                                  size: 22,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.success.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: c.success.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              '${(ratio * 100).round()}%',
+                              style: TextStyle(
+                                color: c.success,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: c.textSecondary,
-                        size: 22,
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.success.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: c.success.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Text(
-                          '${(ratio * 100).round()}%',
-                          style: TextStyle(
-                            color: c.success,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 3,
+                          backgroundColor: c.surfaceElevated,
+                          valueColor: AlwaysStoppedAnimation<Color>(c.success),
                         ),
                       ),
                     ],
@@ -781,17 +825,34 @@ class _HeroLessonCoverCard extends StatelessWidget {
               ),
             ),
             child: Center(
-              child: firstExerciseId != null
-                  ? ExerciseVisual(
-                      exerciseId: firstExerciseId!,
-                      accentColor: accent,
-                      isAnimating: false,
-                      circular: true,
-                      size: 168,
-                      backgroundColor: ExerciseVisual.studioBackdrop,
-                      fallback: _CoverFallbackIcon(accent: accent),
-                    )
-                  : _CoverFallbackIcon(accent: accent),
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.55),
+                    width: 2.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: accent.withValues(alpha: isDark ? 0.28 : 0.16),
+                      blurRadius: 24,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: firstExerciseId != null
+                    ? ExerciseVisual(
+                        exerciseId: firstExerciseId!,
+                        accentColor: accent,
+                        isAnimating: false,
+                        circular: true,
+                        size: 162,
+                        backgroundColor: ExerciseVisual.studioBackdrop,
+                        fallback: _CoverFallbackIcon(accent: accent),
+                      )
+                    : _CoverFallbackIcon(accent: accent),
+              ),
             ),
           ),
 
@@ -905,30 +966,52 @@ class _StatChip extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String value;
+  final Color? tintedBg;
+  final VoidCallback? onTap;
 
   const _StatChip({
     required this.icon,
     required this.color,
     required this.value,
+    this.tintedBg,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: color, size: 18),
-        const SizedBox(width: 4),
-        Text(
-          value,
-          style: TextStyle(
-            color: c.textPrimary,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
+    final content = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: tintedBg != null ? 8 : 4,
+        vertical: 4,
+      ),
+      decoration: tintedBg != null
+          ? BoxDecoration(
+              color: tintedBg,
+              borderRadius: BorderRadius.circular(10),
+            )
+          : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 17),
+          const SizedBox(width: 4),
+          Text(
+            value,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: content,
     );
   }
 }

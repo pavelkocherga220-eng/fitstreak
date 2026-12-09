@@ -6,14 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../l10n/app_strings.dart';
-import '../logic/streak_logic.dart' as logic;
 import '../models/achievement.dart';
 import '../models/app_theme.dart';
 import '../models/custom_interval.dart';
-import '../models/daily_quest.dart';
 import '../models/streak_state.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
@@ -21,9 +20,7 @@ import '../theme/app_theme.dart';
 import '../widgets/active_workout_panel.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/widget_ui.dart';
-import '../widgets/workout_heatmap.dart';
 import 'analytics_screen.dart';
-import 'quests_screen.dart';
 import 'workout_player_screen.dart';
 import 'workout_summary_screen.dart';
 
@@ -67,15 +64,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   int _intervalRounds = 8;
   List<IntervalPhase> _activePhases = const [];
 
-  final List<String> _weekDays = const [
-    'Пн',
-    'Вт',
-    'Ср',
-    'Чт',
-    'Пт',
-    'Сб',
-    'Вс',
-  ];
 
   @override
   void initState() {
@@ -305,10 +293,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     }
 
     await _openPendingChests();
-    if (mounted &&
-        ref.read(streakProvider).dailyQuests.any((q) => !q.isCompleted)) {
-      await showDailyQuestsSheet(context);
-    }
   }
 
   Future<void> _openPendingChests() async {
@@ -612,29 +596,47 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     final notifier = ref.read(streakProvider.notifier);
 
     if (!kIsWeb) {
+      void pushHomeWidget(StreakState fullState, bool isDarkTheme) {
+        HomeWidget.renderFlutterWidget(
+              FitStreakWidgetUI(
+                state: fullState,
+                primaryColor: AppColors.primary,
+                isDark: isDarkTheme,
+              ),
+              logicalSize: const Size(800, 400),
+              key: 'widget_image',
+            )
+            .then((_) {
+              HomeWidget.updateWidget(
+                name: 'FitStreakWidget',
+                androidName: 'FitStreakWidget',
+              );
+            })
+            .catchError((e) => debugPrint('Widget error: $e'));
+      }
+
       ref.listen(
         streakProvider.select(
-          (st) => (st.userName, st.streakCount, st.crystals, st.avatarIndex),
+          (st) => (
+            st.userName,
+            st.streakCount,
+            st.crystals,
+            st.avatarIndex,
+            st.selectedWorkoutType,
+            st.goalConfig.streakMode,
+            st.sessions.length,
+          ),
         ),
-        (previous, next) {
-          final fullState = ref.read(streakProvider);
-          HomeWidget.renderFlutterWidget(
-                FitStreakWidgetUI(
-                  state: fullState,
-                  primaryColor: AppColors.primary,
-                  isDark: context.isDarkTheme,
-                ),
-                logicalSize: const Size(800, 400),
-                key: 'widget_image',
-              )
-              .then((_) {
-                HomeWidget.updateWidget(
-                  name: 'FitStreakWidget',
-                  androidName: 'FitStreakWidget',
-                );
-              })
-              .catchError((e) => debugPrint('Widget error: $e'));
-        },
+        (_, _) => pushHomeWidget(ref.read(streakProvider), context.isDarkTheme),
+      );
+      ref.listen(
+        localeProvider,
+        (_, _) => pushHomeWidget(ref.read(streakProvider), context.isDarkTheme),
+      );
+      ref.listen(
+        themeModeProvider,
+        (_, nextMode) =>
+            pushHomeWidget(ref.read(streakProvider), nextMode == ThemeMode.dark),
       );
     }
 
@@ -711,7 +713,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
 
               // Активный таймер или экран готовности
               if (_isWorkoutActive)
@@ -724,55 +726,67 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 )
               else ...[
                 Center(
-                  child: Container(
-                    width: 240,
-                    height: 240,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: c.surface,
-                      border: Border.all(color: c.border, width: 8),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _formatPreviewTime(),
-                          style: TextStyle(
-                            fontSize: 52,
-                            fontWeight: FontWeight.w700,
-                            color: c.textPrimary,
-                            letterSpacing: -1.5,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                  child: InkWell(
+                    onTap: _startWorkout,
+                    customBorder: const CircleBorder(),
+                    child: Container(
+                      width: 204,
+                      height: 204,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.surface,
+                        border: Border.all(
+                          color: c.primary.withValues(alpha: 0.32),
+                          width: 6,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          isClassic
-                              ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
-                              : s.t(
-                                  '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
-                                  '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
-                                ),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: c.textMuted,
-                            letterSpacing: 1.0,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _formatPreviewTime(),
+                            style: TextStyle(
+                              fontSize: 46,
+                              fontWeight: FontWeight.w700,
+                              color: c.textPrimary,
+                              letterSpacing: -1.4,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Text(
+                            isClassic
+                                ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
+                                : s.t(
+                                    '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
+                                    '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
+                                  ),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.textMuted,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
 
                 if (!isClassic) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
                   Center(
                     child: TextButton.icon(
                       onPressed: _showIntervalSettingsSheet,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
                       icon: Icon(
                         Icons.tune_rounded,
-                        size: 18,
+                        size: 17,
                         color: c.primary,
                       ),
                       label: Text(
@@ -780,13 +794,14 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                         style: TextStyle(
                           color: c.primary,
                           fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
                         ),
                       ),
                     ),
                   ),
                 ],
 
-                const SizedBox(height: 28),
+                const SizedBox(height: 18),
 
                 // Выбор направления тренировки
                 Wrap(
@@ -798,6 +813,9 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                       final selected = state.selectedWorkoutType == type;
                       return InkWell(
                         onTap: () => notifier.selectWorkoutType(type),
+                        onLongPress: state.customWorkoutTypes.contains(type)
+                            ? () => _confirmRemoveCustomWorkoutType(type)
+                            : null,
                         borderRadius: BorderRadius.circular(AppRadius.badge),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -850,7 +868,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                   ],
                 ),
 
-                const SizedBox(height: 28),
+                const SizedBox(height: 20),
 
                 ElevatedButton(
                   onPressed: _startWorkout,
@@ -859,12 +877,14 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: _launchQuickTwoMinute,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
                   icon: Icon(Icons.bolt_rounded, color: c.warning, size: 18),
                   label: Text(
-                    s.t(
-                      'Быстрая 2-минутная разминка',
-                      'Quick 2-Minute Warm-Up',
-                    ),
+                    s.t('Быстрая 2-минутка', 'Quick 2-Min Warm-Up'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],

@@ -1,24 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:fitstreak/models/streak_state.dart';
+import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/paywall_screen.dart';
 import 'package:fitstreak/services/subscription_service.dart';
+import 'package:fitstreak/theme/app_theme.dart';
+
+class _TestCustomTypeNotifier extends StreakNotifier {
+  final StreakState _initial;
+  _TestCustomTypeNotifier(this._initial);
+
+  @override
+  StreakState build() => _initial;
+
+  @override
+  Future<void> saveAll({bool cloud = true}) async {}
+}
 
 void main() {
   group('SubscriptionState', () {
-    test('по умолчанию isPro=false, copyWith обновляет поля', () {
+    test('по умолчанию isPro=false, copyWith обновляет поля и store prices', () {
       const s = SubscriptionState();
       expect(s.isPro, isFalse);
       expect(s.isLoading, isFalse);
 
-      final pro = s.copyWith(isPro: true, isConfigured: true);
+      final pro = s.copyWith(
+        isPro: true,
+        isConfigured: true,
+        yearlyPrice: '\$19.99',
+        monthlyPrice: '\$3.99',
+      );
       expect(pro.isPro, isTrue);
       expect(pro.isConfigured, isTrue);
+      expect(pro.yearlyPrice, '\$19.99');
+      expect(pro.monthlyPrice, '\$3.99');
     });
   });
 
-  group('PaywallScreen', () {
-    testWidgets('показывает планы и переключает текст кнопки с годового на месячный',
+  group('PaywallScreen RU + EN + Light/Dark', () {
+    testWidgets('RU: показывает планы и переключает кнопку с годового на месячный',
         (tester) async {
       tester.view.physicalSize = const Size(430, 932);
       tester.view.devicePixelRatio = 1.0;
@@ -26,9 +49,17 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        const ProviderScope(
+        ProviderScope(
           child: MaterialApp(
-            home: PaywallScreen(primaryColor: Colors.orange),
+            locale: const Locale('ru'),
+            supportedLocales: const [Locale('ru'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: AppTheme.dark(),
+            home: const PaywallScreen(primaryColor: AppColors.primary),
           ),
         ),
       );
@@ -40,6 +71,67 @@ void main() {
       await tester.pump();
 
       expect(find.text('Оформить FitStreak Pro'), findsOneWidget);
+    });
+
+    testWidgets('EN + Light theme: отображает английский Paywall без русских строк',
+        (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: const [Locale('ru'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: AppTheme.light(),
+            home: const PaywallScreen(primaryColor: AppColors.primary),
+          ),
+        ),
+      );
+
+      expect(find.text('FitStreak Pro'), findsOneWidget);
+      expect(find.text('Try 7 days free'), findsOneWidget);
+      expect(find.text('Restore'), findsOneWidget);
+      expect(find.text('Annual Plan'), findsOneWidget);
+      expect(find.text('Monthly Plan'), findsOneWidget);
+      expect(find.textContaining('₽'), findsNothing);
+
+      await tester.tap(find.text('Monthly Plan'));
+      await tester.pump();
+
+      expect(find.text('Subscribe to FitStreak Pro'), findsOneWidget);
+    });
+  });
+
+  group('removeCustomWorkoutType', () {
+    test('удаляет кастомный тип и откатывает выбранный тип на дефолтный', () {
+      final container = ProviderContainer(
+        overrides: [
+          streakProvider.overrideWith(
+            () => _TestCustomTypeNotifier(
+              const StreakState(
+                selectedWorkoutType: 'Пилатес',
+                customWorkoutTypes: {'Пилатес'},
+                workoutTypeCounts: {'Пилатес': 0},
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(streakProvider.notifier).removeCustomWorkoutType('Пилатес');
+      final st = container.read(streakProvider);
+      expect(st.customWorkoutTypes.contains('Пилатес'), isFalse);
+      expect(st.selectedWorkoutType, 'Силовая');
+      expect(st.workoutTypeCounts.containsKey('Пилатес'), isFalse);
     });
   });
 }

@@ -1,122 +1,7 @@
-// ignore_for_file: unused_element
 part of 'home_screen.dart';
 
-// Экспорт, импорт и свои типы тренировок (полная локализация RU / EN).
+// Добавление и удаление пользовательских типов тренировок (RU/EN + AppTheme).
 extension _HomeData on _StreakHomeScreenState {
-  Future<void> _exportData() async {
-    final s = AppStrings.of(context);
-    final c = context.appColors;
-    final jsonString = ref.read(streakProvider.notifier).exportJson();
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final controller = TextEditingController(text: jsonString);
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: c.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: c.border),
-        ),
-        title: Text(
-          s.t('Экспорт данных', 'Export data'),
-          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
-        ),
-        content: TextField(
-          readOnly: true,
-          maxLines: 8,
-          controller: controller,
-          style: TextStyle(color: c.success, fontSize: 11),
-        ),
-        actions: [
-          TextButton(
-            child: Text(s.t('Копировать', 'Copy')),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: jsonString));
-              if (!dialogCtx.mounted) return;
-              Navigator.pop(dialogCtx);
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text(s.t('Бэкап скопирован', 'Backup copied')),
-                ),
-              );
-            },
-          ),
-          ElevatedButton(
-            child: Text(s.t('Закрыть', 'Close')),
-            onPressed: () => Navigator.pop(dialogCtx),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-  }
-
-  Future<void> _importDataDialog() async {
-    final s = AppStrings.of(context);
-    final c = context.appColors;
-    final importController = TextEditingController();
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: c.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: c.border),
-        ),
-        title: Text(
-          s.t('Импорт данных', 'Import data'),
-          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
-        ),
-        content: TextField(
-          controller: importController,
-          maxLines: 8,
-          style: TextStyle(color: c.textPrimary, fontSize: 11),
-          decoration: InputDecoration(
-            hintText: s.t('Вставьте JSON...', 'Paste JSON...'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            child: Text(s.t('Отмена', 'Cancel')),
-            onPressed: () => Navigator.pop(dialogCtx),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: c.danger),
-            child: Text(s.t('Восстановить', 'Restore')),
-            onPressed: () async {
-              try {
-                await ref
-                    .read(streakProvider.notifier)
-                    .importJson(importController.text);
-                if (!dialogCtx.mounted) return;
-                Navigator.pop(dialogCtx);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      s.t('Данные восстановлены', 'Data restored'),
-                    ),
-                  ),
-                );
-              } catch (_) {
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(s.t('Ошибка импорта', 'Import failed')),
-                  ),
-                );
-              }
-            },
-          ),
-        ],
-      ),
-    );
-    importController.dispose();
-  }
-
   Future<void> _showAddCustomWorkoutDialog() async {
     final s = AppStrings.of(context);
     final c = context.appColors;
@@ -160,5 +45,45 @@ extension _HomeData on _StreakHomeScreenState {
       ),
     );
     controller.dispose();
+  }
+
+  Future<void> _confirmRemoveCustomWorkoutType(String type) async {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: c.border),
+        ),
+        title: Text(
+          s.t('Удалить «$type»?', 'Delete "$type"?'),
+          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          s.t(
+            'Направление исчезнет из списка выбора, но история прошлых тренировок сохранится.',
+            'This type will be removed from the picker, while past workout history stays intact.',
+          ),
+          style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text(s.t('Отмена', 'Cancel')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: c.danger),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: Text(s.t('Удалить', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      ref.read(streakProvider.notifier).removeCustomWorkoutType(type);
+    }
   }
 }

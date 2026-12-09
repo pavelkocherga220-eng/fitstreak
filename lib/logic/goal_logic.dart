@@ -137,6 +137,11 @@ DailyMilestoneProgress activeDailyMilestone(
     if (m.canClaim) return m;
   }
   for (final m in all) {
+    if (m.milestone.days == config.dailyStreakTarget && !m.isClaimed) {
+      return m;
+    }
+  }
+  for (final m in all) {
     if (!m.isClaimed) return m;
   }
   return all.last;

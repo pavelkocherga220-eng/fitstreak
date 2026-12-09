@@ -192,9 +192,10 @@ class _MainShellState extends ConsumerState<MainShell> {
       body: IndexedStack(
         index: _tabIndex,
         children: [
-          const PathScreen(
+          PathScreen(
             primaryColor: AppColors.primary,
             secondaryColor: AppColors.success,
+            onOpenGoals: () => setState(() => _tabIndex = 2),
           ),
           StreakHomeScreen(
             currentTheme: widget.currentTheme,

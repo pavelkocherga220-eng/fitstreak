@@ -12,9 +12,8 @@ import '../services/notification_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
-import '../models/goal_config.dart';
 import 'achievements_screen.dart';
-import 'goals_screen.dart';
+import 'analytics_screen.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
@@ -605,6 +604,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       Expanded(
                         child: AppCard(
                           padding: const EdgeInsets.all(14),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AnalyticsScreen(),
+                            ),
+                          ),
                           child: Row(
                             children: [
                               Expanded(
@@ -644,6 +649,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       Expanded(
                         child: AppCard(
                           padding: const EdgeInsets.all(14),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AnalyticsScreen(),
+                            ),
+                          ),
                           child: Row(
                             children: [
                               Expanded(
@@ -688,21 +699,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 20),
 
-          // 3. Полноширинные строки: Цели, Достижения и Магазин
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              s.t('ПРОГРЕСС', 'PROGRESS'),
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+              ),
+            ),
+          ),
+
+          // 3. Полноширинные строки: Аналитика, Достижения и Магазин
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
                 ListTile(
                   leading: Icon(
-                    Icons.flag_rounded,
+                    Icons.bar_chart_rounded,
                     color: c.success,
                     size: 22,
                   ),
                   title: Text(
-                    s.t('Цели и режим стрика', 'Goals & Streak Mode'),
+                    s.t('Аналитика и история', 'Analytics & History'),
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: 14,
@@ -710,15 +734,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    state.goalConfig.streakMode == StreakMode.weekly
-                        ? s.t(
-                            'Понедельно · ${state.goalConfig.weeklyWorkoutsTarget} трен./нед',
-                            'Weekly · ${state.goalConfig.weeklyWorkoutsTarget} workouts/wk',
-                          )
-                        : s.t(
-                            'Ежедневный стрик',
-                            'Daily streak',
-                          ),
+                    s.t(
+                      'Календарь, баланс мышц и прогресс',
+                      'Calendar, muscle balance & history',
+                    ),
                     style: TextStyle(color: c.textSecondary, fontSize: 12),
                   ),
                   trailing: Icon(
@@ -728,7 +747,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const GoalsScreen(),
+                      builder: (_) => const AnalyticsScreen(),
                     ),
                   ),
                 ),
@@ -798,6 +817,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 16),
 
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
+            child: Text(
+              s.t('НАСТРОЙКИ', 'SETTINGS'),
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+              ),
+            ),
+          ),
           // 4. Настройки
           AppCard(
             padding: EdgeInsets.zero,
@@ -916,23 +947,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  subtitle: state.reminderTimes.isEmpty
-                      ? Text(
-                          s.t('Выключены', 'Off'),
-                          style: TextStyle(color: c.textMuted, fontSize: 12),
-                        )
-                      : Text(
-                          state.reminderTimes
-                              .map(
-                                (t) =>
-                                    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
-                              )
-                              .join(', '),
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 12,
+                  subtitle: Text(
+                    state.reminderTimes.isEmpty
+                        ? s.t('Выключены', 'Off')
+                        : s.t(
+                            'Ежедневный сигнал',
+                            'Daily reminder active',
                           ),
-                        ),
+                    style: TextStyle(color: c.textMuted, fontSize: 12),
+                  ),
                   trailing: IconButton(
                     icon: Icon(Icons.add_rounded, color: c.primary),
                     onPressed: () async {
@@ -955,29 +978,60 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     },
                   ),
                 ),
-                for (final time in state.reminderTimes)
-                  ListTile(
-                    dense: true,
-                    leading: const SizedBox(width: 21),
-                    title: Text(
-                      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-                      style: TextStyle(color: c.textSecondary, fontSize: 13),
-                    ),
-                    trailing: IconButton(
-                      icon: Icon(
-                        Icons.close_rounded,
-                        color: c.textMuted,
-                        size: 18,
+                if (state.reminderTimes.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(54, 0, 16, 12),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final time in state.reminderTimes)
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                              decoration: BoxDecoration(
+                                color: c.surfaceElevated,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: () {
+                                      final newTimes = state.reminderTimes
+                                          .where((t) => t != time)
+                                          .toList();
+                                      ref
+                                          .read(streakProvider.notifier)
+                                          .setReminderTimes(newTimes);
+                                      scheduleReminders(newTimes);
+                                    },
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      color: c.textMuted,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
-                      onPressed: () {
-                        final newTimes = state.reminderTimes
-                            .where((t) => t != time)
-                            .toList();
-                        ref
-                            .read(streakProvider.notifier)
-                            .setReminderTimes(newTimes);
-                        scheduleReminders(newTimes);
-                      },
                     ),
                   ),
                 Divider(height: 1, color: c.border),
@@ -988,17 +1042,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     size: 21,
                   ),
                   title: Text(
-                    ref.watch(subscriptionProvider).isPro
-                        ? s.t('FitStreak Pro активен', 'FitStreak Pro Active')
-                        : s.t(
-                            'FitStreak Pro (7 дней бесплатно)',
-                            'FitStreak Pro (7-day free trial)',
-                          ),
+                    'FitStreak Pro',
                     style: TextStyle(
                       color: c.warning,
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
+                  ),
+                  subtitle: Text(
+                    ref.watch(subscriptionProvider).isPro
+                        ? s.t('Подписка активна', 'Subscription active')
+                        : s.t('7 дней бесплатно', '7-day free trial'),
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
                   ),
                   trailing: Icon(
                     Icons.chevron_right_rounded,
@@ -1017,6 +1072,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 16),
 
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
+            child: Text(
+              s.t('АККАУНТ И ДАННЫЕ', 'ACCOUNT & DATA'),
+              style: TextStyle(
+                color: c.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+              ),
+            ),
+          ),
           // 5. Аккаунт и данные
           AppCard(
             padding: EdgeInsets.zero,

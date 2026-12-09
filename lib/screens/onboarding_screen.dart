@@ -36,6 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _dailyMinutes = 5;
   String _streakMode = 'weekly';
   int _weeklyWorkoutsTarget = 4;
+  int _dailyStreakTarget = 14;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 8, minute: 30);
 
   @override
@@ -57,6 +58,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     dailyMinutes: _dailyMinutes,
     streakMode: _streakMode,
     weeklyWorkoutsTarget: _weeklyWorkoutsTarget,
+    dailyStreakTarget: _dailyStreakTarget,
     onboardingCompleted: true,
   );
 
@@ -378,6 +380,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildStreakModeStep(AppStrings s, AppThemeColors c) {
     final isWeekly = _streakMode == 'weekly';
+    const dailyGoalOptions = [7, 14, 30, 60];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
@@ -385,7 +388,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            s.t('Как считать ваш стрик?', 'How should we count your streak?'),
+            s.t('Как считать ваш стрик?', 'How should we track your streak?'),
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w700,
@@ -396,17 +399,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           const SizedBox(height: 6),
           Text(
             s.t(
-              'Выберите комфортный ритм — его всегда можно сменить в «Целях»',
-              'Choose your preferred rhythm — changeable anytime in Goals',
+              'Режим можно поменять в любой момент на вкладке «Цели»',
+              'You can switch modes anytime in the Goals tab',
             ),
             style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 22),
+
           _OnboardingOptionCard(
             title: s.t('Понедельный план', 'Weekly plan'),
             subtitle: s.t(
-              'Ставите норму на неделю (например, 4 тренировки) — выходные не сжигают стрик',
-              'Set a weekly target (e.g. 4 workouts) — rest days never break your streak',
+              'Тренируйтесь в удобные дни — выходные не сжигают стрик',
+              'Train on your schedule — rest days never break your streak',
             ),
             icon: Icons.date_range_rounded,
             selected: isWeekly,
@@ -415,81 +419,196 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           _OnboardingOptionCard(
             title: s.t('Ежедневный стрик', 'Daily streak'),
             subtitle: s.t(
-              'Короткая активность каждый день (от 2 минут) для железной привычки',
-              'A short workout every day (2+ min) for an unbreakable daily habit',
+              'Классический челлендж: тренировка каждый день подряд',
+              'Classic challenge: show up every single day in a row',
             ),
             icon: Icons.local_fire_department_rounded,
             selected: !isWeekly,
             onTap: () => setState(() => _streakMode = 'daily'),
           ),
-          const SizedBox(height: 12),
-          AppCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.t('ЦЕЛЬ ТРЕНИРОВОК В НЕДЕЛЮ', 'WEEKLY WORKOUT TARGET'),
-                  style: TextStyle(
-                    color: c.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.9,
+
+          const SizedBox(height: 8),
+
+          if (isWeekly)
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.t('Сколько тренировок в неделю?', 'Workouts per week'),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (var n = 2; n <= 7; n++) ...[
-                      Expanded(
-                        child: _PresetPill(
-                          label: '$n',
-                          selected: _weeklyWorkoutsTarget == n,
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (var n = 2; n <= 7; n++)
+                        InkWell(
                           onTap: () =>
                               setState(() => _weeklyWorkoutsTarget = n),
-                        ),
-                      ),
-                      if (n < 7) const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 16,
-                      color: c.success,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isWeekly
-                            ? s.t(
-                                'Выполните $_weeklyWorkoutsTarget тренировки за неделю — и серия продолжится!',
-                                'Complete $_weeklyWorkoutsTarget workouts in a week to keep your streak alive!',
-                              )
-                            : s.t(
-                                'Ежедневный стрик + бонусный сундук за $_weeklyWorkoutsTarget тренировки в неделю.',
-                                'Daily streak + bonus chest when you hit $_weeklyWorkoutsTarget workouts/week.',
+                          customBorder: const CircleBorder(),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            width: 42,
+                            height: 42,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _weeklyWorkoutsTarget == n
+                                  ? c.success
+                                  : c.surfaceElevated,
+                              border: Border.all(
+                                color: _weeklyWorkoutsTarget == n
+                                    ? c.success
+                                    : c.border,
+                                width: _weeklyWorkoutsTarget == n ? 2 : 1,
                               ),
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 12.5,
-                          height: 1.35,
+                            ),
+                            child: Text(
+                              '$n',
+                              style: TextStyle(
+                                color: _weeklyWorkoutsTarget == n
+                                    ? Colors.white
+                                    : c.textPrimary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline_rounded,
+                          size: 16, color: c.success),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.t(
+                            'Считаем недели подряд: выполните $_weeklyWorkoutsTarget трен. в любые дни недели и заберите бонусный сундук.',
+                            'Counts consecutive weeks: hit $_weeklyWorkoutsTarget workouts on any days to keep your streak and earn a bonus chest.',
+                          ),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.35,
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.t(
+                      'Ваша первая цель дней подряд',
+                      'Your first daily streak goal',
                     ),
-                  ],
-                ),
-              ],
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      for (var i = 0; i < dailyGoalOptions.length; i++) ...[
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => setState(
+                              () => _dailyStreakTarget = dailyGoalOptions[i],
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: _dailyStreakTarget == dailyGoalOptions[i]
+                                    ? c.primary
+                                    : c.surfaceElevated,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: _dailyStreakTarget ==
+                                          dailyGoalOptions[i]
+                                      ? c.primary
+                                      : c.border,
+                                  width: _dailyStreakTarget ==
+                                          dailyGoalOptions[i]
+                                      ? 1.8
+                                      : 1,
+                                ),
+                              ),
+                              child: Text(
+                                s.t(
+                                  '${dailyGoalOptions[i]} дн.',
+                                  '${dailyGoalOptions[i]} d',
+                                ),
+                                style: TextStyle(
+                                  color: _dailyStreakTarget ==
+                                          dailyGoalOptions[i]
+                                      ? Colors.white
+                                      : c.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (i < dailyGoalOptions.length - 1)
+                          const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        size: 16,
+                        color: c.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.t(
+                            'Тренируйтесь каждый день, чтобы закрыть серию в $_dailyStreakTarget дн. подряд и получить награду за веху.',
+                            'Train every day to reach $_dailyStreakTarget days in a row and unlock your milestone reward.',
+                          ),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
   }
-
   Widget _buildReminderStep(AppStrings s, AppThemeColors c) {
     final presets = [
       (label: s.t('Утро', 'Morning'), time: const TimeOfDay(hour: 8, minute: 30)),

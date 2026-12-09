@@ -30,8 +30,9 @@ class GoalsScreen extends ConsumerWidget {
       case ChestRarity.rare:
         return c.success;
       case ChestRarity.common:
-      case null:
         return const Color(0xFFCD7F32);
+      case null:
+        return c.primary;
     }
   }
 
@@ -44,9 +45,19 @@ class GoalsScreen extends ConsumerWidget {
       case ChestRarity.rare:
         return s.t('Серебряный сундук', 'Silver Chest');
       case ChestRarity.common:
-      case null:
         return s.t('Бронзовый сундук', 'Bronze Chest');
+      case null:
+        return s.t('Случайный сундук', 'Mystery Chest');
     }
+  }
+
+  String _formatQuestTitle(DailyQuest quest, AppStrings s) {
+    final raw = quest.localizedTitle(s);
+    if (s.isEn) return raw;
+    return raw.replaceAllMapped(
+      RegExp(r'"([^"]+)"'),
+      (m) => '«${m.group(1)}»',
+    );
   }
 
   Future<void> _claimDailyMilestone(
@@ -147,14 +158,14 @@ class GoalsScreen extends ConsumerWidget {
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: isWeekly
-                ? s.t('План недели', 'Weekly Plan')
-                : s.t('Все вехи', 'All Milestones'),
-            icon: Icon(Icons.tune_rounded, color: c.textSecondary),
-            onPressed: openDetails,
-          ),
-          const SizedBox(width: 4),
+          if (isWeekly) ...[
+            IconButton(
+              tooltip: s.t('План недели', 'Weekly Plan'),
+              icon: Icon(Icons.tune_rounded, color: c.textSecondary),
+              onPressed: openDetails,
+            ),
+            const SizedBox(width: 4),
+          ],
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -301,66 +312,81 @@ class GoalsScreen extends ConsumerWidget {
                     'Цель: ${m.days} дней подряд',
                     'Goal: ${m.days}-day streak',
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  active.canClaim
-                      ? s.t(
-                          'Выполнено! +${m.rewardXp} XP · ${m.rewardCrystals}',
-                          'Reached! +${m.rewardXp} XP · ${m.rewardCrystals}',
-                        )
-                      : (active.isClaimed
+                const SizedBox(height: 5),
+                if (active.isClaimed && !active.canClaim)
+                  Text(
+                    s.t('Все вехи получены!', 'All milestones claimed!'),
+                    style: TextStyle(color: c.success, fontSize: 12.5),
+                  )
+                else
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        active.canClaim
                             ? s.t(
-                                'Все вехи получены!',
-                                'All milestones claimed!',
+                                'Выполнено! +${m.rewardXp} XP · ${m.rewardCrystals}',
+                                'Reached! +${m.rewardXp} XP · ${m.rewardCrystals}',
                               )
                             : s.t(
                                 'Осталось ${active.daysLeft} дн. · +${m.rewardXp} XP · ${m.rewardCrystals}',
                                 '${active.daysLeft} d left · +${m.rewardXp} XP · ${m.rewardCrystals}',
-                              )),
-                  style: TextStyle(color: c.textSecondary, fontSize: 12.5),
-                ),
+                              ),
+                        style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                      ),
+                      const Icon(
+                        Icons.diamond_rounded,
+                        size: 13,
+                        color: Color(0xFF38BDF8),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                if (active.canClaim)
+                  ElevatedButton(
+                    onPressed: () => _claimDailyMilestone(context, ref, m.days),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    child: Text(
+                      s.t('Забрать награду', 'Claim Reward'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        s.t('Все вехи', 'All milestones'),
+                        style: TextStyle(
+                          color: c.primary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: c.primary,
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (active.canClaim)
-            ElevatedButton(
-              onPressed: () => _claimDailyMilestone(context, ref, m.days),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(0, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              child: Text(
-                s.t('Забрать', 'Claim'),
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            )
-          else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  s.t('Все вехи', 'All'),
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 16,
-                  color: c.textSecondary,
-                ),
-              ],
-            ),
         ],
       ),
     );
@@ -402,35 +428,76 @@ class GoalsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      s.t('Цель недели', 'Weekly Goal'),
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
                     Row(
                       children: [
-                        Flexible(
+                        Expanded(
                           child: Text(
-                            s.t(
-                              '${weekly.activeMinutes} / ${weekly.minutesTarget} мин · +${weekly.rewardXp} XP · ${weekly.rewardCrystals}',
-                              '${weekly.activeMinutes} / ${weekly.minutesTarget} min · +${weekly.rewardXp} XP · ${weekly.rewardCrystals}',
-                            ),
+                            s.t('Цель недели', 'Weekly Goal'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 12,
+                              color: c.textPrimary,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 3),
+                        if (weekly.canClaim)
+                          ElevatedButton(
+                            onPressed: () => _claimWeekly(context, ref),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: c.success,
+                              minimumSize: const Size(0, 32),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                            ),
+                            child: Text(
+                              s.t('Забрать', 'Claim'),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          )
+                        else
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                s.t('Настроить', 'Plan'),
+                                style: TextStyle(
+                                  color: c.success,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 14,
+                                color: c.success,
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
+                      runSpacing: 2,
+                      children: [
+                        Text(
+                          s.t(
+                            '${weekly.activeMinutes} / ${weekly.minutesTarget} мин · +${weekly.rewardXp} XP · ${weekly.rewardCrystals}',
+                            '${weekly.activeMinutes} / ${weekly.minutesTarget} min · +${weekly.rewardXp} XP · ${weekly.rewardCrystals}',
+                          ),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12.5,
+                          ),
+                        ),
                         const Icon(
                           Icons.diamond_rounded,
-                          size: 12,
+                          size: 13,
                           color: Color(0xFF38BDF8),
                         ),
                       ],
@@ -438,82 +505,65 @@ class GoalsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              if (weekly.canClaim)
-                ElevatedButton(
-                  onPressed: () => _claimWeekly(context, ref),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: c.success,
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: Text(
-                    s.t('Забрать', 'Claim'),
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                )
-              else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      s.t('Настроить', 'Plan'),
-                      style: TextStyle(
-                        color: c.textSecondary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 16,
-                      color: c.textSecondary,
-                    ),
-                  ],
-                ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: List.generate(7, (i) {
               final done = weekly.completedDayIndices.contains(i);
               final isToday = i == todayIdx;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: done ? c.success : Colors.transparent,
-                      border: Border.all(
+              return Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
                         color: done
                             ? c.success
-                            : (isToday ? c.primary : c.border),
-                        width: 1.5,
+                            : (isToday
+                                  ? c.primary.withValues(alpha: 0.12)
+                                  : c.surfaceElevated),
+                        border: Border.all(
+                          color: done
+                              ? c.success
+                              : (isToday ? c.primary : c.border),
+                          width: isToday && !done ? 1.8 : 1.2,
+                        ),
+                      ),
+                      child: done
+                          ? const Icon(
+                              Icons.check_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            )
+                          : (isToday
+                                ? Center(
+                                    child: Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: c.primary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  )
+                                : null),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      dayLabels[i],
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: isToday ? c.textPrimary : c.textMuted,
+                        fontSize: 11,
+                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),
-                    child: done
-                        ? const Icon(
-                            Icons.check_rounded,
-                            color: Colors.white,
-                            size: 13,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    dayLabels[i],
-                    style: TextStyle(
-                      color: isToday ? c.textPrimary : c.textMuted,
-                      fontSize: 11,
-                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               );
             }),
           ),
@@ -534,6 +584,7 @@ class GoalsScreen extends ConsumerWidget {
         !quest.isRewardClaimed &&
         quest.chestRarity != null;
     final chestColor = _rarityColor(quest.chestRarity, c);
+    final isMystery = !quest.isCompleted && quest.chestRarity == null;
 
     return AppCard(
       padding: const EdgeInsets.all(14),
@@ -541,19 +592,25 @@ class GoalsScreen extends ConsumerWidget {
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: chestColor.withValues(alpha: 0.14),
+              color: (isMystery ? c.surfaceElevated : chestColor.withValues(alpha: 0.14)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: chestColor.withValues(alpha: 0.45)),
+              border: Border.all(
+                color: isMystery ? c.border : chestColor.withValues(alpha: 0.45),
+              ),
             ),
             child: Icon(
               quest.isRewardClaimed
                   ? Icons.check_rounded
-                  : Icons.inventory_2_rounded,
-              color: quest.isRewardClaimed ? c.success : chestColor,
-              size: 22,
+                  : (isMystery
+                        ? Icons.card_giftcard_rounded
+                        : Icons.inventory_2_rounded),
+              color: quest.isRewardClaimed
+                  ? c.success
+                  : (isMystery ? c.primary : chestColor),
+              size: 21,
             ),
           ),
           const SizedBox(width: 12),
@@ -562,7 +619,7 @@ class GoalsScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  quest.localizedTitle(s),
+                  _formatQuestTitle(quest, s),
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: 14.5,
@@ -582,7 +639,7 @@ class GoalsScreen extends ConsumerWidget {
             ElevatedButton(
               onPressed: () => _claimQuest(context, ref, quest),
               style: ElevatedButton.styleFrom(
-                minimumSize: const Size(0, 38),
+                minimumSize: const Size(0, 36),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
               child: Text(
@@ -593,7 +650,11 @@ class GoalsScreen extends ConsumerWidget {
           else if (quest.isRewardClaimed)
             Icon(Icons.check_circle_rounded, color: c.success, size: 22)
           else
-            Icon(Icons.lock_outline_rounded, color: c.textMuted, size: 20),
+            Icon(
+              Icons.radio_button_unchecked_rounded,
+              color: c.textMuted,
+              size: 21,
+            ),
         ],
       ),
     );
@@ -910,7 +971,6 @@ class WeeklyPlanScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
-          // 1. Норма тренировок и минут в неделю
           AppCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -978,7 +1038,6 @@ class WeeklyPlanScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
-          // 2. Цель месяца
           AppCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -1092,7 +1151,6 @@ class WeeklyPlanScreen extends ConsumerWidget {
             ),
           ),
 
-          // 3. Умный тренер (если есть рекомендация по адаптации)
           if (adaptation != null) ...[
             const SizedBox(height: 14),
             AppCard(
@@ -1258,18 +1316,21 @@ class _CompactGoalRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final isDark = context.isDarkTheme;
     return SizedBox(
-      width: 66,
-      height: 66,
+      width: 68,
+      height: 68,
       child: Stack(
         alignment: Alignment.center,
         children: [
           CustomPaint(
-            size: const Size(66, 66),
+            size: const Size(68, 68),
             painter: _CompactRingPainter(
               progress: progress,
               color: color,
-              trackColor: c.surfaceElevated,
+              trackColor: isDark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : c.border,
             ),
           ),
           Column(
@@ -1279,7 +1340,7 @@ class _CompactGoalRing extends StatelessWidget {
                 centerTop,
                 style: TextStyle(
                   color: c.textPrimary,
-                  fontSize: 16,
+                  fontSize: 17,
                   fontWeight: FontWeight.w800,
                   height: 1.0,
                 ),

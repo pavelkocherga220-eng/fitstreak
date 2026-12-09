@@ -6,14 +6,15 @@ enum LeagueZone { promotion, safe, demotion }
 
 /// Дивизионы еженедельных лиг FitStreak (от Бронзы до Алмаза).
 enum LeagueDivision {
-  bronze('bronze', 'Бронзовая лига', 'Bronze League', 'Bronze', Color(0xFFCD7F32)),
-  silver('silver', 'Серебряная лига', 'Silver League', 'Silver', Color(0xFFC0C0C0)),
-  gold('gold', 'Золотая лига', 'Gold League', 'Gold', Color(0xFFFFD700)),
-  sapphire('sapphire', 'Сапфировая лига', 'Sapphire League', 'Sapphire', Color(0xFF29B6F6)),
-  diamond('diamond', 'Алмазная лига', 'Diamond League', 'Diamond', Color(0xFF80DEEA));
+  bronze('bronze', 'Бронзовая лига', 'Бронза', 'Bronze League', 'Bronze', Color(0xFFCD7F32)),
+  silver('silver', 'Серебряная лига', 'Серебро', 'Silver League', 'Silver', Color(0xFFC0C0C0)),
+  gold('gold', 'Золотая лига', 'Золото', 'Gold League', 'Gold', Color(0xFFFFD700)),
+  sapphire('sapphire', 'Сапфировая лига', 'Сапфир', 'Sapphire League', 'Sapphire', Color(0xFF29B6F6)),
+  diamond('diamond', 'Алмазная лига', 'Алмаз', 'Diamond League', 'Diamond', Color(0xFF80DEEA));
 
   final String id;
   final String title;
+  final String shortTitleRu;
   final String titleEn;
   final String shortTitleEn;
   final Color color;
@@ -21,6 +22,7 @@ enum LeagueDivision {
   const LeagueDivision(
     this.id,
     this.title,
+    this.shortTitleRu,
     this.titleEn,
     this.shortTitleEn,
     this.color,
@@ -29,7 +31,7 @@ enum LeagueDivision {
   String localizedTitle(AppStrings s) => s.isEn ? titleEn : title;
 
   String localizedShortTitle(AppStrings s) =>
-      s.isEn ? shortTitleEn : title.split(' ').first;
+      s.isEn ? shortTitleEn : shortTitleRu;
 
   static const int promotionCount = 5;
   static const int demotionCount = 5;

@@ -5,6 +5,7 @@ import '../l10n/app_strings.dart';
 import '../logic/streak_logic.dart' as logic;
 import '../providers/streak_provider.dart';
 import '../services/ad_service.dart';
+import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 
@@ -88,6 +89,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final isPro = ref.watch(subscriptionProvider).isPro;
     final canRepair = notifier.canRepairStreak;
     final adsLeft = notifier.remainingAdRewardsToday;
+    final rc = RemoteConfigService.current;
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -144,7 +146,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 'Верните прерванную серию в течение 48 часов.',
                 'Restore your lost streak within 48 hours.',
               ),
-              priceLabel: '${logic.streakRepairCost}',
+              priceLabel: '${rc.streakRepairCost}',
               icon: Icons.restore_rounded,
               iconColor: c.primary,
               isBought: false,
@@ -163,7 +165,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           _ShopItemCard(
             title: s.t('Заморозка стрика', 'Streak Freeze'),
             description: s.streakFreezeDesc(isWeekly: state.isWeeklyStreak),
-            priceLabel: '100',
+            priceLabel: '${rc.freezePrice}',
             icon: Icons.shield_outlined,
             iconColor: const Color(0xFF38BDF8),
             isBought: false,
@@ -184,7 +186,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               'Следующая тренировка принесёт в 2 раза больше XP.',
               'Double XP for your next workout.',
             ),
-            priceLabel: '150',
+            priceLabel: '${rc.xpBoostPrice}',
             icon: Icons.bolt_rounded,
             iconColor: c.warning,
             isBought: state.hasXpBoost,
@@ -199,7 +201,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               );
             },
           ),
-          if (!isPro) ...[
+          if (!isPro && rc.rewardedAdsEnabled) ...[
             const SizedBox(height: 12),
             AppCard(
               padding: const EdgeInsets.all(16),

@@ -21,6 +21,7 @@ import '../models/workout_session.dart';
 import '../services/analytics_service.dart';
 import '../services/backend_service.dart';
 import '../services/notification_service.dart';
+import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
 import '../services/storage_service.dart';
 
@@ -883,10 +884,12 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   Future<bool> buyItem(String itemId) async {
+    final rc = RemoteConfigService.current;
     if (itemId == 'freeze') {
-      if (state.crystals < 100) return false;
+      final price = rc.freezePrice;
+      if (state.crystals < price) return false;
       state = state.copyWith(
-        crystals: state.crystals - 100,
+        crystals: state.crystals - price,
         streakFreezes: state.streakFreezes + 1,
       );
       await saveAll();
@@ -895,8 +898,9 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     if (itemId == 'xp_boost') {
-      if (state.crystals < 150 || state.hasXpBoost) return false;
-      state = state.copyWith(crystals: state.crystals - 150, hasXpBoost: true);
+      final price = rc.xpBoostPrice;
+      if (state.crystals < price || state.hasXpBoost) return false;
+      state = state.copyWith(crystals: state.crystals - price, hasXpBoost: true);
       await saveAll();
       unawaited(BackendService.purchaseShopItem(itemId: itemId));
       return true;
@@ -913,13 +917,14 @@ class StreakNotifier extends Notifier<StreakState> {
 
   /// Восстанавливает сгоревший стрик за кристаллы (в течение 48 часов).
   Future<bool> repairStreak() async {
-    if (!canRepairStreak || state.crystals < logic.streakRepairCost) {
+    final cost = RemoteConfigService.current.streakRepairCost;
+    if (!canRepairStreak || state.crystals < cost) {
       return false;
     }
     final now = DateTime.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
     state = state.copyWith(
-      crystals: state.crystals - logic.streakRepairCost,
+      crystals: state.crystals - cost,
       streakCount: state.lostStreakCount,
       lostStreakCount: 0,
       clearStreakLostAt: true,
@@ -996,6 +1001,24 @@ class StreakNotifier extends Notifier<StreakState> {
     saveAll();
   }
 
+  void removeCustomWorkoutType(String type) {
+    if (!state.customWorkoutTypes.contains(type)) return;
+    final newSet = Set<String>.from(state.customWorkoutTypes)..remove(type);
+    final counts = Map<String, int>.from(state.workoutTypeCounts);
+    if ((counts[type] ?? 0) <= 0) {
+      counts.remove(type);
+    }
+    final nextSelected = state.selectedWorkoutType == type
+        ? defaultWorkoutTypes.first
+        : state.selectedWorkoutType;
+    state = state.copyWith(
+      customWorkoutTypes: newSet,
+      workoutTypeCounts: counts,
+      selectedWorkoutType: nextSelected,
+    );
+    saveAll();
+  }
+
   void updateUserName(String name) {
     if (name.trim().isEmpty) return;
     state = state.copyWith(userName: name.trim());
@@ -1035,6 +1058,7 @@ class StreakNotifier extends Notifier<StreakState> {
       streakMode: mode,
       weeklyWorkoutsTarget: weeklyWorkouts,
       weeklyMinutesTarget: suggestedMinutes,
+      dailyStreakTarget: completedProfile.dailyStreakTarget,
     );
     state = state.copyWith(
       userProfile: completedProfile,
