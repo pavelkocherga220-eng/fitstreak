@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../services/cover_asset_resolver.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import 'muscle_map_widget.dart';
@@ -70,7 +71,8 @@ class EffortTracker {
   }
 }
 
-/// Карточка-постер победы в формате сторис (рендерится в PNG через RepaintBoundary).
+/// Кинематографичный сторис-постер победы (Вариант 2 — стиль Nike / Peloton).
+/// Поддерживает кастомные фоны из assets/victory/ или встроенный объёмный прожектор.
 class VictoryStoryCard extends StatelessWidget {
   final int streakCount;
   final bool isWeeklyStreak;
@@ -81,6 +83,7 @@ class VictoryStoryCard extends StatelessWidget {
   final String thirdValue;
   final String thirdLabel;
   final Set<MuscleRegion> activeRegions;
+  final String? backgroundAssetPath;
 
   const VictoryStoryCard({
     super.key,
@@ -92,7 +95,8 @@ class VictoryStoryCard extends StatelessWidget {
     required this.xpValue,
     required this.thirdValue,
     required this.thirdLabel,
-    required this.activeRegions,
+    this.activeRegions = const {},
+    this.backgroundAssetPath,
   });
 
   String _streakCaption(AppStrings s) {
@@ -119,230 +123,198 @@ class VictoryStoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    const cardBgTop = Color(0xFF211A1B);
-    const cardBgBottom = Color(0xFF13161E);
     const primary = AppColors.primary;
-    const success = AppColors.success;
+    final hasBg = backgroundAssetPath != null;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [cardBgTop, cardBgBottom],
-        ),
+        color: const Color(0xFF0E1015),
         border: Border.all(
-          color: primary.withValues(alpha: 0.65),
-          width: 1.4,
+          color: Colors.white.withValues(alpha: 0.12),
+          width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: primary.withValues(alpha: 0.18),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
+            color: primary.withValues(alpha: 0.16),
+            blurRadius: 30,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          // Верхняя строка брендинга
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.local_fire_department_rounded,
-                color: primary,
-                size: 14,
+          // 1. Фон: реальная картинка из assets/victory/ или объёмный прожектор с искрами
+          Positioned.fill(
+            child: hasBg
+                ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
+                : CustomPaint(painter: _CinematicSpotlightPainter()),
+          ),
+
+          // 2. Градиент для безупречного контраста типографики
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.45, 0.78, 1.0],
+                  colors: [
+                    Colors.black.withValues(alpha: hasBg ? 0.25 : 0.05),
+                    Colors.black.withValues(alpha: hasBg ? 0.35 : 0.15),
+                    const Color(0xFF0C0E13).withValues(alpha: 0.90),
+                    const Color(0xFF0A0C10),
+                  ],
+                ),
               ),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
+            ),
+          ),
+
+          // 3. Редакционная типографика постера
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   s.t(
-                    'FITSTREAK · ТРЕНИРОВКА ЗАВЕРШЕНА',
+                    'FITSTREAK · ТРЕНИРОВКА ВЫПОЛНЕНА',
                     'FITSTREAK · WORKOUT COMPLETE',
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: primary.withValues(alpha: 0.92),
+                    color: Colors.white.withValues(alpha: 0.68),
                     fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.4,
                   ),
                 ),
-              ),
-            ],
-          ),
 
-          const SizedBox(height: 16),
+                const SizedBox(height: 28),
 
-          // Крупная эмблема пламени + цифра серии
-          Center(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 112,
-                  height: 112,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        primary.withValues(alpha: 0.36),
-                        primary.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.local_fire_department_rounded,
-                  size: 98,
-                  color: primary.withValues(alpha: 0.85),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(
-                    '$streakCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
-                      height: 1.0,
-                      letterSpacing: -1.5,
-                      shadows: [
-                        Shadow(
-                          color: Color(0x88000000),
-                          blurRadius: 12,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _streakCaption(s),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFFFF8F6B),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          // Название тренировки + анатомическая мини-карта мышц
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
-                        height: 1.2,
+                // Крупная журнальная цифра стрика
+                Text(
+                  '$streakCount',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 78,
+                    fontWeight: FontWeight.w900,
+                    height: 0.92,
+                    letterSpacing: -3.5,
+                    shadows: [
+                      Shadow(
+                        color: primary.withValues(alpha: 0.35),
+                        blurRadius: 24,
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _streakCaption(s),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.5,
+                    height: 1.05,
+                  ),
+                ),
+
+                const SizedBox(height: 26),
+
+                // Статус серии + название тренировки
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.local_fire_department_rounded,
+                      color: primary,
+                      size: 14,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: success,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF94A3B8),
-                              fontSize: 12.5,
-                              height: 1.3,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 5),
+                    Text(
+                      s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
+                      style: const TextStyle(
+                        color: primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              MuscleMapWidget(
-                activeRegions: activeRegions,
-                width: 68,
-                height: 96,
-                primaryGlow: primary,
-                secondaryGlow: success,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Нижняя 3-колоночная панель итогов
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.10),
-              ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _CardMetric(
-                    icon: Icons.schedule_rounded,
-                    iconColor: const Color(0xFF94A3B8),
-                    value: durationValue,
-                    label: s.t('Время', 'Time'),
+                const SizedBox(height: 6),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
                   ),
                 ),
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: Colors.white.withValues(alpha: 0.10),
-                ),
-                Expanded(
-                  child: _CardMetric(
-                    icon: Icons.bolt_rounded,
-                    iconColor: primary,
-                    value: xpValue,
-                    valueColor: primary,
-                    label: s.t('Опыт', 'XP'),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.62),
+                    fontSize: 13,
                   ),
                 ),
+
+                const SizedBox(height: 18),
+
+                // Стеклянная 3-колоночная плашка итогов
                 Container(
-                  width: 1,
-                  height: 30,
-                  color: Colors.white.withValues(alpha: 0.10),
-                ),
-                Expanded(
-                  child: _CardMetric(
-                    icon: Icons.checklist_rounded,
-                    iconColor: success,
-                    value: thirdValue,
-                    label: thirdLabel,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.11),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _PosterMetric(
+                          value: durationValue,
+                          label: s.t('Время', 'Time'),
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 28,
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                      Expanded(
+                        child: _PosterMetric(
+                          value: xpValue,
+                          valueColor: primary,
+                          label: s.t('Опыт', 'XP'),
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 28,
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                      Expanded(
+                        child: _PosterMetric(
+                          value: thirdValue,
+                          label: thirdLabel,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -354,16 +326,75 @@ class VictoryStoryCard extends StatelessWidget {
   }
 }
 
-class _CardMetric extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
+class _CinematicSpotlightPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+
+    // 1. Глубокий фон обсидиана
+    canvas.drawRect(rect, Paint()..color = const Color(0xFF0E1015));
+
+    // 2. Диагональный луч тёплого прожектора из правого верхнего угла
+    final beamPath = Path()
+      ..moveTo(size.width * 0.45, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height * 0.58)
+      ..lineTo(size.width * 0.08, size.height * 0.82)
+      ..close();
+    final beamPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [
+          const Color(0xFFFFA86A).withValues(alpha: 0.34),
+          AppColors.primary.withValues(alpha: 0.22),
+          AppColors.primary.withValues(alpha: 0.0),
+        ],
+      ).createShader(rect);
+    canvas.drawPath(beamPath, beamPaint);
+
+    // 3. Мягкое радиальное коралловое свечение у верхнего правого края
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0.75, -0.75),
+        radius: 1.0,
+        colors: [
+          AppColors.primary.withValues(alpha: 0.42),
+          const Color(0xFFF59E0B).withValues(alpha: 0.12),
+          Colors.transparent,
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, glowPaint);
+
+    // 4. Деликатные парящие золотисто-коралловые микро-искры
+    const sparks = [
+      (0.74, 0.18, 2.2, 0.65),
+      (0.86, 0.28, 1.5, 0.45),
+      (0.64, 0.34, 1.8, 0.50),
+      (0.82, 0.44, 2.4, 0.38),
+      (0.54, 0.24, 1.3, 0.40),
+      (0.90, 0.14, 1.7, 0.55),
+      (0.68, 0.50, 1.4, 0.30),
+    ];
+    for (final sp in sparks) {
+      canvas.drawCircle(
+        Offset(size.width * sp.$1, size.height * sp.$2),
+        sp.$3,
+        Paint()..color = const Color(0xFFFFB780).withValues(alpha: sp.$4),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _PosterMetric extends StatelessWidget {
   final String value;
   final Color? valueColor;
   final String label;
 
-  const _CardMetric({
-    required this.icon,
-    required this.iconColor,
+  const _PosterMetric({
     required this.value,
     this.valueColor,
     required this.label,
@@ -378,21 +409,14 @@ class _CardMetric extends StatelessWidget {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 14, color: iconColor),
-                const SizedBox(width: 4),
-                Text(
-                  value,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: valueColor ?? Colors.white,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(
+                color: valueColor ?? Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           const SizedBox(height: 3),
@@ -400,9 +424,9 @@ class _CardMetric extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF94A3B8),
-              fontSize: 11,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.56),
+              fontSize: 11.5,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -412,8 +436,8 @@ class _CardMetric extends StatelessWidget {
   }
 }
 
-/// Полное тело экрана завершения тренировки:
-/// Карточка победы для сторис + чек-ин «Как ощущения?» + опциональная заметка + «Поделиться» и «Готово».
+/// Полный экран завершения тренировки (Вариант 2):
+/// Кинематографичный сторис-постер + чек-ин «Как ощущения?» + заметка в шапке + «Поделиться» и «Готово».
 class VictoryScreenBody extends StatefulWidget {
   final int streakCount;
   final bool isWeeklyStreak;
@@ -424,6 +448,7 @@ class VictoryScreenBody extends StatefulWidget {
   final String thirdValue;
   final String thirdLabel;
   final Set<MuscleRegion> activeRegions;
+  final String workoutType;
   final bool leveledUp;
   final int currentLevel;
   final bool showNoteField;
@@ -439,7 +464,8 @@ class VictoryScreenBody extends StatefulWidget {
     required this.xpValue,
     required this.thirdValue,
     required this.thirdLabel,
-    required this.activeRegions,
+    this.activeRegions = const {},
+    this.workoutType = '',
     this.leveledUp = false,
     this.currentLevel = 1,
     this.showNoteField = false,
@@ -454,14 +480,22 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   final GlobalKey _posterKey = GlobalKey();
   WorkoutEffort _effort = WorkoutEffort.justRight;
   String _note = '';
-  bool _showNoteInput = false;
   bool _sharing = false;
   bool _suggestEasierPace = false;
+  String? _bgPath;
 
   @override
   void initState() {
     super.initState();
     _checkEffortHistory();
+    _loadVictoryBackground();
+  }
+
+  Future<void> _loadVictoryBackground() async {
+    final path = await CoverAssetResolver.victoryBackground(
+      '${widget.workoutType} ${widget.title}',
+    );
+    if (mounted) setState(() => _bgPath = path);
   }
 
   Future<void> _checkEffortHistory() async {
@@ -469,6 +503,76 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
     if (!mounted) return;
     if (recent.isNotEmpty && recent.last == WorkoutEffort.hard) {
       setState(() => _suggestEasierPace = true);
+    }
+  }
+
+  Future<void> _openNoteSheet() async {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final ctrl = TextEditingController(text: _note);
+    final saved = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          MediaQuery.of(sheetCtx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: c.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Text(
+              s.t('Заметка к тренировке', 'Workout Note'),
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              maxLines: 3,
+              minLines: 2,
+              style: TextStyle(color: c.textPrimary, fontSize: 14),
+              decoration: InputDecoration(
+                hintText: s.t(
+                  'Как прошла тренировка? (необязательно)',
+                  'How did it go? (optional)',
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(sheetCtx, ctrl.text),
+              child: Text(s.t('Сохранить', 'Save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (saved != null && mounted) {
+      setState(() => _note = saved.trim());
     }
   }
 
@@ -542,9 +646,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
-
-    final showHardHint =
-        _effort == WorkoutEffort.hard && _suggestEasierPace;
+    final showHardHint = _effort == WorkoutEffort.hard && _suggestEasierPace;
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -555,7 +657,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
           onPressed: _finish,
         ),
         title: Text(
-          'FitStreak',
+          s.t('Итоги', 'Summary'),
           style: TextStyle(
             color: c.textPrimary,
             fontSize: 17,
@@ -563,15 +665,37 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
           ),
         ),
         centerTitle: true,
+        actions: [
+          if (widget.showNoteField)
+            TextButton.icon(
+              onPressed: _openNoteSheet,
+              icon: Icon(
+                _note.isNotEmpty
+                    ? Icons.edit_note_rounded
+                    : Icons.note_add_outlined,
+                size: 18,
+                color: _note.isNotEmpty ? c.primary : c.textSecondary,
+              ),
+              label: Text(
+                s.t('Заметка', 'Note'),
+                style: TextStyle(
+                  color: _note.isNotEmpty ? c.primary : c.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          const SizedBox(width: 6),
+        ],
       ),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Постер для сторис (обёрнут в RepaintBoundary для PNG-рендера)
+              // 1. Кинематографичный сторис-постер (3x PNG при шаринге)
               RepaintBoundary(
                 key: _posterKey,
                 child: VictoryStoryCard(
@@ -584,6 +708,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                   thirdValue: widget.thirdValue,
                   thirdLabel: widget.thirdLabel,
                   activeRegions: widget.activeRegions,
+                  backgroundAssetPath: _bgPath,
                 ),
               ),
 
@@ -617,7 +742,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                 ),
               ],
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
 
               // 2. Чек-ин «Как ощущения?»
               Text(
@@ -700,58 +825,9 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                 ),
               ],
 
-              // 3. Опциональная заметка (для свободной тренировки)
-              if (widget.showNoteField) ...[
-                const SizedBox(height: 14),
-                if (!_showNoteInput)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => setState(() => _showNoteInput = true),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      icon: Icon(
-                        Icons.edit_note_rounded,
-                        color: c.textSecondary,
-                        size: 18,
-                      ),
-                      label: Text(
-                        s.t('Добавить заметку', 'Add a workout note'),
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  TextField(
-                    onChanged: (v) => _note = v,
-                    maxLines: 2,
-                    minLines: 1,
-                    style: TextStyle(color: c.textPrimary, fontSize: 14),
-                    decoration: InputDecoration(
-                      prefixIcon: Icon(
-                        Icons.edit_note_rounded,
-                        color: c.textMuted,
-                        size: 20,
-                      ),
-                      hintText: s.t(
-                        'Добавить заметку (необязательно)...',
-                        'Add a quick note (optional)...',
-                      ),
-                    ),
-                  ),
-              ],
+              const SizedBox(height: 20),
 
-              const SizedBox(height: 18),
-
-              // 4. Кнопки действий
+              // 3. Главная кнопка шаринга + лёгкая текстовая «Готово»
               ElevatedButton.icon(
                 onPressed: _sharing ? null : _sharePoster,
                 icon: _sharing
@@ -766,10 +842,20 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                     : const Icon(Icons.ios_share_rounded, size: 19),
                 label: Text(s.t('Поделиться в сторис', 'Share to Stories')),
               ),
-              const SizedBox(height: 10),
-              OutlinedButton(
+              const SizedBox(height: 6),
+              TextButton(
                 onPressed: _finish,
-                child: Text(s.t('Готово', 'Done')),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 46),
+                ),
+                child: Text(
+                  s.t('Готово', 'Done'),
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),

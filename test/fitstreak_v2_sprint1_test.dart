@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fitstreak/l10n/app_strings.dart';
@@ -109,14 +110,21 @@ Widget _wrapApp(
 }
 
 void main() {
-  group('Спринт 1: MuscleMapAnalyzer', () {
-    test('определяет целевые мышцы урока и формирует краткую подпись RU/EN', () {
+  group('Анатомический анализатор (Primary/Secondary + Фокус нагрузки)', () {
+    test('определяет основные/вспомогательные мышцы и считает проценты в сумме 100%', () {
       final catalog = _buildSprint1Catalog();
       final lesson = catalog.courses.first.lessons.first;
-      final regions = MuscleMapAnalyzer.regionsForLesson(lesson, catalog);
+      final plank = catalog.exerciseById('plank')!;
 
-      expect(regions.contains(MuscleRegion.core), isTrue);
-      expect(regions.contains(MuscleRegion.back), isTrue);
+      final profile = MuscleMapAnalyzer.profileForExercise(plank);
+      expect(profile.primary.contains(MuscleRegion.core), isTrue);
+      expect(profile.secondary.contains(MuscleRegion.shoulders), isTrue);
+
+      final focus = MuscleMapAnalyzer.focusBreakdownForLesson(lesson, catalog);
+      expect(focus, isNotEmpty);
+      expect(focus.fold<int>(0, (s, item) => s + item.percent), 100);
+
+      final regions = MuscleMapAnalyzer.regionsForLesson(lesson, catalog);
       expect(
         MuscleMapAnalyzer.summaryLabel(regions, const AppStrings('ru')),
         'Кор · Спина',
@@ -128,8 +136,8 @@ void main() {
     });
   });
 
-  group('Спринт 1: PathScreen 2.0 и LessonPreviewScreen', () {
-    testWidgets('PathScreen показывает полоску ритма, обложку с картой мышц, «Если мало времени» и открывает Программу урока', (tester) async {
+  group('Обновлённый дизайн: PathScreen (Вариант А) + LessonPreviewScreen (Фокус + SVG)', () {
+    testWidgets('PathScreen показывает «Сегодня», открытую неделю, редакционную карточку и «Быстрый старт»', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -147,36 +155,39 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Атлет'), findsOneWidget);
-      expect(find.text('сегодня'), findsOneWidget);
+      expect(find.text('Сегодня'), findsOneWidget);
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);
-      expect(find.text('Кор · Спина'), findsOneWidget);
-      expect(find.text('ЕСЛИ МАЛО ВРЕМЕНИ'), findsOneWidget);
+      expect(find.text('С нуля к привычке'), findsOneWidget);
+      expect(find.text('Быстрый старт'), findsOneWidget);
       expect(find.text('2-минутка'), findsOneWidget);
-      expect(find.byType(MuscleMapWidget), findsOneWidget);
+      expect(find.text('Программа курса'), findsOneWidget);
 
-      // Переходим в экран «Программа урока»
+      // Переходим в экран «Программа урока» по тапу на чип «2 упражнения»
       await tester.tap(find.text('2 упражнения'));
       await tester.pumpAndSettle();
 
       expect(find.text('Программа урока'), findsOneWidget);
+      expect(find.text('ФОКУС НАГРУЗКИ'), findsOneWidget);
+      expect(find.text('Карта мышц'), findsOneWidget);
       expect(find.text('Планка на локтях'), findsOneWidget);
       expect(find.text('Упростить'), findsOneWidget);
 
-      // Упрощаем планку на локтях -> «Планка с колен»
+      // Раскрываем анатомическую SVG-карту всего урока
+      await tester.tap(find.text('Карта мышц'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AnatomicalMuscleMap), findsOneWidget);
+      expect(find.byType(SvgPicture), findsNWidgets(2));
+
+      // Прокручиваем к кнопке «Упростить» (карта мышц раскрыта выше) и упрощаем планку
+      await tester.ensureVisible(find.text('Упростить'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Упростить'));
       await tester.pump();
-
       expect(find.text('Планка с колен'), findsOneWidget);
       expect(find.text('Упрощено ↺'), findsOneWidget);
-
-      // Повторный тап возвращает исходное упражнение
-      await tester.tap(find.text('Упрощено ↺'));
-      await tester.pump();
-      expect(find.text('Планка на локтях'), findsOneWidget);
     });
 
-    testWidgets('LessonPreviewScreen показывает подсказки техники по тапу на упражнение', (tester) async {
+    testWidgets('тап на упражнение в Программе урока открывает анатомический SVG (Спереди + Сзади) и технику', (tester) async {
       final catalog = _buildSprint1Catalog();
       final lesson = catalog.courses.first.lessons.first;
 
@@ -196,6 +207,9 @@ void main() {
       await tester.tap(find.text('Кошка-корова'));
       await tester.pumpAndSettle();
 
+      expect(find.text('Спереди'), findsOneWidget);
+      expect(find.text('Сзади'), findsOneWidget);
+      expect(find.byType(AnatomicalMuscleMap), findsWidgets);
       expect(find.text('ТЕХНИКА ВЫПОЛНЕНИЯ'), findsOneWidget);
       expect(find.text('Плавно прогибайте и округляйте спину'), findsOneWidget);
     });

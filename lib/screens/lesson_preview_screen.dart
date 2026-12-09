@@ -6,12 +6,13 @@ import '../models/course.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../theme/app_theme.dart';
-import '../widgets/exercise_visual.dart';
 import '../widgets/muscle_map_widget.dart';
 import 'workout_player_screen.dart';
 
-/// Премиальный экран «Программа урока» перед стартом тренировки:
-/// анатомическая карта целевых мышц, список упражнений и кнопка «Упростить».
+/// Экран «Программа урока» перед стартом тренировки:
+/// - Блок «Фокус нагрузки» с процентным распределением по группам мышц
+/// - Интерактивный переключатель на многослойный анатомический SVG (Спереди + Сзади)
+/// - Чистый список упражнений с кнопкой «Упростить» и детальной анатомией по тапу
 class LessonPreviewScreen extends StatefulWidget {
   final WorkoutLesson lesson;
   final String courseTitle;
@@ -33,8 +34,8 @@ class LessonPreviewScreen extends StatefulWidget {
 }
 
 class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
-  /// Замены exerciseId по индексу шага, сделанные кнопкой «Упростить».
   final Map<int, String> _simplifiedOverrides = {};
+  bool _showAnatomyExpanded = false;
 
   String _effectiveExerciseId(int index) =>
       _simplifiedOverrides[index] ?? widget.lesson.steps[index].exerciseId;
@@ -91,19 +92,21 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
     );
   }
 
-  void _showExerciseTipsSheet(Exercise exercise) {
+  void _showExerciseDetailSheet(Exercise exercise) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final profile = MuscleMapAnalyzer.profileForExercise(exercise);
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: c.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -119,62 +122,49 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  ExerciseVisual(
-                    exerciseId: exercise.id,
-                    accentColor: c.primary,
-                    isAnimating: false,
-                    circular: true,
-                    size: 62,
-                    backgroundColor: ExerciseVisual.studioBackdrop,
-                    fallback: Container(
-                      width: 62,
-                      height: 62,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.surfaceElevated,
-                      ),
-                      child: Icon(
-                        Icons.fitness_center_rounded,
-                        color: c.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          exercise.name,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          exercise.muscleGroup,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Text(
+                exercise.name,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 4),
+              Text(
+                exercise.muscleGroup,
+                style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+              ),
+              const SizedBox(height: 18),
+
+              // Анатомическая карта мышц (Спереди + Сзади) для конкретного упражнения
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: c.bg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: c.border),
+                ),
+                child: AnatomicalMuscleMap(
+                  primaryRegions: profile.primary,
+                  secondaryRegions: profile.secondary,
+                  figureHeight: 164,
+                ),
+              ),
+
+              const SizedBox(height: 20),
               Text(
                 s.t('ТЕХНИКА ВЫПОЛНЕНИЯ', 'FORM TIPS'),
                 style: TextStyle(
                   color: c.textMuted,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
+                  letterSpacing: 0.9,
                 ),
               ),
               const SizedBox(height: 10),
@@ -183,7 +173,7 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.only(top: 5),
+                      padding: const EdgeInsets.only(top: 6),
                       child: Container(
                         width: 6,
                         height: 6,
@@ -200,7 +190,7 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
                         style: TextStyle(
                           color: c.textPrimary,
                           fontSize: 14,
-                          height: 1.4,
+                          height: 1.45,
                         ),
                       ),
                     ),
@@ -218,10 +208,31 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
   String _lapsLabel(int laps, AppStrings s) {
     if (s.isEn) return laps == 1 ? '1 round' : '$laps rounds';
     if (laps % 10 == 1 && laps % 100 != 11) return '$laps круг';
-    if (laps % 10 >= 2 && laps % 10 <= 4 && (laps % 100 < 10 || laps % 100 >= 20)) {
+    if (laps % 10 >= 2 &&
+        laps % 10 <= 4 &&
+        (laps % 100 < 10 || laps % 100 >= 20)) {
       return '$laps круга';
     }
     return '$laps кругов';
+  }
+
+  IconData _exerciseIcon(Exercise? ex) {
+    switch (ex?.iconName) {
+      case 'pushup':
+        return Icons.fitness_center_rounded;
+      case 'squat':
+        return Icons.directions_walk_rounded;
+      case 'plank':
+      case 'core':
+        return Icons.shield_outlined;
+      case 'cardio':
+        return Icons.directions_run_rounded;
+      case 'back':
+      case 'stretch':
+        return Icons.self_improvement_rounded;
+      default:
+        return Icons.accessibility_new_rounded;
+    }
   }
 
   @override
@@ -229,7 +240,11 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final effectiveLesson = _buildEffectiveLesson();
-    final activeRegions = MuscleMapAnalyzer.regionsForLesson(
+    final focusItems = MuscleMapAnalyzer.focusBreakdownForLesson(
+      effectiveLesson,
+      widget.catalog,
+    );
+    final lessonProfile = MuscleMapAnalyzer.profileForLesson(
       effectiveLesson,
       widget.catalog,
     );
@@ -248,82 +263,162 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
               children: [
-                // 1. Шапка с анатомической картой мышц и мета-чипами
+                // 1. Шапка урока + Фокус нагрузки + опциональная анатомическая SVG-карта
                 AppCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      MuscleMapWidget(
-                        activeRegions: activeRegions,
-                        width: 92,
-                        height: 128,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.success.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          widget.courseTitle.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.success,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.success.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: c.success.withValues(alpha: 0.35),
-                                ),
-                              ),
-                              child: Text(
-                                widget.courseTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.success,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              widget.lesson.title,
+                      const SizedBox(height: 12),
+                      Text(
+                        widget.lesson.title,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        s.t(
+                          '${_lapsLabel(widget.lesson.laps, s)} · Без инвентаря · ${widget.lesson.estimatedMinutes} мин · +${widget.lesson.xpReward} XP',
+                          '${_lapsLabel(widget.lesson.laps, s)} · No equipment · ${widget.lesson.estimatedMinutes} min · +${widget.lesson.xpReward} XP',
+                        ),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(height: 1, color: c.border),
+                      const SizedBox(height: 14),
+
+                      // Заголовок «ФОКУС НАГРУЗКИ» + кнопка «Анатомия»
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              s.t('ФОКУС НАГРУЗКИ', 'WORKLOAD FOCUS'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
-                                height: 1.2,
+                                color: c.textMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.9,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                _MetaPill(
-                                  icon: Icons.schedule_rounded,
-                                  label: s.t(
-                                    '${widget.lesson.estimatedMinutes} мин',
-                                    '${widget.lesson.estimatedMinutes} min',
+                          ),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(
+                                () => _showAnatomyExpanded =
+                                    !_showAnatomyExpanded,
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.accessibility_new_rounded,
+                                    size: 14,
+                                    color: c.primary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _showAnatomyExpanded
+                                        ? s.t('Скрыть карту', 'Hide map')
+                                        : s.t('Карта мышц', 'Muscle map'),
+                                    style: TextStyle(
+                                      color: c.primary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Горизонтальные шкалы «Фокус нагрузки»
+                      Row(
+                        children: [
+                          for (var i = 0; i < focusItems.length; i++) ...[
+                            Expanded(
+                              child: _FocusBarColumn(
+                                label: MuscleMapAnalyzer.regionLabel(
+                                  focusItems[i].region,
+                                  s,
+                                ),
+                                percent: focusItems[i].percent,
+                                color: i == 0 ? c.primary : c.success,
+                              ),
+                            ),
+                            if (i < focusItems.length - 1)
+                              const SizedBox(width: 12),
+                          ],
+                        ],
+                      ),
+
+                      // Раскрываемая многослойная SVG-карта мышц всего урока
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                        child: _showAnatomyExpanded
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 18),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  decoration: BoxDecoration(
+                                    color: c.bg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: c.border),
+                                  ),
+                                  child: AnatomicalMuscleMap(
+                                    primaryRegions: lessonProfile.primary,
+                                    secondaryRegions: lessonProfile.secondary,
+                                    figureHeight: 152,
                                   ),
                                 ),
-                                _MetaPill(
-                                  icon: Icons.bolt_rounded,
-                                  label: '+${widget.lesson.xpReward} XP',
-                                  accent: c.success,
-                                ),
-                                _MetaPill(
-                                  icon: Icons.accessibility_new_rounded,
-                                  label: s.t('Без инвентаря', 'No equipment'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                              )
+                            : const SizedBox.shrink(),
                       ),
                     ],
                   ),
@@ -332,34 +427,21 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
                 const SizedBox(height: 22),
 
                 // 2. Заголовок списка упражнений
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      s.t(
-                        'УПРАЖНЕНИЯ (${widget.lesson.steps.length})',
-                        'EXERCISES (${widget.lesson.steps.length})',
-                      ),
-                      style: TextStyle(
-                        color: c.textMuted,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.9,
-                      ),
-                    ),
-                    Text(
-                      _lapsLabel(widget.lesson.laps, s),
-                      style: TextStyle(
-                        color: c.textSecondary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                Text(
+                  s.t(
+                    'УПРАЖНЕНИЯ · ${widget.lesson.steps.length}',
+                    'EXERCISES · ${widget.lesson.steps.length}',
+                  ),
+                  style: TextStyle(
+                    color: c.textMuted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                  ),
                 ),
                 const SizedBox(height: 12),
 
-                // 3. Карточки упражнений с кнопкой «Упростить»
+                // 3. Карточки упражнений (спокойные тёмные квадраты, без белых кругов)
                 for (var i = 0; i < widget.lesson.steps.length; i++) ...[
                   _buildExerciseRow(i, s, c),
                   const SizedBox(height: 10),
@@ -370,7 +452,7 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
 
           // 4. Липкая нижняя кнопка старта
           Container(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
             decoration: BoxDecoration(
               color: c.surface,
               border: Border(top: BorderSide(color: c.border, width: 1)),
@@ -405,46 +487,36 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
             '${step.workSeconds} сек · Отдых ${step.restSeconds} сек',
             '${step.workSeconds}s · Rest ${step.restSeconds}s',
           )
-        : s.t('${step.workSeconds} сек', '${step.workSeconds}s');
+        : s.t('${step.workSeconds} сек · Без отдыха', '${step.workSeconds}s · No rest');
 
     return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       borderColor: isSimplified ? c.success.withValues(alpha: 0.55) : c.border,
-      onTap: exercise != null ? () => _showExerciseTipsSheet(exercise) : null,
+      onTap: exercise != null ? () => _showExerciseDetailSheet(exercise) : null,
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(2),
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              color: c.surfaceElevated,
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isSimplified ? c.success : c.border,
-                width: 1.2,
+                color: isSimplified
+                    ? c.success.withValues(alpha: 0.5)
+                    : c.border,
               ),
             ),
-            child: ExerciseVisual(
-              exerciseId: effectiveId,
-              accentColor: isSimplified ? c.success : c.primary,
-              isAnimating: false,
-              circular: true,
-              size: 46,
-              backgroundColor: ExerciseVisual.studioBackdrop,
-              fallback: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: c.surfaceElevated,
-                ),
-                child: Icon(
-                  Icons.fitness_center_rounded,
-                  color: c.textSecondary,
-                  size: 20,
-                ),
+            clipBehavior: Clip.antiAlias,
+            child: Center(
+              child: Icon(
+                _exerciseIcon(exercise),
+                color: isSimplified ? c.success : c.textSecondary,
+                size: 21,
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,7 +547,7 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
+                  horizontal: 12,
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
@@ -514,47 +586,60 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
   }
 }
 
-class _MetaPill extends StatelessWidget {
-  final IconData icon;
+class _FocusBarColumn extends StatelessWidget {
   final String label;
-  final Color? accent;
+  final int percent;
+  final Color color;
 
-  const _MetaPill({
-    required this.icon,
+  const _FocusBarColumn({
     required this.label,
-    this.accent,
+    required this.percent,
+    required this.color,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    final fg = accent ?? c.textSecondary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: accent != null
-            ? accent!.withValues(alpha: 0.14)
-            : c.surfaceElevated,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: accent != null ? accent!.withValues(alpha: 0.35) : c.border,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: fg),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: accent ?? c.textPrimary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
+            const SizedBox(width: 4),
+            Text(
+              '$percent%',
+              style: TextStyle(
+                color: color,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: (percent / 100).clamp(0.0, 1.0),
+            minHeight: 5,
+            backgroundColor: c.surfaceElevated,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

@@ -231,6 +231,8 @@ void main() {
       expect(find.text('Аварийная 2-минутка'), findsNothing);
 
       // Открытие шторки «Программа курса»
+      await tester.ensureVisible(find.text('Программа курса'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Программа курса'));
       await tester.pumpAndSettle();
       expect(find.text('День 1: Разминка'), findsOneWidget);

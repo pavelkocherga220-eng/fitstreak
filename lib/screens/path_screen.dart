@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
@@ -8,18 +9,19 @@ import '../models/course.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../services/cover_asset_resolver.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/exercise_visual.dart';
-import '../widgets/muscle_map_widget.dart';
 import 'lesson_preview_screen.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
 import 'workout_player_screen.dart';
 
-/// Главная вкладка «Путь» (FitStreak 2.0):
-/// приветствие, 7-дневный ритм недели, активный курс, студийная обложка
-/// «Урок на сегодня» с картой мышц и быстрые тренировки «Если мало времени».
+/// Главная вкладка «Путь» (Редакционный стиль Nike / Ladder):
+/// - Лаконичная шапка «Сегодня» без обрезки
+/// - Открытая полоска ритма Пн–Вс прямо на тёмном фоне
+/// - Полноразмерная редакционная карточка «Урок на сегодня» (поддерживает обложки assets/covers/)
+/// - Блок «Быстрый старт»: 2-минутка и Программа курса
 class PathScreen extends ConsumerWidget {
   final Color primaryColor;
   final Color secondaryColor;
@@ -32,23 +34,12 @@ class PathScreen extends ConsumerWidget {
     this.onOpenGoals,
   });
 
-  String _greeting(String name, AppStrings s, DateTime now) {
-    final cleanName = name.trim().isEmpty ? s.t('Атлет', 'Athlete') : name.trim();
-    final h = now.hour;
-    if (h >= 5 && h < 12) {
-      return s.t('Доброе утро, $cleanName', 'Good morning, $cleanName');
-    }
-    if (h >= 12 && h < 18) {
-      return s.t('Добрый день, $cleanName', 'Good afternoon, $cleanName');
-    }
-    return s.t('Добрый вечер, $cleanName', 'Good evening, $cleanName');
-  }
-
   void _openLesson(
     BuildContext context,
     WorkoutLesson lesson,
     CourseCatalog catalog,
   ) {
+    HapticFeedback.mediumImpact();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -68,6 +59,7 @@ class PathScreen extends ConsumerWidget {
     String courseTitle,
     CourseCatalog catalog,
   ) {
+    HapticFeedback.selectionClick();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -80,18 +72,6 @@ class PathScreen extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  WorkoutLesson? _findQuickMobilityLesson(CourseCatalog catalog) {
-    final morning = catalog.courses
-        .where((c) => c.id == 'morning_charge' && c.lessons.isNotEmpty)
-        .firstOrNull;
-    if (morning != null) return morning.lessons.first;
-
-    final freeCourse = catalog.courses
-        .where((c) => !c.isPro && c.lessons.isNotEmpty)
-        .firstOrNull;
-    return freeCourse?.lessons.first;
   }
 
   void _showCoursePicker(
@@ -514,16 +494,14 @@ class PathScreen extends ConsumerWidget {
       backgroundColor: c.bg,
       appBar: AppBar(
         backgroundColor: c.bg,
-        titleSpacing: 16,
+        titleSpacing: 20,
         title: Text(
-          _greeting(state.userName, s, now),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          s.t('Сегодня', 'Today'),
           style: TextStyle(
             color: c.textPrimary,
             fontWeight: FontWeight.w800,
-            fontSize: 18.5,
-            letterSpacing: -0.4,
+            fontSize: 24,
+            letterSpacing: -0.6,
           ),
         ),
         actions: [
@@ -536,7 +514,7 @@ class PathScreen extends ConsumerWidget {
             ),
             onTap: onOpenGoals,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           _HeaderPill(
             icon: Icons.diamond_rounded,
             color: const Color(0xFF38BDF8),
@@ -551,12 +529,8 @@ class PathScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 16),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: c.border),
-        ),
       ),
       body: catalogAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -588,163 +562,26 @@ class PathScreen extends ConsumerWidget {
               .where((l) => state.completedLessonIds.contains(l.id))
               .length;
           final totalCount = course.lessons.length;
-          final ratio = CourseProgressHelper.completionRatio(
-            course,
-            state.completedLessonIds,
-          );
           final nextLesson = CourseProgressHelper.nextLessonForCourse(
             course,
             state.completedLessonIds,
           );
           final displayLesson =
               nextLesson ?? (course.lessons.isNotEmpty ? course.lessons.first : null);
-          final firstExId =
-              (displayLesson != null && displayLesson.steps.isNotEmpty)
-                  ? displayLesson.steps.first.exerciseId
-                  : null;
-          final activeRegions = displayLesson != null
-              ? MuscleMapAnalyzer.regionsForLesson(displayLesson, catalog)
-              : const <MuscleRegion>{MuscleRegion.core, MuscleRegion.legs};
-          final muscleSummary = MuscleMapAnalyzer.summaryLabel(
-            activeRegions,
-            s,
-          );
-          final quickMobility = _findQuickMobilityLesson(catalog);
+          final currentDayIndex = displayLesson != null
+              ? (course.lessons.indexWhere((l) => l.id == displayLesson.id) + 1)
+                  .clamp(1, totalCount.clamp(1, 999))
+              : 1;
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
             children: [
-              // 1. Полоска недельного ритма Пн–Вс
-              _WeekMomentumStrip(
+              // 1. Открытая полоска недельного ритма Пн–Вс (без лишней коробки)
+              _OpenWeekStrip(
                 completedDays: weeklySnapshot.completedDayIndices,
                 todayIndex: todayIdx,
               ),
-              const SizedBox(height: 12),
-
-              // 2. Компактная карточка курса + прогресс + вход в программу курса
-              AppCard(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => _showCoursePicker(
-                              context,
-                              ref,
-                              catalog,
-                              course.id,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    course.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.2,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  color: c.textSecondary,
-                                  size: 20,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.success.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: c.success.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            '${(ratio * 100).round()}%',
-                            style: TextStyle(
-                              color: c.success,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: ratio,
-                        minHeight: 4,
-                        backgroundColor: c.surfaceElevated,
-                        valueColor: AlwaysStoppedAnimation<Color>(c.success),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      onTap: () => _showCourseProgramSheet(
-                        context,
-                        course,
-                        catalog,
-                        state.completedLessonIds,
-                        nextLesson,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Row(
-                        children: [
-                          Text(
-                            s.t('Программа курса', 'Course Program'),
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              s.t(
-                                '· $doneCount из $totalCount уроков',
-                                '· $doneCount of $totalCount lessons',
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            color: c.textMuted,
-                            size: 16,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
 
               // Баннер восстановления стрика (если доступен ремонт)
               if (ref.read(streakProvider.notifier).canRepairStreak) ...[
@@ -810,17 +647,19 @@ class PathScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
               ],
 
-              // 3. Студийная обложка «УРОК НА СЕГОДНЯ»
+              // 2. Полноразмерная редакционная Hero-карточка «Урок на сегодня»
               if (displayLesson != null)
-                _HeroLessonCoverCard(
+                _EditorialHeroCard(
+                  course: course,
                   lesson: displayLesson,
+                  dayNumber: currentDayIndex,
+                  totalDays: totalCount,
                   isCourseCompleted: nextLesson == null,
-                  firstExerciseId: firstExId,
-                  activeRegions: activeRegions,
-                  muscleSummary: muscleSummary,
+                  onPickCourse: () =>
+                      _showCoursePicker(context, ref, catalog, course.id),
                   onPreview: () => _openLessonPreview(
                     context,
                     displayLesson,
@@ -828,29 +667,27 @@ class PathScreen extends ConsumerWidget {
                     catalog,
                   ),
                   onStart: () => _openLesson(context, displayLesson, catalog),
-                  onPickAnotherCourse: () =>
-                      _showCoursePicker(context, ref, catalog, course.id),
                 ),
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
 
-              // 4. Секция «ЕСЛИ МАЛО ВРЕМЕНИ»
+              // 3. Секция «Быстрый старт» — две чистые плитки
               Padding(
-                padding: const EdgeInsets.only(left: 2, bottom: 10),
+                padding: const EdgeInsets.only(left: 2, bottom: 12),
                 child: Text(
-                  s.t('ЕСЛИ МАЛО ВРЕМЕНИ', 'SHORT ON TIME'),
+                  s.t('Быстрый старт', 'Quick Start'),
                   style: TextStyle(
-                    color: c.textMuted,
-                    fontSize: 11,
+                    color: c.textSecondary,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.9,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),
               Row(
                 children: [
                   Expanded(
-                    child: _QuickBoostCard(
+                    child: _QuickActionTile(
                       icon: Icons.bolt_rounded,
                       accent: c.warning,
                       title: s.t('2-минутка', '2-Min Rescue'),
@@ -862,26 +699,25 @@ class PathScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  if (quickMobility != null) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuickBoostCard(
-                        icon: Icons.self_improvement_rounded,
-                        accent: c.success,
-                        title: s.t('Разминка', 'Mobility'),
-                        subtitle: s.t(
-                          '${quickMobility.estimatedMinutes} мин · +${quickMobility.xpReward} XP',
-                          '${quickMobility.estimatedMinutes} min · +${quickMobility.xpReward} XP',
-                        ),
-                        onTap: () => _openLessonPreview(
-                          context,
-                          quickMobility,
-                          s.t('Быстрая разминка', 'Quick Mobility'),
-                          catalog,
-                        ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _QuickActionTile(
+                      icon: Icons.route_rounded,
+                      accent: c.primary,
+                      title: s.t('Программа курса', 'Course Program'),
+                      subtitle: s.t(
+                        '$doneCount из $totalCount уроков',
+                        '$doneCount of $totalCount lessons',
+                      ),
+                      onTap: () => _showCourseProgramSheet(
+                        context,
+                        course,
+                        catalog,
+                        state.completedLessonIds,
+                        nextLesson,
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ],
@@ -892,11 +728,12 @@ class PathScreen extends ConsumerWidget {
   }
 }
 
-class _WeekMomentumStrip extends StatelessWidget {
+/// Открытая 7-дневная полоска ритма без лишней рамки (стиль Nike / Ladder).
+class _OpenWeekStrip extends StatelessWidget {
   final Set<int> completedDays;
   final int todayIndex;
 
-  const _WeekMomentumStrip({
+  const _OpenWeekStrip({
     required this.completedDays,
     required this.todayIndex,
   });
@@ -909,8 +746,8 @@ class _WeekMomentumStrip extends StatelessWidget {
         ? const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
         : const ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
       child: Row(
         children: List.generate(7, (i) {
           final done = completedDays.contains(i);
@@ -924,33 +761,33 @@ class _WeekMomentumStrip extends StatelessWidget {
                   maxLines: 1,
                   style: TextStyle(
                     color: isToday ? c.textPrimary : c.textMuted,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Container(
-                  width: 24,
-                  height: 24,
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: done
                         ? c.success
                         : (isToday
-                              ? c.primary.withValues(alpha: 0.16)
-                              : c.surfaceElevated),
+                              ? c.primary.withValues(alpha: 0.14)
+                              : Colors.transparent),
                     border: Border.all(
                       color: done
                           ? c.success
                           : (isToday ? c.primary : c.border),
-                      width: isToday && !done ? 2 : 1.2,
+                      width: isToday && !done ? 2 : 1.3,
                     ),
-                    boxShadow: isToday
+                    boxShadow: (done || isToday)
                         ? [
                             BoxShadow(
                               color: (done ? c.success : c.primary)
-                                  .withValues(alpha: 0.35),
-                              blurRadius: 10,
+                                  .withValues(alpha: 0.30),
+                              blurRadius: 12,
                             ),
                           ]
                         : null,
@@ -959,7 +796,7 @@ class _WeekMomentumStrip extends StatelessWidget {
                       ? const Icon(
                           Icons.check_rounded,
                           color: Colors.white,
-                          size: 14,
+                          size: 16,
                         )
                       : (isToday
                             ? Center(
@@ -974,16 +811,15 @@ class _WeekMomentumStrip extends StatelessWidget {
                               )
                             : null),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  isToday ? s.t('сегодня', 'today') : '',
-                  maxLines: 1,
-                  overflow: TextOverflow.visible,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: c.textMuted,
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(height: 6),
+                Container(
+                  width: 4,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isToday
+                        ? (done ? c.success : c.primary)
+                        : Colors.transparent,
                   ),
                 ),
               ],
@@ -995,246 +831,315 @@ class _WeekMomentumStrip extends StatelessWidget {
   }
 }
 
-class _HeroLessonCoverCard extends StatelessWidget {
+/// Полноразмерная редакционная карточка «Урок на сегодня».
+class _EditorialHeroCard extends StatefulWidget {
+  final Course course;
   final WorkoutLesson lesson;
+  final int dayNumber;
+  final int totalDays;
   final bool isCourseCompleted;
-  final String? firstExerciseId;
-  final Set<MuscleRegion> activeRegions;
-  final String muscleSummary;
+  final VoidCallback onPickCourse;
   final VoidCallback onPreview;
   final VoidCallback onStart;
-  final VoidCallback onPickAnotherCourse;
 
-  const _HeroLessonCoverCard({
+  const _EditorialHeroCard({
+    required this.course,
     required this.lesson,
+    required this.dayNumber,
+    required this.totalDays,
     required this.isCourseCompleted,
-    required this.firstExerciseId,
-    required this.activeRegions,
-    required this.muscleSummary,
+    required this.onPickCourse,
     required this.onPreview,
     required this.onStart,
-    required this.onPickAnotherCourse,
   });
+
+  @override
+  State<_EditorialHeroCard> createState() => _EditorialHeroCardState();
+}
+
+class _EditorialHeroCardState extends State<_EditorialHeroCard> {
+  String? _coverPath;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCover();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EditorialHeroCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.course.id != widget.course.id) {
+      _loadCover();
+    }
+  }
+
+  Future<void> _loadCover() async {
+    final path = await CoverAssetResolver.courseCover(widget.course.id);
+    if (mounted) setState(() => _coverPath = path);
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
-    final isDark = context.isDarkTheme;
-    final accent = isCourseCompleted ? c.success : c.primary;
+    final accent = widget.isCourseCompleted ? c.success : c.primary;
+    final hasCover = _coverPath != null;
 
     return Container(
+      constraints: const BoxConstraints(minHeight: 356),
       decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.2),
+        borderRadius: BorderRadius.circular(24),
+        color: const Color(0xFF12151C),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.09),
+          width: 1,
+        ),
         boxShadow: [
-          if (isDark)
-            BoxShadow(
-              color: accent.withValues(alpha: 0.14),
-              blurRadius: 28,
-              offset: const Offset(0, 10),
-            ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+          ),
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
-          // Верхняя студийная зона: упражнение + анатомическая карта мышц
-          InkWell(
-            onTap: isCourseCompleted ? null : onPreview,
-            child: Container(
-              height: 178,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          // 1. Фон: реальная студийная обложка (если загружена) либо встроенный тёмный студийный свет
+          Positioned.fill(
+            child: hasCover
+                ? Image.asset(_coverPath!, fit: BoxFit.cover)
+                : _EditorialStudioBackdrop(
+                    accent: accent,
+                    dayNumber: widget.dayNumber,
+                  ),
+          ),
+
+          // 2. Кинематографичное затемнение снизу для 100% читаемости текста
+          Positioned.fill(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.15, -0.1),
-                  radius: 1.05,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.36, 0.72, 1.0],
                   colors: [
-                    accent.withValues(alpha: isDark ? 0.24 : 0.14),
-                    isDark ? const Color(0xFF131720) : c.surfaceElevated,
+                    Colors.black.withValues(alpha: hasCover ? 0.30 : 0.08),
+                    Colors.black.withValues(alpha: hasCover ? 0.25 : 0.14),
+                    const Color(0xFF0E1015).withValues(alpha: 0.88),
+                    const Color(0xFF0B0D11),
                   ],
                 ),
-              ),
-              child: Stack(
-                children: [
-                  Align(
-                    alignment: Alignment.topLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        isCourseCompleted
-                            ? s.t('КУРС ПРОЙДЕН', 'COURSE COMPLETE')
-                            : s.t('УРОК НА СЕГОДНЯ', "TODAY'S LESSON"),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 18),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: accent.withValues(alpha: 0.55),
-                                width: 2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: accent.withValues(
-                                    alpha: isDark ? 0.25 : 0.14,
-                                  ),
-                                  blurRadius: 18,
-                                ),
-                              ],
-                            ),
-                            child: firstExerciseId != null
-                                ? ExerciseVisual(
-                                    exerciseId: firstExerciseId!,
-                                    accentColor: accent,
-                                    isAnimating: false,
-                                    circular: true,
-                                    size: 112,
-                                    backgroundColor:
-                                        ExerciseVisual.studioBackdrop,
-                                    fallback: _CoverFallbackIcon(accent: accent),
-                                  )
-                                : _CoverFallbackIcon(accent: accent),
-                          ),
-                          const SizedBox(width: 22),
-                          MuscleMapWidget(
-                            activeRegions: activeRegions,
-                            width: 82,
-                            height: 118,
-                            primaryGlow: accent,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
 
-          // Нижняя контентная часть карточки
+          // 3. Контент карточки
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  isCourseCompleted
-                      ? s.t('Отличная работа!', 'Great job!')
-                      : lesson.title,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (isCourseCompleted)
-                  Text(
-                    s.t(
-                      'Все уроки завершены. Выберите новый курс или повторите тренировку.',
-                      'All lessons completed. Pick a new course or repeat a workout.',
-                    ),
-                    style: TextStyle(color: c.textSecondary, fontSize: 13.5),
-                  )
-                else ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      _HeroTag(
-                        label: s.t(
-                          '${lesson.estimatedMinutes} мин',
-                          '${lesson.estimatedMinutes} min',
+                // Верхний ряд: пилл «УРОК НА СЕГОДНЯ» + переключатель курса
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.50),
                         ),
                       ),
-                      _HeroTag(
-                        label: '+${lesson.xpReward} XP',
-                        accent: c.warning,
+                      child: Text(
+                        widget.isCourseCompleted
+                            ? s.t('КУРС ПРОЙДЕН', 'COURSE COMPLETE')
+                            : s.t('УРОК НА СЕГОДНЯ', "TODAY'S LESSON"),
+                        style: TextStyle(
+                          color: Color.lerp(accent, Colors.white, 0.28),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.9,
+                        ),
                       ),
-                      _HeroTag(label: muscleSummary),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  InkWell(
-                    onTap: onPreview,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            s.exercisesCount(lesson.steps.length),
-                            style: TextStyle(
-                              color: c.primary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: InkWell(
+                          onTap: widget.onPickCourse,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.12),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    widget.course.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: Colors.white70,
+                                  size: 16,
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            color: c.primary,
-                            size: 16,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 112),
+
+                // Нижняя редакционная зона
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t(
+                        'ДЕНЬ ${widget.dayNumber} ИЗ ${widget.totalDays}',
+                        'DAY ${widget.dayNumber} OF ${widget.totalDays}',
+                      ),
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.isCourseCompleted
+                          ? s.t('Курс полностью пройден!', 'Course Completed!')
+                          : widget.lesson.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 25,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Стеклянные чипы метаданных
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _GlassMetaPill(
+                          icon: Icons.schedule_rounded,
+                          label: s.t(
+                            '${widget.lesson.estimatedMinutes} мин',
+                            '${widget.lesson.estimatedMinutes} min',
+                          ),
+                        ),
+                        _GlassMetaPill(
+                          icon: Icons.format_list_bulleted_rounded,
+                          label: s.exercisesCount(widget.lesson.steps.length),
+                          onTap: widget.onPreview,
+                        ),
+                        _GlassMetaPill(
+                          label: '+${widget.lesson.xpReward} XP',
+                          accent: accent,
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // Главная кнопка + круглая кнопка предпросмотра упражнений
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: widget.isCourseCompleted
+                                ? widget.onPickCourse
+                                : widget.onStart,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(26),
+                              ),
+                            ),
+                            icon: Icon(
+                              widget.isCourseCompleted
+                                  ? Icons.explore_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 22,
+                            ),
+                            label: Text(
+                              widget.isCourseCompleted
+                                  ? s.t('Выбрать новый курс', 'Choose Course')
+                                  : s.t('Начать урок', 'Start Lesson'),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!widget.isCourseCompleted) ...[
+                          const SizedBox(width: 10),
+                          Tooltip(
+                            message: s.t('Программа урока', 'Lesson Briefing'),
+                            child: InkWell(
+                              onTap: widget.onPreview,
+                              customBorder: const CircleBorder(),
+                              child: Container(
+                                width: 52,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.format_list_bulleted_rounded,
+                                  color: Colors.white,
+                                  size: 21,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                if (isCourseCompleted) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: onPickAnotherCourse,
-                      child: Text(
-                        s.t('Выбрать новый курс', 'Choose New Course'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: onStart,
-                      child: Text(s.t('Повторить урок 1', 'Repeat Lesson 1')),
-                    ),
-                  ),
-                ] else
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: onStart,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                      label: Text(s.t('Начать урок', 'Start Lesson')),
-                    ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -1244,46 +1149,123 @@ class _HeroLessonCoverCard extends StatelessWidget {
   }
 }
 
-class _HeroTag extends StatelessWidget {
-  final String label;
-  final Color? accent;
+/// Атмосферный студийный фон по умолчанию (пока не добавлены фото-обложки или маскот).
+class _EditorialStudioBackdrop extends StatelessWidget {
+  final Color accent;
+  final int dayNumber;
 
-  const _HeroTag({required this.label, this.accent});
+  const _EditorialStudioBackdrop({
+    required this.accent,
+    required this.dayNumber,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final c = context.appColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-      decoration: BoxDecoration(
-        color: accent != null
-            ? accent!.withValues(alpha: 0.12)
-            : c.surfaceElevated,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: accent != null ? accent!.withValues(alpha: 0.38) : c.border,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0.75, -0.55),
+              radius: 1.25,
+              colors: [
+                accent.withValues(alpha: 0.34),
+                const Color(0xFF1A1517),
+                const Color(0xFF0E1016),
+              ],
+            ),
+          ),
         ),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: accent ?? c.textSecondary,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+        // Крупный архитектурный номер дня в качестве тонкого editorial-акцента
+        Positioned(
+          right: 18,
+          top: 46,
+          child: Text(
+            dayNumber.toString().padLeft(2, '0'),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.06),
+              fontSize: 124,
+              fontWeight: FontWeight.w900,
+              height: 0.9,
+              letterSpacing: -6,
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
 
-class _QuickBoostCard extends StatelessWidget {
+class _GlassMetaPill extends StatelessWidget {
+  final IconData? icon;
+  final String label;
+  final Color? accent;
+  final VoidCallback? onTap;
+
+  const _GlassMetaPill({
+    this.icon,
+    required this.label,
+    this.accent,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: accent != null
+            ? accent!.withValues(alpha: 0.18)
+            : Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: accent != null
+              ? accent!.withValues(alpha: 0.42)
+              : Colors.white.withValues(alpha: 0.12),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(
+              icon,
+              size: 13,
+              color: accent ?? Colors.white70,
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: accent != null
+                  ? Color.lerp(accent, Colors.white, 0.25)
+                  : Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return pill;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: pill,
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
-  const _QuickBoostCard({
+  const _QuickActionTile({
     required this.icon,
     required this.accent,
     required this.title,
@@ -1296,68 +1278,34 @@ class _QuickBoostCard extends StatelessWidget {
     final c = context.appColors;
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Row(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: accent.withValues(alpha: 0.35)),
+          Icon(icon, color: accent, size: 22),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
             ),
-            child: Icon(icon, color: accent, size: 20),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 3),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 12,
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CoverFallbackIcon extends StatelessWidget {
-  final Color accent;
-  const _CoverFallbackIcon({required this.accent});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 96,
-      height: 96,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: accent.withValues(alpha: 0.14),
-        border: Border.all(color: accent.withValues(alpha: 0.4), width: 1.5),
-      ),
-      child: Icon(Icons.fitness_center_rounded, color: accent, size: 40),
     );
   }
 }
@@ -1379,22 +1327,22 @@ class _HeaderPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final body = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.42)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, color: color, size: 15),
-          const SizedBox(width: 4),
+          const SizedBox(width: 5),
           Text(
             value,
             style: TextStyle(
               color: c.textPrimary,
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1404,7 +1352,7 @@ class _HeaderPill extends StatelessWidget {
     if (onTap == null) return body;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: body,
     );
   }

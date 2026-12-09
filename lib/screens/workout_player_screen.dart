@@ -18,6 +18,7 @@ import '../services/voice_service.dart';
 import '../services/workout_music_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
+import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
 import '../widgets/muscle_map_widget.dart';
@@ -564,6 +565,20 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
               Text(
                 s.t('Техника выполнения', 'Form tips'),
                 style: TextStyle(color: c.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: c.bg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: c.border),
+                ),
+                child: AnatomicalMuscleMap.forExercise(
+                  exercise: exercise,
+                  figureHeight: 132,
+                ),
               ),
               const SizedBox(height: 16),
               for (final tip in exercise.tips)

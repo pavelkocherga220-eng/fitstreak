@@ -10,6 +10,7 @@ import '../models/workout_session.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/muscle_map_widget.dart';
 import 'workout_player_screen.dart';
 
 enum _AnalyticsPeriod { week, month, all }
@@ -819,6 +820,31 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ),
                   style: TextStyle(color: c.textSecondary, fontSize: 12),
                 ),
+                if (periodSessions.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Builder(
+                    builder: (_) {
+                      final heat = MuscleMapAnalyzer.profileForSessions(
+                        periodSessions,
+                        catalog,
+                      );
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: c.bg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: AnatomicalMuscleMap(
+                          primaryRegions: heat.primary,
+                          secondaryRegions: heat.secondary,
+                          figureHeight: 146,
+                        ),
+                      );
+                    },
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _WorkloadBarRow(
                   icon: Icons.directions_walk_rounded,
