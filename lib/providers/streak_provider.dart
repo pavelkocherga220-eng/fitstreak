@@ -1130,6 +1130,43 @@ class StreakNotifier extends Notifier<StreakState> {
     );
   }
 
+  Future<({int xp, int crystals, bool leveledUp})> claimDailyMilestoneReward(
+    int milestoneDays,
+  ) async {
+    if (state.goalConfig.streakMode != StreakMode.daily) {
+      return (xp: 0, crystals: 0, leveledUp: false);
+    }
+    final milestone = goal_logic.dailyStreakMilestones
+        .where((m) => m.days == milestoneDays)
+        .firstOrNull;
+    if (milestone == null) {
+      return (xp: 0, crystals: 0, leveledUp: false);
+    }
+    if (state.streakCount < milestone.days ||
+        state.goalConfig.claimedDailyMilestones.contains(milestone.days)) {
+      return (xp: 0, crystals: 0, leveledUp: false);
+    }
+    final oldLevel = level;
+    final nextConfig = state.goalConfig.copyWith(
+      claimedDailyMilestones: {
+        ...state.goalConfig.claimedDailyMilestones,
+        milestone.days,
+      },
+    );
+    state = state.copyWith(
+      goalConfig: nextConfig,
+      xp: state.xp + milestone.rewardXp,
+      weeklyXp: state.weeklyXp + milestone.rewardXp,
+      crystals: state.crystals + milestone.rewardCrystals,
+    );
+    await saveAll();
+    return (
+      xp: milestone.rewardXp,
+      crystals: milestone.rewardCrystals,
+      leveledUp: level > oldLevel,
+    );
+  }
+
   Future<void> acceptGoalAdaptation(
     goal_logic.GoalAdaptationSuggestion suggestion,
   ) async {

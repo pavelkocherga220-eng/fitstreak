@@ -716,8 +716,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             'Weekly · ${state.goalConfig.weeklyWorkoutsTarget} workouts/wk',
                           )
                         : s.t(
-                            'Ежедневно · цель ${state.goalConfig.weeklyWorkoutsTarget}/нед',
-                            'Daily · goal ${state.goalConfig.weeklyWorkoutsTarget}/wk',
+                            'Ежедневный стрик',
+                            'Daily streak',
                           ),
                     style: TextStyle(color: c.textSecondary, fontSize: 12),
                   ),

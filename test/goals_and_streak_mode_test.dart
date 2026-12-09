@@ -258,50 +258,55 @@ void main() {
   });
 
   group('GoalsScreen widget test', () {
-    testWidgets('отображает прогресс цели недели, цели месяца и переключатель режима стрика',
-        (tester) async {
-      final today = DateTime.now();
-      final seeded = StreakState(
-        goalConfig: const GoalConfig(
-          streakMode: StreakMode.weekly,
-          weeklyWorkoutsTarget: 4,
-          weeklyMinutesTarget: 60,
-        ),
-        sessions: [
-          WorkoutSession(date: today, type: 'Силовая', durationSeconds: 900),
-          WorkoutSession(date: today, type: 'Кардио', durationSeconds: 900),
-        ],
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            streakProvider.overrideWith(() => _SeededStreakNotifier(seeded)),
-          ],
-          child: MaterialApp(
-            locale: const Locale('ru'),
-            supportedLocales: const [Locale('ru'), Locale('en')],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            theme: AppTheme.dark(),
-            home: const GoalsScreen(),
+    testWidgets(
+      'отображает прогресс цели недели, цели месяца и переключатель режима стрика',
+      (tester) async {
+        final today = DateTime.now();
+        final seeded = StreakState(
+          streakCount: 2,
+          goalConfig: const GoalConfig(
+            streakMode: StreakMode.weekly,
+            weeklyWorkoutsTarget: 4,
+            weeklyMinutesTarget: 60,
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          sessions: [
+            WorkoutSession(date: today, type: 'Силовая', durationSeconds: 900),
+            WorkoutSession(date: today, type: 'Кардио', durationSeconds: 900),
+          ],
+        );
 
-      expect(find.text('Цели и награды'), findsOneWidget);
-      expect(find.text('НЕДЕЛЬНАЯ ЦЕЛЬ'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('РЕЖИМ СТРИКА И ПЛАН'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Понедельно'), findsOneWidget);
-      expect(find.text('Ежедневно'), findsOneWidget);
-    });
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              streakProvider.overrideWith(() => _SeededStreakNotifier(seeded)),
+            ],
+            child: MaterialApp(
+              locale: const Locale('ru'),
+              supportedLocales: const [Locale('ru'), Locale('en')],
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              theme: AppTheme.dark(),
+              home: const GoalsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Цели'), findsOneWidget);
+        expect(find.text('Ежедневный'), findsOneWidget);
+        expect(find.text('Понедельный'), findsOneWidget);
+        expect(find.text('Цель недели'), findsOneWidget);
+
+        // Переходим в «План недели» и проверяем «Цель месяца»
+        await tester.tap(find.text('Настроить'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('План недели'), findsOneWidget);
+        expect(find.text('Цель месяца'), findsOneWidget);
+      },
+    );
   });
 }

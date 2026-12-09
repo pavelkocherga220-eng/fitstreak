@@ -3,18 +3,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
+import '../logic/goal_logic.dart' as goal_logic;
 import '../models/app_theme.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
+import 'goals_screen.dart';
 import 'home_screen.dart';
 import 'league_screen.dart';
 import 'path_screen.dart';
 import 'profile_screen.dart';
 import 'workout_player_screen.dart';
 
-/// Главная оболочка приложения с 4 вкладками: Путь, Таймер, Лиги, Профиль.
+/// Главная оболочка приложения с 5 вкладками: Путь, Таймер, Цели, Лига, Профиль.
 class MainShell extends ConsumerStatefulWidget {
   final AppThemeData currentTheme;
   final List<AppThemeData> themes;
@@ -180,6 +182,11 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final state = ref.watch(streakProvider);
+    final hasGoalsBadge = goal_logic.hasPendingGoalsBadge(
+      state,
+      DateTime.now(),
+    );
 
     return Scaffold(
       body: IndexedStack(
@@ -195,6 +202,7 @@ class _MainShellState extends ConsumerState<MainShell> {
             selectedThemeIndex: widget.selectedThemeIndex,
             onThemeChanged: widget.onThemeChanged,
           ),
+          const GoalsScreen(showBackButton: false),
           const LeagueScreen(
             primaryColor: AppColors.primary,
             secondaryColor: AppColors.success,
@@ -220,8 +228,8 @@ class _MainShellState extends ConsumerState<MainShell> {
             child: Row(
               children: [
                 _NavTabItem(
-                  icon: Icons.route_outlined,
-                  activeIcon: Icons.route_rounded,
+                  icon: Icons.local_fire_department_outlined,
+                  activeIcon: Icons.local_fire_department_rounded,
                   label: s.tabPath,
                   selected: _tabIndex == 0,
                   onTap: () => setState(() => _tabIndex = 0),
@@ -234,18 +242,26 @@ class _MainShellState extends ConsumerState<MainShell> {
                   onTap: () => setState(() => _tabIndex = 1),
                 ),
                 _NavTabItem(
+                  icon: Icons.flag_outlined,
+                  activeIcon: Icons.flag_rounded,
+                  label: s.tabGoals,
+                  selected: _tabIndex == 2,
+                  showBadge: hasGoalsBadge,
+                  onTap: () => setState(() => _tabIndex = 2),
+                ),
+                _NavTabItem(
                   icon: Icons.emoji_events_outlined,
                   activeIcon: Icons.emoji_events_rounded,
                   label: s.tabLeague,
-                  selected: _tabIndex == 2,
-                  onTap: () => setState(() => _tabIndex = 2),
+                  selected: _tabIndex == 3,
+                  onTap: () => setState(() => _tabIndex = 3),
                 ),
                 _NavTabItem(
                   icon: Icons.person_outline_rounded,
                   activeIcon: Icons.person_rounded,
                   label: s.tabProfile,
-                  selected: _tabIndex == 3,
-                  onTap: () => setState(() => _tabIndex = 3),
+                  selected: _tabIndex == 4,
+                  onTap: () => setState(() => _tabIndex = 4),
                 ),
               ],
             ),
@@ -261,6 +277,7 @@ class _NavTabItem extends StatelessWidget {
   final IconData activeIcon;
   final String label;
   final bool selected;
+  final bool showBadge;
   final VoidCallback onTap;
 
   const _NavTabItem({
@@ -268,6 +285,7 @@ class _NavTabItem extends StatelessWidget {
     required this.activeIcon,
     required this.label,
     required this.selected,
+    this.showBadge = false,
     required this.onTap,
   });
 
@@ -284,14 +302,33 @@ class _NavTabItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(selected ? activeIcon : icon, size: 24, color: color),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(selected ? activeIcon : icon, size: 23, color: color),
+                if (showBadge)
+                  Positioned(
+                    right: -3,
+                    top: -2,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: c.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.surface, width: 1.2),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 color: color,
               ),
@@ -402,11 +439,7 @@ class _ExportJsonDialogState extends State<_ExportJsonDialog> {
         readOnly: true,
         maxLines: 8,
         controller: _controller,
-        style: TextStyle(
-          color: c.success,
-          fontSize: 11,
-          fontFamily: 'monospace',
-        ),
+        style: TextStyle(color: c.success, fontSize: 11),
       ),
       actions: [
         TextButton(
@@ -416,10 +449,7 @@ class _ExportJsonDialogState extends State<_ExportJsonDialog> {
             Navigator.pop(context);
             widget.onCopied();
           },
-          child: Text(
-            s.t('Копировать', 'Copy'),
-            style: TextStyle(color: c.primary, fontWeight: FontWeight.w600),
-          ),
+          child: Text(s.t('Копировать', 'Copy')),
         ),
         ElevatedButton(
           onPressed: () => Navigator.pop(context),
@@ -460,7 +490,7 @@ class _ImportJsonDialogState extends State<_ImportJsonDialog> {
         onChanged: (v) => _raw = v,
         style: TextStyle(color: c.textPrimary, fontSize: 11),
         decoration: InputDecoration(
-          hintText: s.t('Вставьте JSON-бэкап...', 'Paste JSON backup...'),
+          hintText: s.t('Вставьте JSON...', 'Paste JSON...'),
         ),
       ),
       actions: [

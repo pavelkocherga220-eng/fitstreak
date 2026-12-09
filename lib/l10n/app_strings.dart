@@ -84,6 +84,7 @@ class AppStrings {
 
   String get tabPath => isEn ? 'Path' : 'Путь';
   String get tabTimer => isEn ? 'Timer' : 'Таймер';
+  String get tabGoals => isEn ? 'Goals' : 'Цели';
   String get tabLeague => isEn ? 'League' : 'Лига';
   String get tabProfile => isEn ? 'Profile' : 'Профиль';
 
@@ -158,4 +159,30 @@ class AppStrings {
     }
     return t('Стрик в $count дней подряд', '$count-day streak');
   }
-}
+
+  String exercisesCount(int count) {
+    if (isEn) return count == 1 ? '1 exercise' : '$count exercises';
+    final mod10 = count % 10;
+    final mod100 = count % 100;
+    if (mod10 == 1 && mod100 != 11) return '$count упражнение';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+      return '$count упражнения';
+    }
+    return '$count упражнений';
+  }
+
+  String workoutType(String raw) {
+    if (!isEn) return raw;
+    switch (raw) {
+      case 'Силовая':
+        return 'Strength';
+      case 'Кардио':
+        return 'Cardio';
+      case 'Йога':
+        return 'Yoga';
+      case 'Растяжка':
+        return 'Stretch';
+      default:
+        return raw;
+    }
+  }}

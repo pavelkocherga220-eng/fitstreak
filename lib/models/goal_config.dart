@@ -29,6 +29,7 @@ class GoalConfig {
   final int weeklyMinutesTarget;
   final Set<String> claimedWeeklyKeys;
   final Set<String> claimedMonthlyKeys;
+  final Set<int> claimedDailyMilestones;
   final String dismissedAdaptationWeekKey;
 
   const GoalConfig({
@@ -37,6 +38,7 @@ class GoalConfig {
     this.weeklyMinutesTarget = 60,
     this.claimedWeeklyKeys = const {},
     this.claimedMonthlyKeys = const {},
+    this.claimedDailyMilestones = const {},
     this.dismissedAdaptationWeekKey = '',
   });
 
@@ -49,6 +51,7 @@ class GoalConfig {
     int? weeklyMinutesTarget,
     Set<String>? claimedWeeklyKeys,
     Set<String>? claimedMonthlyKeys,
+    Set<int>? claimedDailyMilestones,
     String? dismissedAdaptationWeekKey,
   }) {
     return GoalConfig(
@@ -65,6 +68,8 @@ class GoalConfig {
         claimedMonthlyKeys ?? this.claimedMonthlyKeys,
         maxClaimedMonthlyKeys,
       ),
+      claimedDailyMilestones:
+          claimedDailyMilestones ?? this.claimedDailyMilestones,
       dismissedAdaptationWeekKey:
           dismissedAdaptationWeekKey ?? this.dismissedAdaptationWeekKey,
     );
@@ -76,6 +81,7 @@ class GoalConfig {
         'weekly_minutes_target': weeklyMinutesTarget,
         'claimed_weekly_keys': claimedWeeklyKeys.toList(),
         'claimed_monthly_keys': claimedMonthlyKeys.toList(),
+        'claimed_daily_milestones': claimedDailyMilestones.toList(),
         'dismissed_adaptation_week_key': dismissedAdaptationWeekKey,
       };
 
@@ -86,6 +92,12 @@ class GoalConfig {
     final monthlyKeys = ((json['claimed_monthly_keys'] as List?) ?? const [])
         .map((e) => e.toString())
         .toSet();
+    final dailyMilestones =
+        ((json['claimed_daily_milestones'] as List?) ?? const [])
+            .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()))
+            .whereType<int>()
+            .toSet();
+
     return GoalConfig(
       streakMode: StreakMode.fromId(json['streak_mode'] as String?),
       weeklyWorkoutsTarget:
@@ -95,6 +107,7 @@ class GoalConfig {
               .clamp(20, 300),
       claimedWeeklyKeys: _capRecentKeys(weeklyKeys, maxClaimedWeeklyKeys),
       claimedMonthlyKeys: _capRecentKeys(monthlyKeys, maxClaimedMonthlyKeys),
+      claimedDailyMilestones: dailyMilestones,
       dismissedAdaptationWeekKey:
           (json['dismissed_adaptation_week_key'] as String?) ?? '',
     );

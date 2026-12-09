@@ -1,4 +1,5 @@
 import '../models/goal_config.dart';
+import '../models/streak_state.dart';
 import '../models/workout_session.dart';
 import 'streak_logic.dart';
 
@@ -66,6 +67,98 @@ int computeDailyStreakFromSessions(
     cursor = cursor.subtract(const Duration(days: 1));
   }
   return streak;
+}
+
+// ============================================================
+// ВЕХИ ЕЖЕДНЕВНОГО СТРИКА (7 / 14 / 30 / 60 ДНЕЙ ПОДРЯД)
+// ============================================================
+
+class DailyStreakMilestone {
+  final int days;
+  final int rewardXp;
+  final int rewardCrystals;
+
+  const DailyStreakMilestone({
+    required this.days,
+    required this.rewardXp,
+    required this.rewardCrystals,
+  });
+}
+
+const List<DailyStreakMilestone> dailyStreakMilestones = [
+  DailyStreakMilestone(days: 7, rewardXp: 100, rewardCrystals: 20),
+  DailyStreakMilestone(days: 14, rewardXp: 200, rewardCrystals: 50),
+  DailyStreakMilestone(days: 30, rewardXp: 500, rewardCrystals: 150),
+  DailyStreakMilestone(days: 60, rewardXp: 1000, rewardCrystals: 300),
+];
+
+class DailyMilestoneProgress {
+  final DailyStreakMilestone milestone;
+  final int currentStreak;
+  final bool isClaimed;
+
+  const DailyMilestoneProgress({
+    required this.milestone,
+    required this.currentStreak,
+    required this.isClaimed,
+  });
+
+  bool get isCompleted => currentStreak >= milestone.days;
+  bool get canClaim => isCompleted && !isClaimed;
+  int get daysLeft => (milestone.days - currentStreak).clamp(0, milestone.days);
+  double get ratio =>
+      milestone.days <= 0 ? 1.0 : (currentStreak / milestone.days).clamp(0.0, 1.0);
+}
+
+List<DailyMilestoneProgress> computeDailyMilestones(
+  int streakCount,
+  GoalConfig config,
+) {
+  final safeStreak = streakCount < 0 ? 0 : streakCount;
+  return dailyStreakMilestones
+      .map(
+        (m) => DailyMilestoneProgress(
+          milestone: m,
+          currentStreak: safeStreak,
+          isClaimed: config.claimedDailyMilestones.contains(m.days),
+        ),
+      )
+      .toList();
+}
+
+/// Возвращает главную веху для компактной карточки:
+/// 1) первую готовую к получению; 2) иначе первую незавершённую; 3) иначе последнюю.
+DailyMilestoneProgress activeDailyMilestone(
+  int streakCount,
+  GoalConfig config,
+) {
+  final all = computeDailyMilestones(streakCount, config);
+  for (final m in all) {
+    if (m.canClaim) return m;
+  }
+  for (final m in all) {
+    if (!m.isClaimed) return m;
+  }
+  return all.last;
+}
+
+/// Есть ли неполученные награды для коралловой точки на вкладке «Цели».
+bool hasPendingGoalsBadge(StreakState state, DateTime now) {
+  final hasQuestChest = state.dailyQuests.any(
+    (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+  );
+  if (hasQuestChest) return true;
+
+  if (state.isWeeklyStreak) {
+    final weekly = computeWeeklyProgress(state.sessions, state.goalConfig, now);
+    final monthly = computeMonthlyProgress(state.sessions, state.goalConfig, now);
+    return weekly.canClaim || monthly.canClaim;
+  }
+
+  return computeDailyMilestones(
+    state.streakCount,
+    state.goalConfig,
+  ).any((m) => m.canClaim);
 }
 
 class WeeklyGoalProgress {
@@ -243,8 +336,7 @@ MonthlyGoalProgress computeMonthlyProgress(
   );
 }
 
-/// Умная адаптация цели: повышение после 2 закрытых недель подряд,
-/// мягкое снижение после слабой недели (<50%) или долгой паузы (4+ дней).
+/// Умная адаптация цели (используется только в понедельном режиме).
 GoalAdaptationSuggestion? evaluateGoalAdaptation(
   List<WorkoutSession> sessions,
   GoalConfig config,
@@ -263,7 +355,6 @@ GoalAdaptationSuggestion? evaluateGoalAdaptation(
   final prev2Count = counts[weekKey(prev2Mon)] ?? 0;
   final target = config.weeklyWorkoutsTarget;
 
-  // 1. Повышение: 2 недели подряд >= 100%
   final twoWeeksStrong =
       (curCount >= target && prevCount >= target) ||
       (prevCount >= target && prev2Count >= target);
@@ -283,8 +374,6 @@ GoalAdaptationSuggestion? evaluateGoalAdaptation(
     );
   }
 
-  // 2. Мягкое снижение: есть история, текущая неделя ещё не закрыта,
-  // и либо прошлая неделя < 50%, либо простой 4+ полных дней.
   if (sessions.isNotEmpty && target > 2 && curCount < target) {
     final latest = sessions
         .map((s) => s.date)
@@ -316,10 +405,7 @@ GoalAdaptationSuggestion? evaluateGoalAdaptation(
   return null;
 }
 
-/// Проверка пропусков для ПОНЕДЕЛЬНОГО режима стрика:
-/// - Дни отдыха внутри текущей недели НИКОГДА не сжигают стрик и не тратят заморозки.
-/// - Проверяются только полностью завершившиеся прошлые недели.
-/// - 1 незакрытая прошлая неделя = 1 заморозка; если заморозок не хватает — стрик сгорает.
+/// Проверка пропусков для ПОНЕДЕЛЬНОГО режима стрика.
 GapResult processWeeklyStreakGap({
   required List<WorkoutSession> sessions,
   required DateTime lastCompletion,
@@ -343,7 +429,6 @@ GapResult processWeeklyStreakGap({
       ? lastProcWeek
       : lastCompWeek;
 
-  // Если последняя проверка была уже на текущей неделе — пропусков нет
   if (!checkWeek.isBefore(currentWeek)) {
     return (missed: 0, streak: streak, freezes: freezes, streakLost: false);
   }

@@ -12,14 +12,68 @@ import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chest_opening_dialog.dart';
 
-/// Экран «Цели и награды»:
-/// недельная цель + сундук, умная адаптация, цель месяца и переключатель режима стрика.
+/// Вкладка «Цели» (Вариант 1):
+/// - Переключатель режима «Ежедневный / Понедельный»
+/// - Компактная карточка цели строго под выбранный режим (никакого смешивания)
+/// - Блок «Квесты дня» с сундуками
 class GoalsScreen extends ConsumerWidget {
-  const GoalsScreen({super.key});
+  final bool showBackButton;
+
+  const GoalsScreen({super.key, this.showBackButton = true});
+
+  Color _rarityColor(ChestRarity? rarity, AppThemeColors c) {
+    switch (rarity) {
+      case ChestRarity.legendary:
+        return const Color(0xFF38BDF8);
+      case ChestRarity.epic:
+        return c.warning;
+      case ChestRarity.rare:
+        return c.success;
+      case ChestRarity.common:
+      case null:
+        return const Color(0xFFCD7F32);
+    }
+  }
+
+  String _rarityLabel(ChestRarity? rarity, AppStrings s) {
+    switch (rarity) {
+      case ChestRarity.legendary:
+        return s.t('Легендарный сундук', 'Legendary Chest');
+      case ChestRarity.epic:
+        return s.t('Золотой сундук', 'Gold Chest');
+      case ChestRarity.rare:
+        return s.t('Серебряный сундук', 'Silver Chest');
+      case ChestRarity.common:
+      case null:
+        return s.t('Бронзовый сундук', 'Bronze Chest');
+    }
+  }
+
+  Future<void> _claimDailyMilestone(
+    BuildContext context,
+    WidgetRef ref,
+    int milestoneDays,
+  ) async {
+    final res = await ref
+        .read(streakProvider.notifier)
+        .claimDailyMilestoneReward(milestoneDays);
+    if (res.xp == 0 && res.crystals == 0) return;
+    if (!context.mounted) return;
+    playSound('achievement');
+    await showChestOpeningDialog(
+      context,
+      rarity: milestoneDays >= 30 ? ChestRarity.epic : ChestRarity.rare,
+      gems: res.crystals,
+      xpReward: res.xp,
+    );
+  }
 
   Future<void> _claimWeekly(BuildContext context, WidgetRef ref) async {
-    final res = await ref.read(streakProvider.notifier).claimWeeklyGoalReward();
-    if (res.xp <= 0 || !context.mounted) return;
+    final res = await ref
+        .read(streakProvider.notifier)
+        .claimWeeklyGoalReward();
+    if (res.xp == 0 && res.crystals == 0) return;
+    if (!context.mounted) return;
     playSound('achievement');
     await showChestOpeningDialog(
       context,
@@ -29,9 +83,789 @@ class GoalsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _claimQuest(
+    BuildContext context,
+    WidgetRef ref,
+    DailyQuest quest,
+  ) async {
+    final result = await ref.read(streakProvider.notifier).openChest(quest);
+    if (result.gems == 0 || !context.mounted) return;
+
+    playSound('achievement');
+    await showChestOpeningDialog(
+      context,
+      rarity: quest.chestRarity ?? ChestRarity.common,
+      gems: result.gems,
+      xpReward: quest.xpReward,
+    );
+
+    if (result.leveledUp && context.mounted) {
+      final s = AppStrings.of(context);
+      final lvl = ref.read(streakProvider.notifier).level;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.t('Новый уровень: $lvl!', 'Level Up: $lvl!'))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final state = ref.watch(streakProvider);
+    final notifier = ref.read(streakProvider.notifier);
+    final config = state.goalConfig;
+    final isWeekly = state.isWeeklyStreak;
+    final now = DateTime.now();
+
+    final doneQuests = state.dailyQuests.where((q) => q.isCompleted).length;
+    final totalQuests = state.dailyQuests.length;
+
+    void openDetails() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => isWeekly
+              ? const WeeklyPlanScreen()
+              : const DailyMilestonesScreen(),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(
+        backgroundColor: c.bg,
+        automaticallyImplyLeading: showBackButton,
+        title: Text(
+          s.tabGoals,
+          style: TextStyle(
+            color: c.textPrimary,
+            fontWeight: FontWeight.w800,
+            fontSize: 20,
+            letterSpacing: -0.3,
+          ),
+        ),
+        actions: [
+          IconButton(
+            tooltip: isWeekly
+                ? s.t('План недели', 'Weekly Plan')
+                : s.t('Все вехи', 'All Milestones'),
+            icon: Icon(Icons.tune_rounded, color: c.textSecondary),
+            onPressed: openDetails,
+          ),
+          const SizedBox(width: 4),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: c.border),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        children: [
+          // 1. Сегментированный пилл-переключатель «Ежедневный / Понедельный»
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: c.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ModePill(
+                    label: s.t('Ежедневный', 'Daily'),
+                    selected: !isWeekly,
+                    activeColor: c.primary,
+                    onTap: () => notifier.updateGoalConfig(
+                      config.copyWith(streakMode: StreakMode.daily),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _ModePill(
+                    label: s.t('Понедельный', 'Weekly'),
+                    selected: isWeekly,
+                    activeColor: c.success,
+                    onTap: () => notifier.updateGoalConfig(
+                      config.copyWith(streakMode: StreakMode.weekly),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // 2. Компактная карточка цели строго под выбранный режим
+          if (!isWeekly)
+            _buildDailySummaryCard(
+              context,
+              ref,
+              state.streakCount,
+              config,
+              onOpenAll: openDetails,
+            )
+          else
+            _buildWeeklySummaryCard(
+              context,
+              ref,
+              goal_logic.computeWeeklyProgress(state.sessions, config, now),
+              now,
+              onOpenSettings: openDetails,
+            ),
+
+          const SizedBox(height: 22),
+
+          // 3. Секция «КВЕСТЫ ДНЯ»
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                s.t('КВЕСТЫ ДНЯ', 'DAILY QUESTS'),
+                style: TextStyle(
+                  color: c.textMuted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.9,
+                ),
+              ),
+              Text(
+                '$doneQuests / $totalQuests',
+                style: TextStyle(
+                  color: c.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          if (state.dailyQuests.isEmpty)
+            AppCard(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                s.t(
+                  'Новые квесты появятся завтра.',
+                  'New quests will appear tomorrow.',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+              ),
+            )
+          else
+            for (final quest in state.dailyQuests) ...[
+              _buildQuestCard(context, ref, quest, s, c),
+              const SizedBox(height: 10),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDailySummaryCard(
+    BuildContext context,
+    WidgetRef ref,
+    int streakCount,
+    GoalConfig config, {
+    required VoidCallback onOpenAll,
+  }) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final active = goal_logic.activeDailyMilestone(streakCount, config);
+    final m = active.milestone;
+
+    return AppCard(
+      onTap: onOpenAll,
+      padding: const EdgeInsets.all(16),
+      borderColor: active.canClaim ? c.primary : c.border,
+      child: Row(
+        children: [
+          _CompactGoalRing(
+            progress: active.ratio,
+            color: c.primary,
+            centerTop: '${active.currentStreak}',
+            centerBottom: s.t('/ ${m.days} дн.', '/ ${m.days} d'),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t(
+                    'Цель: ${m.days} дней подряд',
+                    'Goal: ${m.days}-day streak',
+                  ),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  active.canClaim
+                      ? s.t(
+                          'Выполнено! +${m.rewardXp} XP · ${m.rewardCrystals}',
+                          'Reached! +${m.rewardXp} XP · ${m.rewardCrystals}',
+                        )
+                      : (active.isClaimed
+                            ? s.t(
+                                'Все вехи получены!',
+                                'All milestones claimed!',
+                              )
+                            : s.t(
+                                'Осталось ${active.daysLeft} дн. · +${m.rewardXp} XP · ${m.rewardCrystals}',
+                                '${active.daysLeft} d left · +${m.rewardXp} XP · ${m.rewardCrystals}',
+                              )),
+                  style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (active.canClaim)
+            ElevatedButton(
+              onPressed: () => _claimDailyMilestone(context, ref, m.days),
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              child: Text(
+                s.t('Забрать', 'Claim'),
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            )
+          else
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  s.t('Все вехи', 'All'),
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 16,
+                  color: c.textSecondary,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeeklySummaryCard(
+    BuildContext context,
+    WidgetRef ref,
+    goal_logic.WeeklyGoalProgress weekly,
+    DateTime now, {
+    required VoidCallback onOpenSettings,
+  }) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final todayIdx = (now.weekday - 1).clamp(0, 6);
+    final dayLabels = s.isEn
+        ? const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+        : const ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+    return AppCard(
+      onTap: onOpenSettings,
+      padding: const EdgeInsets.all(16),
+      borderColor: weekly.canClaim ? c.success : c.border,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _CompactGoalRing(
+                progress: weekly.workoutsRatio,
+                color: c.success,
+                centerTop: '${weekly.workoutsDone}',
+                centerBottom: s.t(
+                  '/ ${weekly.workoutsTarget} трен.',
+                  '/ ${weekly.workoutsTarget}x',
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t('Цель недели', 'Weekly Goal'),
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            s.t(
+                              '${weekly.activeMinutes} / ${weekly.minutesTarget} мин · +${weekly.rewardXp} XP · ${weekly.rewardCrystals}',
+                              '${weekly.activeMinutes} / ${weekly.minutesTarget} min · +${weekly.rewardXp} XP · ${weekly.rewardCrystals}',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        const Icon(
+                          Icons.diamond_rounded,
+                          size: 12,
+                          color: Color(0xFF38BDF8),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (weekly.canClaim)
+                ElevatedButton(
+                  onPressed: () => _claimWeekly(context, ref),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: c.success,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(
+                    s.t('Забрать', 'Claim'),
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                )
+              else
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      s.t('Настроить', 'Plan'),
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: c.textSecondary,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(7, (i) {
+              final done = weekly.completedDayIndices.contains(i);
+              final isToday = i == todayIdx;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: done ? c.success : Colors.transparent,
+                      border: Border.all(
+                        color: done
+                            ? c.success
+                            : (isToday ? c.primary : c.border),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: done
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: Colors.white,
+                            size: 13,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    dayLabels[i],
+                    style: TextStyle(
+                      color: isToday ? c.textPrimary : c.textMuted,
+                      fontSize: 11,
+                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuestCard(
+    BuildContext context,
+    WidgetRef ref,
+    DailyQuest quest,
+    AppStrings s,
+    AppThemeColors c,
+  ) {
+    final canClaim =
+        quest.isCompleted &&
+        !quest.isRewardClaimed &&
+        quest.chestRarity != null;
+    final chestColor = _rarityColor(quest.chestRarity, c);
+
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      borderColor: canClaim ? c.primary : c.border,
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: chestColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: chestColor.withValues(alpha: 0.45)),
+            ),
+            child: Icon(
+              quest.isRewardClaimed
+                  ? Icons.check_rounded
+                  : Icons.inventory_2_rounded,
+              color: quest.isRewardClaimed ? c.success : chestColor,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  quest.localizedTitle(s),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${_rarityLabel(quest.chestRarity, s)} · +${quest.xpReward} XP',
+                  style: TextStyle(color: c.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (canClaim)
+            ElevatedButton(
+              onPressed: () => _claimQuest(context, ref, quest),
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              child: Text(
+                s.t('Открыть', 'Open'),
+                style: const TextStyle(fontSize: 13),
+              ),
+            )
+          else if (quest.isRewardClaimed)
+            Icon(Icons.check_circle_rounded, color: c.success, size: 22)
+          else
+            Icon(Icons.lock_outline_rounded, color: c.textMuted, size: 20),
+        ],
+      ),
+    );
+  }
+}
+
+/// Внутренний экран «Вехи ежедневного стрика» (7 / 14 / 30 / 60 дней подряд).
+class DailyMilestonesScreen extends ConsumerWidget {
+  const DailyMilestonesScreen({super.key});
+
+  Future<void> _claim(
+    BuildContext context,
+    WidgetRef ref,
+    int days,
+  ) async {
+    final res = await ref
+        .read(streakProvider.notifier)
+        .claimDailyMilestoneReward(days);
+    if (res.xp == 0 && res.crystals == 0) return;
+    if (!context.mounted) return;
+    playSound('achievement');
+    await showChestOpeningDialog(
+      context,
+      rarity: days >= 30 ? ChestRarity.epic : ChestRarity.rare,
+      gems: res.crystals,
+      xpReward: res.xp,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final state = ref.watch(streakProvider);
+    final milestones = goal_logic.computeDailyMilestones(
+      state.streakCount,
+      state.goalConfig,
+    );
+    final active = goal_logic.activeDailyMilestone(
+      state.streakCount,
+      state.goalConfig,
+    );
+
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(
+        backgroundColor: c.bg,
+        title: Text(s.t('Вехи ежедневного стрика', 'Daily Streak Milestones')),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: c.border),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        children: [
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                _CompactGoalRing(
+                  progress: active.ratio,
+                  color: c.primary,
+                  centerTop: '${active.currentStreak}',
+                  centerBottom: s.t(
+                    '/ ${active.milestone.days} дн.',
+                    '/ ${active.milestone.days} d',
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.t(
+                          'Текущая серия: ${state.streakCount} дн.',
+                          'Current streak: ${state.streakCount} d',
+                        ),
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        active.canClaim
+                            ? s.t(
+                                'Награда за ${active.milestone.days} дн. готова!',
+                                '${active.milestone.days}-day reward is ready!',
+                              )
+                            : s.t(
+                                'До следующей награды осталось ${active.daysLeft} дн.',
+                                '${active.daysLeft} days left to next reward',
+                              ),
+                        style: TextStyle(color: c.textSecondary, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text(
+            s.t('ВСЕ ВЕХИ СТРИКА', 'ALL MILESTONES'),
+            style: TextStyle(
+              color: c.textMuted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final item in milestones) ...[
+            _buildMilestoneCard(
+              context,
+              ref,
+              item,
+              isHighlighted: item.milestone.days == active.milestone.days &&
+                  !item.isClaimed,
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMilestoneCard(
+    BuildContext context,
+    WidgetRef ref,
+    goal_logic.DailyMilestoneProgress item, {
+    required bool isHighlighted,
+  }) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final m = item.milestone;
+    final pct = (item.ratio * 100).round();
+
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      borderColor: (isHighlighted || item.canClaim) ? c.primary : c.border,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t('${m.days} дней подряд', '${m.days} days in a row'),
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Text(
+                          '+${m.rewardXp} XP · ${m.rewardCrystals}',
+                          style: TextStyle(
+                            color: isHighlighted ? c.primary : c.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.diamond_rounded,
+                          size: 13,
+                          color: Color(0xFF38BDF8),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (item.isClaimed)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.success.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_rounded, size: 15, color: c.success),
+                      const SizedBox(width: 4),
+                      Text(
+                        s.t('Получено', 'Claimed'),
+                        style: TextStyle(
+                          color: c.success,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (item.canClaim)
+                ElevatedButton(
+                  onPressed: () => _claim(context, ref, m.days),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
+                  child: Text(s.t('Забрать', 'Claim')),
+                )
+              else if (!isHighlighted)
+                Icon(Icons.lock_outline_rounded, color: c.textMuted, size: 20),
+            ],
+          ),
+          if (isHighlighted && !item.isClaimed) ...[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  s.t(
+                    '${item.currentStreak} / ${m.days} дн. ($pct%)',
+                    '${item.currentStreak} / ${m.days} d ($pct%)',
+                  ),
+                  style: TextStyle(color: c.textSecondary, fontSize: 12),
+                ),
+                Text(
+                  s.t('В процессе', 'In progress'),
+                  style: TextStyle(
+                    color: c.primary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: item.ratio,
+                minHeight: 6,
+                backgroundColor: c.surfaceElevated,
+                valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Внутренний экран «План недели»: норма тренировок (2–7), минуты (20–180),
+/// цель месяца и умный тренер.
+class WeeklyPlanScreen extends ConsumerWidget {
+  const WeeklyPlanScreen({super.key});
+
   Future<void> _claimMonthly(BuildContext context, WidgetRef ref) async {
-    final res = await ref.read(streakProvider.notifier).claimMonthlyGoalReward();
-    if (res.xp <= 0 || !context.mounted) return;
+    final res = await ref
+        .read(streakProvider.notifier)
+        .claimMonthlyGoalReward();
+    if (res.xp == 0 && res.crystals == 0) return;
+    if (!context.mounted) return;
     playSound('achievement');
     await showChestOpeningDialog(
       context,
@@ -43,365 +877,202 @@ class GoalsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(streakProvider);
-    final notifier = ref.read(streakProvider.notifier);
     final s = AppStrings.of(context);
     final c = context.appColors;
-    final isDark = context.isDarkTheme;
+    final state = ref.watch(streakProvider);
+    final notifier = ref.read(streakProvider.notifier);
+    final config = state.goalConfig;
     final now = DateTime.now();
 
-    final config = state.goalConfig;
-    final weekly = goal_logic.computeWeeklyProgress(state.sessions, config, now);
-    final monthly = goal_logic.computeMonthlyProgress(state.sessions, config, now);
-    final adaptation = goal_logic.evaluateGoalAdaptation(state.sessions, config, now);
-
-    final remaining = (weekly.workoutsTarget - weekly.workoutsDone).clamp(0, 7);
+    final monthly = goal_logic.computeMonthlyProgress(
+      state.sessions,
+      config,
+      now,
+    );
+    final adaptation = goal_logic.evaluateGoalAdaptation(
+      state.sessions,
+      config,
+      now,
+    );
+    final leftMonth =
+        (monthly.workoutsTarget - monthly.workoutsDone).clamp(0, 999);
 
     return Scaffold(
       backgroundColor: c.bg,
       appBar: AppBar(
         backgroundColor: c.bg,
-        title: Text(s.t('Цели и награды', 'Goals & Rewards')),
+        title: Text(s.t('План недели', 'Weekly Plan')),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: c.border),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
-          // 1. НЕДЕЛЬНАЯ ЦЕЛЬ
-          _SectionLabel(
-            icon: Icons.local_fire_department_rounded,
-            iconColor: c.primary,
-            title: s.t('НЕДЕЛЬНАЯ ЦЕЛЬ', 'WEEKLY GOAL'),
-          ),
-          const SizedBox(height: 10),
+          // 1. Норма тренировок и минут в неделю
           AppCard(
-            padding: const EdgeInsets.all(18),
-            borderColor: weekly.canClaim
-                ? c.primary.withValues(alpha: 0.65)
-                : c.border,
+            padding: const EdgeInsets.all(16),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (weekly.isCompleted ? c.success : c.surfaceElevated)
-                          .withValues(alpha: weekly.isCompleted ? 0.16 : 1.0),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: weekly.isCompleted
-                            ? c.success.withValues(alpha: 0.55)
-                            : c.border,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          weekly.isCompleted
-                              ? Icons.check_rounded
-                              : Icons.timelapse_rounded,
-                          size: 13,
-                          color: weekly.isCompleted ? c.success : c.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          weekly.isCompleted
-                              ? s.t('Выполнено!', 'Completed!')
-                              : s.t(
-                                  'Осталось $remaining',
-                                  '$remaining left',
-                                ),
-                          style: TextStyle(
-                            color: weekly.isCompleted
-                                ? c.success
-                                : c.textSecondary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: 136,
-                  height: 136,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CustomPaint(
-                        size: const Size(136, 136),
-                        painter: _HeroGoalRingPainter(
-                          progress: weekly.workoutsRatio,
-                          color: weekly.isCompleted ? c.success : c.primary,
-                          trackColor: isDark
-                              ? Colors.white.withValues(alpha: 0.08)
-                              : c.surfaceElevated,
-                        ),
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '${weekly.workoutsDone}',
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: ' / ${weekly.workoutsTarget}',
-                                  style: TextStyle(
-                                    color: c.textSecondary,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            s.t('тренировки', 'workouts'),
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                Text(
+                  s.t('Тренировок в неделю', 'Workouts per week'),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 14),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(
-                      Icons.local_fire_department_rounded,
-                      color: c.primary,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 5),
+                    for (var n = 2; n <= 7; n++)
+                      _NumberCircleChip(
+                        value: n,
+                        selected: config.weeklyWorkoutsTarget == n,
+                        onTap: () => notifier.updateGoalConfig(
+                          config.copyWith(weeklyWorkoutsTarget: n),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
                     Text(
                       s.t(
-                        'Серия целей: ${weekly.goalStreakWeeks} нед. подряд',
-                        'Goal streak: ${weekly.goalStreakWeeks} wk in a row',
+                        'Минут активности в неделю',
+                        'Active minutes per week',
+                      ),
+                      style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+                    ),
+                    Text(
+                      s.t(
+                        '${config.weeklyMinutesTarget} мин',
+                        '${config.weeklyMinutesTarget} min',
                       ),
                       style: TextStyle(
-                        color: c.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        color: c.success,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  s.t(
-                    'Активность за неделю: ${weekly.activeMinutes} / ${weekly.minutesTarget} мин',
-                    'Weekly activity: ${weekly.activeMinutes} / ${weekly.minutesTarget} min',
-                  ),
-                  style: TextStyle(color: c.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: weekly.canClaim
-                        ? () => _claimWeekly(context, ref)
-                        : null,
-                    icon: Icon(
-                      weekly.isClaimed
-                          ? Icons.check_circle_rounded
-                          : Icons.card_giftcard_rounded,
-                      size: 19,
-                    ),
-                    label: Text(
-                      weekly.isClaimed
-                          ? s.t('Сундук недели получен', 'Weekly chest claimed')
-                          : (weekly.canClaim
-                                ? s.t(
-                                    'Забрать сундук (+${weekly.rewardXp} XP · +${weekly.rewardCrystals})',
-                                    'Claim Chest (+${weekly.rewardXp} XP · +${weekly.rewardCrystals})',
-                                  )
-                                : s.t(
-                                    'Награда: +${weekly.rewardXp} XP · +${weekly.rewardCrystals}',
-                                    'Reward: +${weekly.rewardXp} XP · +${weekly.rewardCrystals}',
-                                  )),
-                    ),
+                Slider(
+                  value: config.weeklyMinutesTarget.toDouble().clamp(20, 180),
+                  min: 20,
+                  max: 180,
+                  divisions: 16,
+                  activeColor: c.success,
+                  onChanged: (v) => notifier.updateGoalConfig(
+                    config.copyWith(weeklyMinutesTarget: v.round()),
                   ),
                 ),
               ],
             ),
           ),
 
-          // 2. УМНАЯ АДАПТАЦИЯ
-          if (adaptation != null) ...[
-            const SizedBox(height: 22),
-            _SectionLabel(
-              icon: Icons.auto_awesome_rounded,
-              iconColor: c.warning,
-              title: s.t('УМНАЯ АДАПТАЦИЯ', 'SMART ADAPTATION'),
-            ),
-            const SizedBox(height: 10),
-            AppCard(
-              padding: const EdgeInsets.all(16),
-              borderColor: c.warning.withValues(alpha: 0.45),
-              backgroundColor: c.warning.withValues(alpha: 0.06),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        adaptation.kind == goal_logic.GoalAdaptationKind.increase
-                            ? Icons.trending_up_rounded
-                            : Icons.spa_rounded,
-                        color: c.warning,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          s.isEn ? adaptation.titleEn : adaptation.titleRu,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    s.isEn ? adaptation.bodyEn : adaptation.bodyRu,
-                    style: TextStyle(
-                      color: c.textSecondary,
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => notifier.dismissGoalAdaptation(),
-                          child: Text(s.t('Оставить', 'Keep')),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () =>
-                              notifier.acceptGoalAdaptation(adaptation),
-                          child: Text(
-                            adaptation.kind ==
-                                    goal_logic.GoalAdaptationKind.increase
-                                ? s.t('Повысить', 'Raise')
-                                : s.t('Снизить', 'Adjust'),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+          const SizedBox(height: 14),
 
-          // 3. ЦЕЛЬ МЕСЯЦА
-          const SizedBox(height: 22),
-          _SectionLabel(
-            icon: Icons.calendar_month_rounded,
-            iconColor: c.warning,
-            title: s.t('ЦЕЛЬ МЕСЯЦА', 'MONTHLY GOAL'),
-          ),
-          const SizedBox(height: 10),
+          // 2. Цель месяца
           AppCard(
             padding: const EdgeInsets.all(16),
-            borderColor: monthly.canClaim
-                ? c.success.withValues(alpha: 0.65)
-                : c.border,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _MonthlyProgressBar(
-                  label: s.t(
-                    '${monthly.workoutsDone} / ${monthly.workoutsTarget} тренировок',
-                    '${monthly.workoutsDone} / ${monthly.workoutsTarget} workouts',
-                  ),
-                  ratio: monthly.workoutsRatio,
-                  color: c.success,
-                ),
-                const SizedBox(height: 12),
-                _MonthlyProgressBar(
-                  label: s.t(
-                    '${monthly.activeMinutes} / ${monthly.minutesTarget} мин',
-                    '${monthly.activeMinutes} / ${monthly.minutesTarget} min',
-                  ),
-                  ratio: monthly.minutesRatio,
-                  color: c.success,
-                ),
-                const SizedBox(height: 14),
                 Row(
                   children: [
+                    Expanded(
+                      child: Text(
+                        s.t('Цель месяца', 'Monthly Goal'),
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 5,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: c.warning.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: c.warning.withValues(alpha: 0.45),
-                        ),
+                        color: c.surfaceElevated,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.border),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.emoji_events_rounded,
-                            color: c.warning,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 5),
                           Text(
-                            s.t(
-                              '+${monthly.rewardXp} XP · +${monthly.rewardCrystals} · Бейдж',
-                              '+${monthly.rewardXp} XP · +${monthly.rewardCrystals} · Badge',
-                            ),
+                            '+${monthly.rewardXp} XP · ${monthly.rewardCrystals}',
                             style: TextStyle(
-                              color: c.warning,
+                              color: c.textPrimary,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
+                          const SizedBox(width: 3),
+                          const Icon(
+                            Icons.diamond_rounded,
+                            size: 12,
+                            color: Color(0xFF38BDF8),
+                          ),
                         ],
                       ),
                     ),
-                    const Spacer(),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  s.t(
+                    '${monthly.workoutsDone} / ${monthly.workoutsTarget} трен.',
+                    '${monthly.workoutsDone} / ${monthly.workoutsTarget} workouts',
+                  ),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: monthly.workoutsRatio,
+                    minHeight: 7,
+                    backgroundColor: c.surfaceElevated,
+                    valueColor: AlwaysStoppedAnimation<Color>(c.success),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        monthly.isCompleted
+                            ? s.t(
+                                'Месячный план выполнен!',
+                                'Monthly target completed!',
+                              )
+                            : s.t(
+                                'Осталось $leftMonth трен. до конца месяца',
+                                '$leftMonth workouts left this month',
+                              ),
+                        style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                      ),
+                    ),
                     if (monthly.canClaim)
                       ElevatedButton(
                         onPressed: () => _claimMonthly(context, ref),
                         style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(0, 38),
+                          backgroundColor: c.success,
+                          minimumSize: const Size(0, 36),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                         ),
                         child: Text(s.t('Забрать', 'Claim')),
@@ -411,7 +1082,7 @@ class GoalsScreen extends ConsumerWidget {
                         s.t('Получено', 'Claimed'),
                         style: TextStyle(
                           color: c.success,
-                          fontSize: 12,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -421,142 +1092,208 @@ class GoalsScreen extends ConsumerWidget {
             ),
           ),
 
-          // 4. РЕЖИМ СТРИКА И РУЧНАЯ НАСТРОЙКА ПЛАНА
-          const SizedBox(height: 22),
-          _SectionLabel(
-            icon: Icons.tune_rounded,
-            iconColor: c.primary,
-            title: s.t('РЕЖИМ СТРИКА И ПЛАН', 'STREAK MODE & PLAN'),
-          ),
-          const SizedBox(height: 10),
-          AppCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.t('Как отсчитывать стрик', 'How to count your streak'),
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ModeOptionButton(
-                        icon: Icons.today_rounded,
-                        title: s.t('Ежедневно', 'Daily'),
-                        subtitle: s.t('Каждый день', 'Every day'),
-                        selected: config.streakMode == StreakMode.daily,
-                        onTap: () => notifier.updateGoalConfig(
-                          config.copyWith(streakMode: StreakMode.daily),
+          // 3. Умный тренер (если есть рекомендация по адаптации)
+          if (adaptation != null) ...[
+            const SizedBox(height: 14),
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              borderColor: c.warning.withValues(alpha: 0.55),
+              backgroundColor: c.warning.withValues(alpha: 0.08),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.bolt_rounded, color: c.warning, size: 20),
+                      const SizedBox(width: 6),
+                      Text(
+                        s.t('Умный тренер', 'Smart Coach'),
+                        style: TextStyle(
+                          color: c.warning,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ModeOptionButton(
-                        icon: Icons.date_range_rounded,
-                        title: s.t('Понедельно', 'Weekly'),
-                        subtitle: s.t(
-                          '${config.weeklyWorkoutsTarget} раз в нед.',
-                          '${config.weeklyWorkoutsTarget}x / week',
-                        ),
-                        selected: config.streakMode == StreakMode.weekly,
-                        onTap: () => notifier.updateGoalConfig(
-                          config.copyWith(streakMode: StreakMode.weekly),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  config.streakMode == StreakMode.weekly
-                      ? s.t(
-                          'Выполняйте ${config.weeklyWorkoutsTarget} тренировок в любые удобные дни недели — выходные не сжигают стрик.',
-                          'Complete ${config.weeklyWorkoutsTarget} workouts any days of the week — rest days never break your streak.',
-                        )
-                      : s.t(
-                          'Классический режим: тренируйтесь каждый день (от 2 минут), а заморозка спасёт при пропуске дня.',
-                          'Classic mode: train every day (2+ min), with Streak Freeze protecting a missed day.',
-                        ),
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 12,
-                    height: 1.4,
+                    ],
                   ),
-                ),
-                const SizedBox(height: 16),
-                Divider(height: 1, color: c.border),
-                const SizedBox(height: 14),
-                Text(
-                  s.t('Тренировок в неделю', 'Workouts per week'),
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                  const SizedBox(height: 8),
+                  Text(
+                    s.isEn ? adaptation.bodyEn : adaptation.bodyRu,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 13.5,
+                      height: 1.35,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    for (var n = 2; n <= 7; n++) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
                       Expanded(
-                        child: _NumberChip(
-                          label: '$n',
-                          selected: config.weeklyWorkoutsTarget == n,
-                          onTap: () => notifier.updateGoalConfig(
-                            config.copyWith(weeklyWorkoutsTarget: n),
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              notifier.acceptGoalAdaptation(adaptation),
+                          child: Text(
+                            adaptation.kind ==
+                                    goal_logic.GoalAdaptationKind.increase
+                                ? s.t('Повысить', 'Raise')
+                                : s.t('Снизить', 'Ease'),
                           ),
                         ),
                       ),
-                      if (n < 7) const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  s.t('Активных минут в неделю', 'Active minutes per week'),
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final mins in const [30, 45, 60, 75, 90, 120, 150])
-                      ChoiceChip(
-                        label: Text(s.t('$mins мин', '${mins}m')),
-                        selected: config.weeklyMinutesTarget == mins,
-                        selectedColor: c.primary.withValues(alpha: 0.2),
-                        side: BorderSide(
-                          color: config.weeklyMinutesTarget == mins
-                              ? c.primary
-                              : c.border,
-                        ),
-                        labelStyle: TextStyle(
-                          color: config.weeklyMinutesTarget == mins
-                              ? c.primary
-                              : c.textPrimary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        onSelected: (_) => notifier.updateGoalConfig(
-                          config.copyWith(weeklyMinutesTarget: mins),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => notifier.dismissGoalAdaptation(),
+                          child: Text(s.t('Оставить', 'Keep')),
                         ),
                       ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ModePill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  const _ModePill({
+    required this.label,
+    required this.selected,
+    required this.activeColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? activeColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: selected ? Colors.white : c.textSecondary,
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NumberCircleChip extends StatelessWidget {
+  final int value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NumberCircleChip({
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected ? c.success : c.surfaceElevated,
+          border: Border.all(
+            color: selected ? c.success : c.border,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Text(
+          '$value',
+          style: TextStyle(
+            color: selected ? Colors.white : c.textPrimary,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactGoalRing extends StatelessWidget {
+  final double progress;
+  final Color color;
+  final String centerTop;
+  final String centerBottom;
+
+  const _CompactGoalRing({
+    required this.progress,
+    required this.color,
+    required this.centerTop,
+    required this.centerBottom,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return SizedBox(
+      width: 66,
+      height: 66,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: const Size(66, 66),
+            painter: _CompactRingPainter(
+              progress: progress,
+              color: color,
+              trackColor: c.surfaceElevated,
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                centerTop,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                centerBottom,
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -564,198 +1301,12 @@ class GoalsScreen extends ConsumerWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-
-  const _SectionLabel({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return Row(
-      children: [
-        Icon(icon, size: 15, color: iconColor),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: TextStyle(
-            color: c.textSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.0,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MonthlyProgressBar extends StatelessWidget {
-  final String label;
-  final double ratio;
-  final Color color;
-
-  const _MonthlyProgressBar({
-    required this.label,
-    required this.ratio,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Text(
-              '${(ratio * 100).round()}%',
-              style: TextStyle(
-                color: color,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: ratio,
-            minHeight: 7,
-            backgroundColor: c.surfaceElevated,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ModeOptionButton extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ModeOptionButton({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? c.primary.withValues(alpha: 0.12) : c.surfaceElevated,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? c.primary : c.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 18, color: selected ? c.primary : c.textSecondary),
-                const Spacer(),
-                if (selected)
-                  Icon(Icons.check_circle_rounded, size: 16, color: c.primary),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: TextStyle(color: c.textSecondary, fontSize: 11.5),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NumberChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _NumberChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? c.primary : c.surfaceElevated,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? c.primary : c.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : c.textPrimary,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HeroGoalRingPainter extends CustomPainter {
+class _CompactRingPainter extends CustomPainter {
   final double progress;
   final Color color;
   final Color trackColor;
 
-  _HeroGoalRingPainter({
+  _CompactRingPainter({
     required this.progress,
     required this.color,
     required this.trackColor,
@@ -763,7 +1314,7 @@ class _HeroGoalRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 10.0;
+    const stroke = 6.0;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - stroke) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
@@ -786,19 +1337,6 @@ class _HeroGoalRingPainter extends CustomPainter {
       2 * math.pi * p,
       false,
       Paint()
-        ..color = color.withValues(alpha: 0.38)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke + 6
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-    );
-
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      2 * math.pi * p,
-      false,
-      Paint()
         ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
@@ -807,6 +1345,6 @@ class _HeroGoalRingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _HeroGoalRingPainter old) =>
+  bool shouldRepaint(covariant _CompactRingPainter old) =>
       old.progress != progress || old.color != color || old.trackColor != trackColor;
 }

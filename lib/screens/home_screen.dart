@@ -12,6 +12,7 @@ import '../models/app_theme.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/streak_state.dart';
+import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
@@ -23,6 +24,7 @@ import '../widgets/widget_ui.dart';
 import '../widgets/workout_heatmap.dart';
 import 'analytics_screen.dart';
 import 'quests_screen.dart';
+import 'workout_player_screen.dart';
 import 'workout_summary_screen.dart';
 
 part 'home_screen_dialogs.dart';
@@ -562,6 +564,26 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     );
   }
 
+  Future<void> _launchQuickTwoMinute() async {
+    try {
+      final catalog = await ref.read(courseCatalogProvider.future);
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WorkoutPlayerScreen(
+            lesson: catalog.emergencyLesson,
+            catalog: catalog,
+            primaryColor: AppColors.primary,
+            secondaryColor: AppColors.success,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('launchQuickTwoMinute error: $e');
+    }
+  }
+
   String _formatPreviewTime() {
     if (_workoutMode == 'Классический') return '00:00';
     final totalSec = _buildPhasesForMode().fold<int>(
@@ -824,6 +846,17 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 ElevatedButton(
                   onPressed: _startWorkout,
                   child: Text(s.t('Начать тренировку', 'Start Workout')),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: _launchQuickTwoMinute,
+                  icon: Icon(Icons.bolt_rounded, color: c.warning, size: 18),
+                  label: Text(
+                    s.t(
+                      'Быстрая 2-минутная разминка',
+                      'Quick 2-Minute Warm-Up',
+                    ),
+                  ),
                 ),
               ],
             ],
