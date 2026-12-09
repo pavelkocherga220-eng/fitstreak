@@ -100,10 +100,10 @@ void main() {
       // Кристалл присутствует, кавычки типографические, нет «Бронзового сундука» и замков
       expect(find.byIcon(Icons.diamond_rounded), findsOneWidget);
       expect(find.text('Попробуй тип «Кардио»'), findsOneWidget);
-      expect(find.textContaining('Случайный сундук'), findsOneWidget);
+      expect(find.text('Бронзовый'), findsOneWidget);
       expect(find.textContaining('Бронзовый сундук'), findsNothing);
       expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
-      expect(find.byIcon(Icons.radio_button_unchecked_rounded), findsOneWidget);
+      expect(find.text('0 / 1 трен.'), findsOneWidget);
     });
   });
 }

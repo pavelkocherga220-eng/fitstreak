@@ -1,3 +1,4 @@
+import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/workout_session.dart';
@@ -462,4 +463,115 @@ GapResult processWeeklyStreakGap({
     );
   }
   return (missed: missedWeeks, streak: 0, freezes: 0, streakLost: true);
+}
+
+// ============================================================
+// МИКРО-ПРОГРЕСС КВЕСТОВ ДНЯ И ТАЙМЕР ДО ОБНОВЛЕНИЯ
+// ============================================================
+
+class DailyQuestProgress {
+  final int current;
+  final int target;
+  final String labelRu;
+  final String labelEn;
+
+  const DailyQuestProgress({
+    required this.current,
+    required this.target,
+    required this.labelRu,
+    required this.labelEn,
+  });
+
+  double get ratio =>
+      target <= 0 ? 1.0 : (current / target).clamp(0.0, 1.0);
+}
+
+/// Вычисляет реальный микро-прогресс дневного квеста по сегодняшним сессиям.
+DailyQuestProgress computeQuestProgress(
+  DailyQuest quest,
+  List<WorkoutSession> sessions,
+  DateTime now,
+) {
+  final todaySessions = sessions.where(
+    (s) =>
+        s.date.year == now.year &&
+        s.date.month == now.month &&
+        s.date.day == now.day,
+  );
+
+  final todayMinutes =
+      todaySessions.fold<int>(0, (sum, s) => sum + s.durationSeconds) ~/ 60;
+  final todayWorkouts = todaySessions.length;
+  final id = quest.id;
+
+  // Квесты на длительность в минутах
+  int? targetMinutes;
+  if (id == 'min_5' || id == 'duration_5') targetMinutes = 5;
+  if (id == 'min_10' || id == 'duration_10') targetMinutes = 10;
+  if (id == 'min_15' || id == 'duration_15') targetMinutes = 15;
+  if (id == 'min_30' || id == 'duration_30') targetMinutes = 30;
+  if (targetMinutes != null) {
+    final cur = quest.isCompleted
+        ? targetMinutes
+        : todayMinutes.clamp(0, targetMinutes);
+    return DailyQuestProgress(
+      current: cur,
+      target: targetMinutes,
+      labelRu: '$cur / $targetMinutes мин',
+      labelEn: '$cur / $targetMinutes min',
+    );
+  }
+
+  // Квест на 2 тренировки за день
+  if (id == 'double' || id == 'two_workouts') {
+    final cur = quest.isCompleted ? 2 : todayWorkouts.clamp(0, 2);
+    return DailyQuestProgress(
+      current: cur,
+      target: 2,
+      labelRu: '$cur / 2 трен.',
+      labelEn: '$cur / 2 workouts',
+    );
+  }
+
+  // Квесты на прохождение урока по карте пути
+  if (id.startsWith('lesson') ||
+      id == 'path_lesson' ||
+      id == 'no_skip' ||
+      id == 'clean_lesson') {
+    final cur = quest.isCompleted ? 1 : 0;
+    return DailyQuestProgress(
+      current: cur,
+      target: 1,
+      labelRu: '$cur / 1 урок',
+      labelEn: '$cur / 1 lesson',
+    );
+  }
+
+  // Все остальные (тип тренировки, утро/вечер, любая тренировка)
+  final cur = quest.isCompleted ? 1 : 0;
+  return DailyQuestProgress(
+    current: cur,
+    target: 1,
+    labelRu: '$cur / 1 трен.',
+    labelEn: '$cur / 1 workout',
+  );
+}
+
+/// Время до локальной полуночи (обновление ежедневных квестов).
+Duration timeUntilDayEnd(DateTime now) {
+  final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+  final diff = nextMidnight.difference(now);
+  return diff.isNegative ? Duration.zero : diff;
+}
+
+/// Компактный формат обратного отсчёта: «14ч 20м» / «14h 20m».
+String formatDailyResetCountdown(Duration d, {required bool isEn}) {
+  final hours = d.inHours;
+  final mins = d.inMinutes % 60;
+  if (isEn) {
+    if (hours > 0) return '${hours}h ${mins}m';
+    return '${mins}m';
+  }
+  if (hours > 0) return '$hoursч $minsм';
+  return '$minsм';
 }
