@@ -1,20 +1,35 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart';
+
 enum LeagueZone { promotion, safe, demotion }
 
 /// Дивизионы еженедельных лиг FitStreak (от Бронзы до Алмаза).
 enum LeagueDivision {
-  bronze('bronze', 'Бронзовая лига', Color(0xFFCD7F32)),
-  silver('silver', 'Серебряная лига', Color(0xFFC0C0C0)),
-  gold('gold', 'Золотая лига', Color(0xFFFFD700)),
-  sapphire('sapphire', 'Сапфировая лига', Color(0xFF29B6F6)),
-  diamond('diamond', 'Алмазная лига', Color(0xFF80DEEA));
+  bronze('bronze', 'Бронзовая лига', 'Bronze League', 'Bronze', Color(0xFFCD7F32)),
+  silver('silver', 'Серебряная лига', 'Silver League', 'Silver', Color(0xFFC0C0C0)),
+  gold('gold', 'Золотая лига', 'Gold League', 'Gold', Color(0xFFFFD700)),
+  sapphire('sapphire', 'Сапфировая лига', 'Sapphire League', 'Sapphire', Color(0xFF29B6F6)),
+  diamond('diamond', 'Алмазная лига', 'Diamond League', 'Diamond', Color(0xFF80DEEA));
 
   final String id;
   final String title;
+  final String titleEn;
+  final String shortTitleEn;
   final Color color;
 
-  const LeagueDivision(this.id, this.title, this.color);
+  const LeagueDivision(
+    this.id,
+    this.title,
+    this.titleEn,
+    this.shortTitleEn,
+    this.color,
+  );
+
+  String localizedTitle(AppStrings s) => s.isEn ? titleEn : title;
+
+  String localizedShortTitle(AppStrings s) =>
+      s.isEn ? shortTitleEn : title.split(' ').first;
 
   static const int promotionCount = 5;
   static const int demotionCount = 5;
@@ -65,10 +80,15 @@ enum LeagueDivision {
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  static String formatCountdown(Duration d) {
+  static String formatCountdown(Duration d, {bool isEn = false}) {
     final days = d.inDays;
     final hours = d.inHours % 24;
     final mins = d.inMinutes % 60;
+    if (isEn) {
+      if (days > 0) return '${days}d ${hours}h';
+      if (hours > 0) return '${hours}h ${mins}m';
+      return '${mins}m';
+    }
     if (days > 0) return '$days д $hours ч';
     if (hours > 0) return '$hours ч $mins мин';
     return '$mins мин';

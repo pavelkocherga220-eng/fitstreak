@@ -99,18 +99,17 @@ class _AchievementCard extends StatelessWidget {
     final c = context.appColors;
     final accent = useEmerald ? c.success : c.primary;
 
-    final resolvedDesc = (!achievement.isSecret && achievement.requiredStreak > 1)
-        ? s.streakAchievementDesc(
-            achievement.requiredStreak,
-            isWeekly: isWeeklyStreak,
-          )
-        : achievement.description;
+    final resolvedTitle = achievement.localizedTitle(s);
+    final resolvedDesc = achievement.localizedDescription(
+      s,
+      isWeeklyStreak: isWeeklyStreak,
+    );
 
     final title = unlocked
-        ? achievement.title
+        ? resolvedTitle
         : (achievement.isSecret
               ? s.t('Секретный бейдж', 'Secret Badge')
-              : achievement.title);
+              : resolvedTitle);
     final subtitle = unlocked
         ? resolvedDesc
         : (achievement.isSecret

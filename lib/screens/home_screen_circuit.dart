@@ -1,48 +1,83 @@
 part of 'home_screen.dart';
 
 /// Редактор своего круга: у каждого упражнения своё название,
-/// время работы и время отдыха.
+/// время работы и время отдыха (полная локализация RU / EN и Dark / Light).
 extension _HomeCircuit on _StreakHomeScreenState {
   List<Widget> _buildCustomCircuitEditor(
-      StreakState st, StreakNotifier notifier, VoidCallback refresh) {
+    StreakState st,
+    StreakNotifier notifier,
+    VoidCallback refresh,
+  ) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
     final circuit = st.customCircuit;
-    final total = IntervalPhase.build(circuit, st.customLaps)
-        .fold<int>(0, (sum, p) => sum + p.seconds);
+    final total = IntervalPhase.build(
+      circuit,
+      st.customLaps,
+    ).fold<int>(0, (sum, p) => sum + p.seconds);
+
+    String localizeDefaultName(String raw) {
+      if (!s.isEn) return raw;
+      final match = RegExp(r'^Упражнение\s+(\d+)$').firstMatch(raw.trim());
+      if (match != null) return 'Exercise ${match.group(1)}';
+      return raw;
+    }
 
     return [
       const SizedBox(height: 12),
       for (var i = 0; i < circuit.length; i++)
-        Card(
-          color: const Color(0xFF2A2A2A),
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            onTap: () async {
-              await _editExerciseDialog(
-                  circuit, i, st.customLaps, notifier, refresh);
-            },
-            leading: CircleAvatar(
-              radius: 14,
-              backgroundColor: widget.currentTheme.primary,
-              child: Text('${i + 1}',
-                  style: const TextStyle(color: Colors.white, fontSize: 12)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: AppCard(
+            padding: EdgeInsets.zero,
+            backgroundColor: c.surfaceElevated,
+            child: ListTile(
+              onTap: () async {
+                await _editExerciseDialog(
+                  circuit,
+                  i,
+                  st.customLaps,
+                  notifier,
+                  refresh,
+                );
+              },
+              leading: CircleAvatar(
+                radius: 14,
+                backgroundColor: c.primary,
+                child: Text(
+                  '${i + 1}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              title: Text(
+                circuit[i].name.isEmpty
+                    ? s.t('Без названия', 'Untitled')
+                    : localizeDefaultName(circuit[i].name),
+                style: TextStyle(color: c.textPrimary, fontSize: 14),
+              ),
+              subtitle: Text(
+                s.t(
+                  'Работа ${circuit[i].workSeconds} с · Отдых ${circuit[i].restSeconds} с',
+                  'Work ${circuit[i].workSeconds}s · Rest ${circuit[i].restSeconds}s',
+                ),
+                style: TextStyle(color: c.textSecondary, fontSize: 12),
+              ),
+              trailing: circuit.length > 1
+                  ? IconButton(
+                      icon: Icon(Icons.delete_outline, color: c.danger),
+                      onPressed: () {
+                        final copy = List<CustomInterval>.from(circuit)
+                          ..removeAt(i);
+                        notifier.setCustomCircuit(copy, st.customLaps);
+                        refresh();
+                      },
+                    )
+                  : null,
             ),
-            title: Text(circuit[i].name.isEmpty ? 'Без названия' : circuit[i].name,
-                style: const TextStyle(color: Colors.white)),
-            subtitle: Text(
-                'Работа ${circuit[i].workSeconds} с · Отдых ${circuit[i].restSeconds} с',
-                style: const TextStyle(color: Colors.white60)),
-            trailing: circuit.length > 1
-                ? IconButton(
-                    icon: const Icon(Icons.delete_outline,
-                        color: Colors.redAccent),
-                    onPressed: () {
-                      final copy = List<CustomInterval>.from(circuit)
-                        ..removeAt(i);
-                      notifier.setCustomCircuit(copy, st.customLaps);
-                      refresh();
-                    },
-                  )
-                : null,
           ),
         ),
       if (circuit.length < 20)
@@ -50,45 +85,63 @@ extension _HomeCircuit on _StreakHomeScreenState {
           onPressed: () async {
             final last = circuit.last;
             final copy = List<CustomInterval>.from(circuit)
-              ..add(CustomInterval(
-                  name: 'Упражнение ${circuit.length + 1}',
+              ..add(
+                CustomInterval(
+                  name: s.t(
+                    'Упражнение ${circuit.length + 1}',
+                    'Exercise ${circuit.length + 1}',
+                  ),
                   workSeconds: last.workSeconds,
-                  restSeconds: last.restSeconds));
+                  restSeconds: last.restSeconds,
+                ),
+              );
             notifier.setCustomCircuit(copy, st.customLaps);
             refresh();
             await _editExerciseDialog(
-                copy, copy.length - 1, st.customLaps, notifier, refresh);
+              copy,
+              copy.length - 1,
+              st.customLaps,
+              notifier,
+              refresh,
+            );
           },
           icon: const Icon(Icons.add),
-          label: const Text('Добавить упражнение'),
+          label: Text(s.t('Добавить упражнение', 'Add exercise')),
         ),
       const SizedBox(height: 12),
-      Text('Кругов: ${st.customLaps}',
-          style: const TextStyle(color: Colors.white)),
+      Text(
+        s.t('Кругов: ${st.customLaps}', 'Laps: ${st.customLaps}'),
+        style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600),
+      ),
       Slider(
         value: st.customLaps.toDouble(),
         min: 1,
         max: 10,
         divisions: 9,
-        activeColor: widget.currentTheme.secondary,
+        activeColor: c.success,
         onChanged: (v) {
           notifier.setCustomCircuit(circuit, v.toInt());
           refresh();
         },
       ),
-      Text('Всего: ${_formatTime(total)}',
-          style: const TextStyle(color: Colors.white54, fontSize: 13)),
+      Text(
+        s.t('Всего: ${_formatTime(total)}', 'Total: ${_formatTime(total)}'),
+        style: TextStyle(color: c.textSecondary, fontSize: 13),
+      ),
     ];
   }
 
-  Future<void> _editExerciseDialog(List<CustomInterval> circuit, int index,
-      int laps, StreakNotifier notifier, VoidCallback refresh) async {
+  Future<void> _editExerciseDialog(
+    List<CustomInterval> circuit,
+    int index,
+    int laps,
+    StreakNotifier notifier,
+    VoidCallback refresh,
+  ) async {
     final updated = await showDialog<CustomInterval>(
       context: context,
-      builder: (_) => _EditExerciseDialog(
-        roundNumber: index + 1,
-        initial: circuit[index],
-      ),
+      builder: (_) =>
+          _EditExerciseDialog(roundNumber: index + 1, initial: circuit[index]),
     );
 
     if (updated != null) {
@@ -136,62 +189,80 @@ class _EditExerciseDialogState extends State<_EditExerciseDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
     return AlertDialog(
-      backgroundColor: const Color(0xFF1E1E1E),
-      title: Text('Раунд ${widget.roundNumber}',
-          style: const TextStyle(color: Colors.white)),
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: c.border),
+      ),
+      title: Text(
+        s.t('Раунд ${widget.roundNumber}', 'Round ${widget.roundNumber}'),
+        style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+      ),
       content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
-            controller: _nameCtrl,
-            maxLength: CustomInterval.maxNameLength,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(labelText: 'Название'),
-          ),
-          TextField(
-            controller: _workCtrl,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-                labelText: 'Работа, сек',
-                helperText:
-                    '${CustomInterval.minWork}–${CustomInterval.maxWork}'),
-          ),
-          TextField(
-            controller: _restCtrl,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-                labelText: 'Отдых, сек',
-                helperText:
-                    '${CustomInterval.minRest}–${CustomInterval.maxRest}'),
-          ),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              maxLength: CustomInterval.maxNameLength,
+              style: TextStyle(color: c.textPrimary),
+              decoration: InputDecoration(
+                labelText: s.t('Название', 'Name'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _workCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: TextStyle(color: c.textPrimary),
+              decoration: InputDecoration(
+                labelText: s.t('Работа, сек', 'Work, sec'),
+                helperText: '${CustomInterval.minWork}–${CustomInterval.maxWork}',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _restCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: TextStyle(color: c.textPrimary),
+              decoration: InputDecoration(
+                labelText: s.t('Отдых, сек', 'Rest, sec'),
+                helperText: '${CustomInterval.minRest}–${CustomInterval.maxRest}',
+              ),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Отмена')),
-        TextButton(
-            onPressed: () {
-              final work = (int.tryParse(_workCtrl.text) ??
-                      widget.initial.workSeconds)
-                  .clamp(CustomInterval.minWork, CustomInterval.maxWork);
-              final rest = (int.tryParse(_restCtrl.text) ??
-                      widget.initial.restSeconds)
-                  .clamp(CustomInterval.minRest, CustomInterval.maxRest);
-              Navigator.pop(
-                context,
-                widget.initial.copyWith(
-                  name: _nameCtrl.text.trim(),
-                  workSeconds: work,
-                  restSeconds: rest,
-                ),
-              );
-            },
-            child: const Text('Сохранить')),
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.t('Отмена', 'Cancel')),
+        ),
+        ElevatedButton(
+          onPressed: () {
+            final work =
+                (int.tryParse(_workCtrl.text) ?? widget.initial.workSeconds)
+                    .clamp(CustomInterval.minWork, CustomInterval.maxWork);
+            final rest =
+                (int.tryParse(_restCtrl.text) ?? widget.initial.restSeconds)
+                    .clamp(CustomInterval.minRest, CustomInterval.maxRest);
+            Navigator.pop(
+              context,
+              widget.initial.copyWith(
+                name: _nameCtrl.text.trim(),
+                workSeconds: work,
+                restSeconds: rest,
+              ),
+            );
+          },
+          child: Text(s.t('Сохранить', 'Save')),
+        ),
       ],
     );
   }

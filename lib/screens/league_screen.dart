@@ -57,6 +57,7 @@ class LeagueScreen extends ConsumerWidget {
         : (currentIndex + 1) / allDivisions.length;
     final timeLeft = LeagueDivision.formatCountdown(
       LeagueDivision.timeUntilWeekEnd(DateTime.now()),
+      isEn: s.isEn,
     );
 
     return Scaffold(
@@ -153,11 +154,11 @@ class LeagueScreen extends ConsumerWidget {
                           division.next != null
                               ? s.t(
                                   '${division.title} · Топ-${LeagueDivision.promotionCount} → ${division.next!.title}',
-                                  '${division.title} · Top ${LeagueDivision.promotionCount} → ${division.next!.title}',
+                                  '${division.localizedTitle(s)} · Top ${LeagueDivision.promotionCount} → ${division.next!.localizedTitle(s)}',
                                 )
                               : s.t(
                                   '${division.title} · Высший дивизион',
-                                  '${division.title} · Top division',
+                                  '${division.localizedTitle(s)} · Top division',
                                 ),
                           style: TextStyle(
                             color: c.textPrimary,
@@ -494,7 +495,7 @@ class _DivisionStep extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          division.title.split(' ').first,
+          division.localizedShortTitle(s),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(

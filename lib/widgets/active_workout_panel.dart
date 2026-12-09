@@ -367,7 +367,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
           )
         else
           Text(
-            widget.workoutType,
+            s.workoutType(widget.workoutType),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 18,

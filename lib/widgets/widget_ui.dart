@@ -100,7 +100,7 @@ class FitStreakWidgetUI extends StatelessWidget {
             'План недели: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Цель закрыта' : (doneToday ? 'Выполнено' : 'Ждёт сегодня')}',
             'Weekly goal: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Completed' : (doneToday ? 'Done today' : 'Ready today')}',
           )
-        : '${state.selectedWorkoutType} · ${doneToday ? s.t('Выполнено', 'Done') : s.t('Ждёт сегодня', 'Ready today')}';
+        : '${s.workoutType(state.selectedWorkoutType)} · ${doneToday ? s.t('Выполнено', 'Done') : s.t('Ждёт сегодня', 'Ready today')}';
 
     final ctaDone = isWeekly ? (doneToday || weekly.isCompleted) : doneToday;
 

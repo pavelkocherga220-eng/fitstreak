@@ -113,9 +113,9 @@ extension _HomeDialogs on _StreakHomeScreenState {
                         backgroundColor: widget.currentTheme.secondary,
                       ),
                       onPressed: () => Navigator.pop(dialogCtx),
-                      child: const Text(
-                        'Продолжаем!',
-                        style: TextStyle(color: Colors.white),
+                      child: Text(
+                        AppStrings.of(context).t('Продолжаем!', 'Keep going!'),
+                        style: const TextStyle(color: Colors.white),
                       ),
                     ),
                   ),
@@ -145,9 +145,9 @@ extension _HomeDialogs on _StreakHomeScreenState {
                       color: Colors.amber,
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Новое достижение!',
-                      style: TextStyle(color: Colors.white, fontSize: 20),
+                    Text(
+                      AppStrings.of(context).t('Новое достижение!', 'New Achievement!'),
+                      style: const TextStyle(color: Colors.white, fontSize: 20),
                     ),
                   ],
                 ),
@@ -155,7 +155,7 @@ extension _HomeDialogs on _StreakHomeScreenState {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      ach.title,
+                      ach.localizedTitle(AppStrings.of(context)),
                       style: TextStyle(
                         color: widget.currentTheme.primary,
                         fontSize: 18,
@@ -164,7 +164,7 @@ extension _HomeDialogs on _StreakHomeScreenState {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      ach.description,
+                      ach.localizedDescription(AppStrings.of(context), isWeeklyStreak: ref.read(streakProvider).isWeeklyStreak),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white70,

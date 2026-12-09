@@ -20,6 +20,7 @@ import 'services/notification_service.dart';
 import 'services/remote_config_service.dart';
 import 'services/storage_service.dart';
 import 'services/subscription_service.dart';
+import 'services/voice_service.dart';
 import 'sound/sound_player.dart';
 import 'theme/app_theme.dart';
 
@@ -221,6 +222,8 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   @override
   Widget build(BuildContext context) {
     final appLocale = ref.watch(localeProvider);
+    final activeLang = appLocale?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
+    VoiceService.instance.setLanguageCode(activeLang);
     final themeMode = ref.watch(themeModeProvider);
     final selectedIndex = themeMode == ThemeMode.light ? 1 : 0;
     final currentTheme = _legacyThemes[selectedIndex];

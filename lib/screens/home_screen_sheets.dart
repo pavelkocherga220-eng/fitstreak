@@ -109,7 +109,7 @@ extension _HomeSheets on _StreakHomeScreenState {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                note.type,
+                                AppStrings.of(context).workoutType(note.type),
                                 style: TextStyle(
                                   color: widget.currentTheme.primary,
                                   fontWeight: FontWeight.bold,
@@ -320,7 +320,7 @@ extension _HomeSheets on _StreakHomeScreenState {
           mainAxisSize: MainAxisSize.min,
           children: notifier.workoutTypes.map((type) {
             return ListTile(
-              title: Text(type, style: const TextStyle(color: Colors.white70)),
+              title: Text(AppStrings.of(context).workoutType(type), style: const TextStyle(color: Colors.white70)),
               onTap: () async {
                 notifier.planWorkout(dayIndex, type);
                 if (!dialogCtx.mounted) return;

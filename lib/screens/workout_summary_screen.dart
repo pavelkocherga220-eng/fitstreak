@@ -93,7 +93,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                '${widget.workoutType} · ${_formatDuration(widget.durationSeconds, s)}',
+                '${s.workoutType(widget.workoutType)} · ${_formatDuration(widget.durationSeconds, s)}',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textSecondary, fontSize: 14),
               ),

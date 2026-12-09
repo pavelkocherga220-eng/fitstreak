@@ -188,16 +188,25 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   }
 
   void _startIntroTwoMinuteWorkout() {
-    const introCircuit = [
-      CustomInterval(name: 'Вращения плечами', workSeconds: 25, restSeconds: 5),
+    final s = AppStrings.of(context);
+    final introCircuit = [
       CustomInterval(
-        name: 'Шаг на месте с высоким коленом',
+        name: s.t('Вращения плечами', 'Shoulder circles'),
+        workSeconds: 25,
+        restSeconds: 5,
+      ),
+      CustomInterval(
+        name: s.t('Шаг на месте с высоким коленом', 'High-knee march'),
         workSeconds: 30,
         restSeconds: 5,
       ),
-      CustomInterval(name: 'Полуприседания', workSeconds: 30, restSeconds: 5),
       CustomInterval(
-        name: 'Махи руками и раскрытие груди',
+        name: s.t('Полуприседания', 'Half squats'),
+        workSeconds: 30,
+        restSeconds: 5,
+      ),
+      CustomInterval(
+        name: s.t('Махи руками и раскрытие груди', 'Arm swings & chest opener'),
         workSeconds: 25,
         restSeconds: 0,
       ),
@@ -806,7 +815,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                             ),
                           ),
                           child: Text(
-                            type,
+                            s.workoutType(type),
                             style: TextStyle(
                               color: selected ? c.primary : c.textPrimary,
                               fontSize: 13,
