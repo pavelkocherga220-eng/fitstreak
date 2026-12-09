@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -427,6 +428,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       final msLeft = _phaseEndTime!.difference(now).inMilliseconds;
       final nextSec = (msLeft / 1000).ceil().clamp(0, 3600);
       if (nextSec != _phaseTimeLeft) {
+        if (nextSec >= 1 && nextSec <= 3 && !_isMuted) {
+          HapticFeedback.lightImpact();
+        }
         setState(() => _phaseTimeLeft = nextSec);
       }
     }
@@ -447,6 +451,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       _phaseEndTime = DateTime.now().add(Duration(seconds: next.seconds));
     });
     _startRingAnimation(Duration(seconds: _queue[_idx].seconds));
+    HapticFeedback.mediumImpact();
     WorkoutMusicService.instance.setRestPhase(_queue[_idx].isRest);
     _signalTransition();
     _speakCurrentStep();
@@ -455,6 +460,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   void _togglePause() {
     if (_isCompleted) return;
     setState(() {
+      HapticFeedback.selectionClick();
       if (!_isPaused) {
         _isPaused = true;
         _ringController.stop();
@@ -500,6 +506,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     final easier = widget.catalog.regressionFor(currentId);
     if (easier == null) return;
 
+    HapticFeedback.mediumImpact();
     setState(() {
       for (var i = _idx; i < _queue.length; i++) {
         if (!_queue[i].isRest && _queue[i].exerciseId == currentId) {
@@ -615,6 +622,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       return;
     }
 
+    HapticFeedback.heavyImpact();
     if (!_isMuted) {
       playSound('finish');
     }

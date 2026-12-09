@@ -1,10 +1,15 @@
+import 'dart:async';
+
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'storage_service.dart';
 
-/// Голосовые подсказки во время интервальной тренировки.
-/// Автоматически переключает язык движка TTS между ru-RU и en-US.
+/// Голосовые подсказки во время тренировки.
+/// Автоматически переключает язык (ru-RU / en-US) и приглушает стороннюю музыку
+/// (Spotify / Яндекс.Музыка) через временный Audio Focus (gainTransientMayDuck),
+/// не ставя её на паузу.
 class VoiceService {
   VoiceService._();
   static final VoiceService instance = VoiceService._();
@@ -12,6 +17,9 @@ class VoiceService {
   static const _key = 'voice_enabled';
 
   final FlutterTts _tts = FlutterTts();
+  AudioSession? _audioSession;
+  Timer? _focusReleaseTimer;
+
   bool _ready = false;
   bool _initTried = false;
   bool _enabled = true;
@@ -61,10 +69,48 @@ class VoiceService {
     }
   }
 
+  Future<void> _configureAudioDucking() async {
+    if (kIsWeb || _audioSession != null) return;
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(
+        const AudioSessionConfiguration(
+          avAudioSessionCategory: AVAudioSessionCategory.playback,
+          avAudioSessionCategoryOptions:
+              AVAudioSessionCategoryOptions.duckOthers,
+          avAudioSessionMode: AVAudioSessionMode.spokenAudio,
+          androidAudioAttributes: AndroidAudioAttributes(
+            contentType: AndroidAudioContentType.speech,
+            usage: AndroidAudioUsage.assistanceNavigationGuidance,
+          ),
+          androidAudioFocusGainType:
+              AndroidAudioFocusGainType.gainTransientMayDuck,
+          androidWillPauseWhenDucked: false,
+        ),
+      );
+      _audioSession = session;
+    } catch (e) {
+      debugPrint('audio_session ducking init error: $e');
+    }
+  }
+
+  Future<void> _releaseAudioFocus() async {
+    _focusReleaseTimer?.cancel();
+    _focusReleaseTimer = null;
+    if (kIsWeb || _audioSession == null) return;
+    try {
+      await _audioSession!.setActive(false);
+    } catch (_) {}
+  }
+
   Future<void> _init() async {
     if (_initTried) return;
     _initTried = true;
     try {
+      await _configureAudioDucking();
+      _tts.setCompletionHandler(() => unawaited(_releaseAudioFocus()));
+      _tts.setCancelHandler(() => unawaited(_releaseAudioFocus()));
+      _tts.setErrorHandler((_) => unawaited(_releaseAudioFocus()));
       await _tts.setLanguage(_ttsLocale);
       _appliedTtsLocale = _ttsLocale;
       await _tts.setSpeechRate(0.5);
@@ -87,9 +133,21 @@ class VoiceService {
         await _tts.setLanguage(_ttsLocale);
         _appliedTtsLocale = _ttsLocale;
       }
+      if (!kIsWeb && _audioSession != null) {
+        try {
+          await _audioSession!.setActive(true);
+        } catch (_) {}
+      }
+      // Страховочный таймер на случай, если движок TTS не прислал completionHandler
+      _focusReleaseTimer?.cancel();
+      _focusReleaseTimer = Timer(
+        const Duration(seconds: 4),
+        () => unawaited(_releaseAudioFocus()),
+      );
       await _tts.speak(text);
     } catch (e) {
       debugPrint('tts speak error: $e');
+      await _releaseAudioFocus();
     }
   }
 
@@ -97,5 +155,6 @@ class VoiceService {
     try {
       await _tts.stop();
     } catch (_) {}
+    await _releaseAudioFocus();
   }
 }

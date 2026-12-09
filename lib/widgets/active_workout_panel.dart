@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -193,7 +194,11 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
     if (_phaseEndTime != null) {
       final msLeft = _phaseEndTime!.difference(now).inMilliseconds;
-      _phaseTimeLeft = (msLeft / 1000).ceil().clamp(0, 3600);
+      final nextSec = (msLeft / 1000).ceil().clamp(0, 3600);
+      if (nextSec != _phaseTimeLeft && nextSec >= 1 && nextSec <= 3) {
+        HapticFeedback.lightImpact();
+      }
+      _phaseTimeLeft = nextSec;
     }
     return false;
   }
@@ -204,7 +209,11 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     if (_isPreparing) {
       setState(() {
         _prepareCountdown--;
+        if (_prepareCountdown >= 1 && _prepareCountdown <= 3) {
+          HapticFeedback.lightImpact();
+        }
         if (_prepareCountdown <= 0) {
+          HapticFeedback.mediumImpact();
           _isPreparing = false;
           final now = DateTime.now();
           _segmentStart = now;
@@ -233,6 +242,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
   void _togglePause() {
     if (_finished) return;
+    HapticFeedback.selectionClick();
     setState(() {
       if (!_isPaused) {
         _isPaused = true;
@@ -276,6 +286,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     try {
       WakelockPlus.disable();
     } catch (_) {}
+    HapticFeedback.heavyImpact();
     playSound('finish');
     widget.onFinish(seconds);
   }
