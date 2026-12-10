@@ -63,3 +63,5 @@ project.zip
 
 # Локальные выгрузки контекста для блокнота
 notebook_exports/
+# Android release signing secrets
+**/key.properties

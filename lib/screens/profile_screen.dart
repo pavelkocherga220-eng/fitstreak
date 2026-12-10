@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -61,7 +62,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _userStream = AuthService().userStream;
+    _userStream = Firebase.apps.isNotEmpty
+        ? AuthService().userStream
+        : Stream<User?>.value(null);
   }
 
   String _initials(String name) {
@@ -1091,20 +1094,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               children: [
                 StreamBuilder<User?>(
                   stream: _userStream,
+                  initialData: Firebase.apps.isNotEmpty
+                      ? FirebaseAuth.instance.currentUser
+                      : null,
                   builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
-                      );
-                    }
-                    final user = snapshot.data;
+                    final user = snapshot.data ??
+                        (Firebase.apps.isNotEmpty
+                            ? FirebaseAuth.instance.currentUser
+                            : null);
                     if (user == null) {
                       return ListTile(
                         leading: Icon(

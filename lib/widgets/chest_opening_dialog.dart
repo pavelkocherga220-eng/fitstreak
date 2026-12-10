@@ -17,7 +17,7 @@ Future<void> showChestOpeningDialog(
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
-    barrierColor: Colors.black.withValues(alpha: 0.82),
+    barrierColor: Colors.black.withValues(alpha: 0.88),
     transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (ctx, _, _) =>
         _ChestOpeningOverlay(rarity: rarity, gems: gems, xpReward: xpReward),
@@ -187,7 +187,7 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
     final c = context.appColors;
 
     return Material(
-      color: Colors.transparent,
+      color: const Color(0xE60B0E14),
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -281,8 +281,8 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppCard(
-          backgroundColor: const Color(0xFF181B22),
-          borderColor: _cfg.glowColor.withValues(alpha: 0.45),
+          backgroundColor: c.surface,
+          borderColor: _cfg.glowColor.withValues(alpha: 0.55),
           padding: const EdgeInsets.all(22),
           child: Column(
             children: [
@@ -298,8 +298,8 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
               const SizedBox(height: 8),
               Text(
                 s.t('Сундук открыт!', 'Rewards Claimed!'),
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: c.textPrimary,
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
                 ),
@@ -346,12 +346,13 @@ class _RewardRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.appColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF20242E),
+        color: c.surfaceElevated,
         borderRadius: BorderRadius.circular(AppRadius.input),
-        border: Border.all(color: const Color(0x1AFFFFFF)),
+        border: Border.all(color: c.border),
       ),
       child: Row(
         children: [
@@ -371,8 +372,8 @@ class _RewardRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: c.textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),

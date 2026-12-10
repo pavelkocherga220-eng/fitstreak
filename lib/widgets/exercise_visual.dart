@@ -243,6 +243,7 @@ class _ExerciseVisualState extends State<ExerciseVisual>
     final c = context.appColors;
     final peak = _peakAsset;
     final decodeWidth = widget.circular ? 520 : 360;
+    final isGif = start.toLowerCase().endsWith('.gif');
 
     Widget content;
     if (_isLottie) {
@@ -276,7 +277,7 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       content = Image.asset(
         start,
         fit: BoxFit.contain,
-        cacheWidth: decodeWidth,
+        cacheWidth: isGif ? null : decodeWidth,
       );
     }
 
@@ -287,8 +288,10 @@ class _ExerciseVisualState extends State<ExerciseVisual>
           child: Container(
             width: d,
             height: d,
-            color: widget.backgroundColor ?? ExerciseVisual.studioBackdrop,
-            padding: const EdgeInsets.all(10),
+            color: isGif
+                ? const Color(0xFF181C1F)
+                : (widget.backgroundColor ?? ExerciseVisual.studioBackdrop),
+            padding: isGif ? EdgeInsets.zero : const EdgeInsets.all(10),
             child: Center(child: content),
           ),
         ),

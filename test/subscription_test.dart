@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +74,10 @@ void main() {
       await tester.pump();
 
       expect(find.text('Оформить FitStreak Pro'), findsOneWidget);
+
+      await tester.tap(find.text('Навсегда'));
+      await tester.pump();
+      expect(find.text('Открыть навсегда'), findsOneWidget);
     });
 
     testWidgets('EN + Light theme: отображает английский Paywall без русских строк',
@@ -107,6 +114,10 @@ void main() {
       await tester.pump();
 
       expect(find.text('Subscribe to FitStreak Pro'), findsOneWidget);
+
+      await tester.tap(find.text('Lifetime'));
+      await tester.pump();
+      expect(find.text('Unlock Lifetime Access'), findsOneWidget);
     });
   });
 
@@ -132,6 +143,38 @@ void main() {
       expect(st.customWorkoutTypes.contains('Пилатес'), isFalse);
       expect(st.selectedWorkoutType, 'Силовая');
       expect(st.workoutTypeCounts.containsKey('Пилатес'), isFalse);
+    });
+    test('grantMonthlyProFreezesIfNeeded начисляет +2 заморозки ровно один раз в месяц', () async {
+      final dir = await Directory.systemTemp.createTemp('fitstreak_pro_freeze_');
+      Hive.init(dir.path);
+      addTearDown(() async {
+        await Hive.close();
+        await dir.delete(recursive: true);
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          streakProvider.overrideWith(
+            () => _TestCustomTypeNotifier(const StreakState(streakFreezes: 1)),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(streakProvider.notifier);
+      final dec = DateTime(2026, 12, 10);
+      final jan = DateTime(2027, 1, 2);
+
+      expect(await notifier.grantMonthlyProFreezesIfNeeded(now: dec), isTrue);
+      expect(container.read(streakProvider).streakFreezes, 3);
+
+      // Повторно в том же месяце не начисляется
+      expect(await notifier.grantMonthlyProFreezesIfNeeded(now: dec), isFalse);
+      expect(container.read(streakProvider).streakFreezes, 3);
+
+      // В новом месяце снова начисляется +2
+      expect(await notifier.grantMonthlyProFreezesIfNeeded(now: jan), isTrue);
+      expect(container.read(streakProvider).streakFreezes, 5);
     });
   });
 }

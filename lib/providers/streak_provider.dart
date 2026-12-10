@@ -942,6 +942,26 @@ class StreakNotifier extends Notifier<StreakState> {
     return (logic.maxRewardedAdsPerDay - used).clamp(0, logic.maxRewardedAdsPerDay);
   }
 
+  static const String _proFreezesMonthKey = 'pro_freezes_granted_month';
+
+  /// Начисляет +2 заморозки стрика подписчикам FitStreak Pro один раз в календарный месяц.
+  Future<bool> grantMonthlyProFreezesIfNeeded({DateTime? now}) async {
+    final currentMonth = goal_logic.monthKey(now ?? DateTime.now());
+    try {
+      final box = await StorageService.open();
+      final lastGranted = box.get(_proFreezesMonthKey) as String?;
+      if (lastGranted == currentMonth) return false;
+      final nextFreezes = (state.streakFreezes + 2).clamp(0, 99);
+      state = state.copyWith(streakFreezes: nextFreezes);
+      await box.put(_proFreezesMonthKey, currentMonth);
+      await saveAll();
+      return true;
+    } catch (e) {
+      debugPrint('grantMonthlyProFreezesIfNeeded error: $e');
+      return false;
+    }
+  }
+
   /// Начисляет +25 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
   Future<bool> claimAdReward() async {
     if (remainingAdRewardsToday <= 0) return false;

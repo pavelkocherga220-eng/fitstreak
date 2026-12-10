@@ -23,6 +23,7 @@ import 'services/subscription_service.dart';
 import 'services/voice_service.dart';
 import 'sound/sound_player.dart';
 import 'theme/app_theme.dart';
+import 'widgets/exercise_visual.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -119,6 +120,7 @@ void main() async {
     preloadSounds();
   }
 
+  ExerciseVisual.preloadManifest();
   runApp(const ProviderScope(child: FitStreakApp()));
 }
 

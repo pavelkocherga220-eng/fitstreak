@@ -1,132 +1,146 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../l10n/app_strings.dart';
+import '../providers/streak_provider.dart';
 
-/// Планы подписки FitStreak Pro.
 enum ProPlan {
-  yearly(
-    id: 'fitstreak_pro_yearly',
-    title: 'Годовой план',
-    titleEn: 'Annual Plan',
-    priceFallback: '2 490 ₽ / год',
-    priceFallbackEn: '\$24.99 / yr',
-    badge: 'Выгода 50% · 7 дней бесплатно',
-    badgeEn: 'Save 50% · 7 days free',
-  ),
-  monthly(
-    id: 'fitstreak_pro_monthly',
-    title: 'Месячный план',
-    titleEn: 'Monthly Plan',
-    priceFallback: '399 ₽ / мес',
-    priceFallbackEn: '\$4.99 / mo',
-    badge: 'Отмена в любой момент',
-    badgeEn: 'Cancel anytime',
-  );
+  yearly('fitstreak_pro_yearly'),
+  monthly('fitstreak_pro_monthly'),
+  lifetime('fitstreak_pro_lifetime');
 
   final String id;
-  final String title;
-  final String titleEn;
-  final String priceFallback;
-  final String priceFallbackEn;
-  final String badge;
-  final String badgeEn;
+  const ProPlan(this.id);
 
-  const ProPlan({
-    required this.id,
-    required this.title,
-    required this.titleEn,
-    required this.priceFallback,
-    required this.priceFallbackEn,
-    required this.badge,
-    required this.badgeEn,
-  });
+  String localizedTitle(AppStrings s) {
+    switch (this) {
+      case ProPlan.yearly:
+        return s.t('Годовой план', 'Annual Plan');
+      case ProPlan.monthly:
+        return s.t('Месячный план', 'Monthly Plan');
+      case ProPlan.lifetime:
+        return s.t('Навсегда', 'Lifetime');
+    }
+  }
 
-  String localizedTitle(AppStrings s) => s.isEn ? titleEn : title;
-  String localizedBadge(AppStrings s) => s.isEn ? badgeEn : badge;
-  String localizedPriceFallback(AppStrings s) =>
-      s.isEn ? priceFallbackEn : priceFallback;
+  String localizedBadge(AppStrings s) {
+    switch (this) {
+      case ProPlan.yearly:
+        return s.t(
+          '~141 ₽/мес · 7 дней бесплатно · −53%',
+          '~\$2.92/mo · 7 days free · Save 63%',
+        );
+      case ProPlan.monthly:
+        return s.t(
+          'Гибкая оплата каждый месяц',
+          'Flexible monthly billing',
+        );
+      case ProPlan.lifetime:
+        return s.t(
+          'Один платёж · доступ навсегда',
+          'One-time payment · forever access',
+        );
+    }
+  }
+
+  String? pillTag(AppStrings s) {
+    switch (this) {
+      case ProPlan.yearly:
+        return s.t('ВЫГОДНО', 'BEST VALUE');
+      case ProPlan.lifetime:
+        return s.t('РАЗОВО', 'ONE-TIME');
+      case ProPlan.monthly:
+        return null;
+    }
+  }
 }
 
-/// Состояние подписки FitStreak Pro.
 class SubscriptionState {
   final bool isPro;
   final bool isLoading;
   final bool isConfigured;
-  final String? errorMessage;
   final String? yearlyPrice;
   final String? monthlyPrice;
+  final String? lifetimePrice;
+  final String? errorMessage;
 
   const SubscriptionState({
     this.isPro = false,
     this.isLoading = false,
     this.isConfigured = false,
-    this.errorMessage,
     this.yearlyPrice,
     this.monthlyPrice,
+    this.lifetimePrice,
+    this.errorMessage,
   });
 
   String priceFor(ProPlan plan, AppStrings s) {
-    final storePrice = plan == ProPlan.yearly ? yearlyPrice : monthlyPrice;
-    if (storePrice != null && storePrice.trim().isNotEmpty) {
-      return storePrice;
+    switch (plan) {
+      case ProPlan.yearly:
+        return yearlyPrice ?? s.t('1 690 ₽ / год', '\$34.99 / yr');
+      case ProPlan.monthly:
+        return monthlyPrice ?? s.t('299 ₽ / мес', '\$7.99 / mo');
+      case ProPlan.lifetime:
+        return lifetimePrice ?? s.t('3 490 ₽', '\$69.99');
     }
-    return plan.localizedPriceFallback(s);
   }
 
   SubscriptionState copyWith({
     bool? isPro,
     bool? isLoading,
     bool? isConfigured,
-    String? errorMessage,
     String? yearlyPrice,
     String? monthlyPrice,
-  }) =>
-      SubscriptionState(
-        isPro: isPro ?? this.isPro,
-        isLoading: isLoading ?? this.isLoading,
-        isConfigured: isConfigured ?? this.isConfigured,
-        errorMessage: errorMessage,
-        yearlyPrice: yearlyPrice ?? this.yearlyPrice,
-        monthlyPrice: monthlyPrice ?? this.monthlyPrice,
-      );
+    String? lifetimePrice,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return SubscriptionState(
+      isPro: isPro ?? this.isPro,
+      isLoading: isLoading ?? this.isLoading,
+      isConfigured: isConfigured ?? this.isConfigured,
+      yearlyPrice: yearlyPrice ?? this.yearlyPrice,
+      monthlyPrice: monthlyPrice ?? this.monthlyPrice,
+      lifetimePrice: lifetimePrice ?? this.lifetimePrice,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
 }
 
 final subscriptionProvider =
     NotifierProvider<SubscriptionNotifier, SubscriptionState>(
-  SubscriptionNotifier.new,
-);
+      SubscriptionNotifier.new,
+    );
 
-/// Обёртка над RevenueCat (Google Play Billing).
-/// Ключ передаётся при сборке через:
-/// flutter build appbundle --dart-define=REVENUECAT_ANDROID_KEY=goog_xxx
 class SubscriptionNotifier extends Notifier<SubscriptionState> {
   static const String entitlementId = 'pro';
-  static const String _androidApiKey =
-      String.fromEnvironment('REVENUECAT_ANDROID_KEY');
+  static const String _androidApiKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
 
   @override
   SubscriptionState build() => const SubscriptionState();
 
-  /// Инициализация SDK RevenueCat (вызывается при старте приложения).
-  Future<void> init({String? userId}) async {
-    if (kIsWeb || _androidApiKey.isEmpty) {
-      return;
-    }
+  void _syncProPerks(bool isPro) {
+    if (!isPro) return;
+    unawaited(
+      ref.read(streakProvider.notifier).grantMonthlyProFreezesIfNeeded(),
+    );
+  }
+
+  Future<void> init() async {
+    if (kIsWeb || _androidApiKey.isEmpty) return;
     try {
-      final config = PurchasesConfiguration(_androidApiKey)
-        ..appUserID = userId;
-      await Purchases.configure(config);
+      await Purchases.configure(PurchasesConfiguration(_androidApiKey));
       state = state.copyWith(isConfigured: true);
-      await refreshStatus();
-      await loadStorePrices();
+      await Future.wait([refreshStatus(), _loadOfferings()]);
     } catch (e) {
       debugPrint('RevenueCat init error: $e');
     }
   }
 
-  Future<void> loadStorePrices() async {
+  Future<void> _loadOfferings() async {
     if (!state.isConfigured || kIsWeb) return;
     try {
       final offerings = await Purchases.getOfferings();
@@ -135,6 +149,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       state = state.copyWith(
         yearlyPrice: current.annual?.storeProduct.priceString,
         monthlyPrice: current.monthly?.storeProduct.priceString,
+        lifetimePrice: current.lifetime?.storeProduct.priceString,
       );
     } catch (e) {
       debugPrint('RevenueCat offerings error: $e');
@@ -147,12 +162,12 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       final info = await Purchases.getCustomerInfo();
       final active = info.entitlements.active.containsKey(entitlementId);
       state = state.copyWith(isPro: active);
+      _syncProPerks(active);
     } catch (e) {
       debugPrint('RevenueCat refresh error: $e');
     }
   }
 
-  /// Покупка выбранного плана подписки через Google Play Billing.
   Future<bool> purchase(ProPlan plan, {bool isEn = false}) async {
     if (kIsWeb || !state.isConfigured) {
       state = state.copyWith(
@@ -163,7 +178,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       return false;
     }
 
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(isLoading: true, clearError: true);
     try {
       final offerings = await Purchases.getOfferings();
       final current = offerings.current;
@@ -177,8 +192,15 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
         return false;
       }
 
-      Package? targetPackage =
-          plan == ProPlan.yearly ? current.annual : current.monthly;
+      Package? targetPackage;
+      switch (plan) {
+        case ProPlan.yearly:
+          targetPackage = current.annual;
+        case ProPlan.monthly:
+          targetPackage = current.monthly;
+        case ProPlan.lifetime:
+          targetPackage = current.lifetime;
+      }
       targetPackage ??= current.availablePackages.isNotEmpty
           ? current.availablePackages.first
           : null;
@@ -196,6 +218,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       final info = await Purchases.purchasePackage(targetPackage);
       final active = info.entitlements.active.containsKey(entitlementId);
       state = state.copyWith(isPro: active, isLoading: false);
+      _syncProPerks(active);
       return active;
     } catch (e) {
       debugPrint('RevenueCat purchase error: $e');
@@ -209,7 +232,6 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     }
   }
 
-  /// Восстановление ранее оформленных покупок.
   Future<bool> restorePurchases({bool isEn = false}) async {
     if (kIsWeb || !state.isConfigured) {
       state = state.copyWith(
@@ -220,11 +242,12 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       return false;
     }
 
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(isLoading: true, clearError: true);
     try {
       final info = await Purchases.restorePurchases();
       final active = info.entitlements.active.containsKey(entitlementId);
       state = state.copyWith(isPro: active, isLoading: false);
+      _syncProPerks(active);
       return active;
     } catch (e) {
       debugPrint('RevenueCat restore error: $e');

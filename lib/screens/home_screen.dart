@@ -14,6 +14,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/notification_service.dart';
+import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
@@ -21,6 +22,7 @@ import '../widgets/active_workout_panel.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/widget_ui.dart';
 import 'analytics_screen.dart';
+import 'paywall_screen.dart';
 import 'workout_player_screen.dart';
 import 'workout_summary_screen.dart';
 
@@ -759,10 +761,15 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                           Text(
                             isClassic
                                 ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
-                                : s.t(
-                                    '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
-                                    '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
-                                  ),
+                                : (_workoutMode == 'Свои раунды'
+                                      ? s.t(
+                                          '${state.customCircuit.length} УПР. · ${state.customLaps} КРУГ.',
+                                          '${state.customCircuit.length} EX. · ${state.customLaps} LAPS',
+                                        )
+                                      : s.t(
+                                          '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
+                                          '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
+                                        )),
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,

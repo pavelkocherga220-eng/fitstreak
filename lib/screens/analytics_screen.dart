@@ -161,7 +161,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       return const {'legs': 0, 'core': 0, 'upper': 0, 'back': 0, 'cardio': 0};
     }
 
-    return weights.map((k, v) => MapEntry(k, ((v / total) * 100).round()));
+    final rounded = weights.map((k, v) => MapEntry(k, ((v / total) * 100).round()));
+    final sum = rounded.values.fold<int>(0, (a, b) => a + b);
+    if (sum > 0 && sum != 100) {
+      final topKey = rounded.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+      rounded[topKey] = (rounded[topKey]! + (100 - sum)).clamp(0, 100);
+    }
+    return rounded;
   }
 
   String _formatDurationShort(int seconds, AppStrings s) {
@@ -788,8 +794,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 const SizedBox(height: 14),
                 Text(
                   s.t(
-                    'Текущий стрик: ${state.streakCount} дн. · Рекорд: ${state.maxStreak} дн.',
-                    'Current streak: ${state.streakCount}d · Record: ${state.maxStreak}d',
+                    'Текущий стрик: ${s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak)} · Рекорд: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
+                    'Current streak: ${s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak)} · Record: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
                   ),
                   style: TextStyle(color: c.textSecondary, fontSize: 12),
                 ),

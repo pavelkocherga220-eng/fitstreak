@@ -83,6 +83,18 @@ extension _HomeCircuit on _StreakHomeScreenState {
       if (circuit.length < 20)
         OutlinedButton.icon(
           onPressed: () async {
+            const maxFreeExercises = 3;
+            final isPro = ref.read(subscriptionProvider).isPro;
+            if (!isPro && circuit.length >= maxFreeExercises) {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const PaywallScreen(primaryColor: AppColors.primary),
+                ),
+              );
+              return;
+            }
             final last = circuit.last;
             final copy = List<CustomInterval>.from(circuit)
               ..add(
@@ -106,7 +118,7 @@ extension _HomeCircuit on _StreakHomeScreenState {
             );
           },
           icon: const Icon(Icons.add),
-          label: Text(s.t('Добавить упражнение', 'Add exercise')),
+          label: Text((!ref.read(subscriptionProvider).isPro && circuit.length >= 3) ? s.t('Добавить упражнение (PRO)', 'Add exercise (PRO)') : s.t('Добавить упражнение', 'Add exercise')),
         ),
       const SizedBox(height: 12),
       Text(

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config/legal_config.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 
-/// Экран подписки FitStreak Pro с 7-дневным триалом, поддержкой Dark/Light и RU/EN.
+/// Экран подписки FitStreak Pro: Год (7 дней бесплатно), Месяц и Навсегда (Lifetime).
 class PaywallScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
 
@@ -27,6 +29,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   void initState() {
     super.initState();
     AnalyticsService.logPaywallViewed();
+  }
+
+  Future<void> _openUrl(Uri url) async {
+    try {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (_) {}
   }
 
   Future<void> _onSubscribe() async {
@@ -91,6 +99,37 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
+  String _ctaLabel(AppStrings s) {
+    switch (_selectedPlan) {
+      case ProPlan.yearly:
+        return s.t('Попробовать 7 дней бесплатно', 'Try 7 days free');
+      case ProPlan.monthly:
+        return s.t('Оформить FitStreak Pro', 'Subscribe to FitStreak Pro');
+      case ProPlan.lifetime:
+        return s.t('Открыть навсегда', 'Unlock Lifetime Access');
+    }
+  }
+
+  String _billingNote(AppStrings s) {
+    switch (_selectedPlan) {
+      case ProPlan.yearly:
+        return s.t(
+          '7 дней бесплатно, затем автопродление раз в год. Отмена в любой момент в Google Play.',
+          '7 days free, then renews annually. Cancel anytime in Google Play.',
+        );
+      case ProPlan.monthly:
+        return s.t(
+          'Автопродление каждый месяц. Отмена в любой момент в Google Play.',
+          'Auto-renews monthly. Cancel anytime in Google Play.',
+        );
+      case ProPlan.lifetime:
+        return s.t(
+          'Единоразовая покупка без подписок и автосписаний. Полный доступ навсегда.',
+          'One-time purchase with no recurring charges. Full access forever.',
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
@@ -118,8 +157,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         icon: Icons.tune_rounded,
         title: s.t('Безлимитные свои круги', 'Unlimited custom circuits'),
         subtitle: s.t(
-          'Создавайте любые интервальные комплексы без ограничений',
-          'Build any custom interval workouts without limits',
+          'До 20 упражнений в круге (в бесплатной версии — до 3)',
+          'Up to 20 exercises per circuit (free plan includes up to 3)',
         ),
       ),
       (
@@ -162,8 +201,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             children: [
               Center(
                 child: Container(
-                  width: 68,
-                  height: 68,
+                  width: 64,
+                  height: 64,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: c.warning.withValues(alpha: 0.14),
@@ -174,17 +213,17 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ),
                   child: Icon(
                     Icons.workspace_premium_rounded,
-                    size: 36,
+                    size: 34,
                     color: c.warning,
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Text(
                 RemoteConfigService.current.paywallHeadline,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 28,
+                  fontSize: 27,
                   fontWeight: FontWeight.w800,
                   color: c.textPrimary,
                   letterSpacing: -0.5,
@@ -193,8 +232,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               const SizedBox(height: 6),
               Text(
                 s.t(
-                  '7 дней бесплатно, затем автопродление. Отмена в любой момент в Google Play.',
-                  '7 days free, then auto-renews. Cancel anytime in Google Play.',
+                  'Все курсы, защита стрика и тренировки без ограничений',
+                  'All courses, streak protection & unlimited custom circuits',
                 ),
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -203,24 +242,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   height: 1.35,
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
 
               // Список преимуществ
               AppCard(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 12,
+                  vertical: 10,
                 ),
                 child: Column(
                   children: [
                     for (var i = 0; i < benefits.length; i++) ...[
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.symmetric(vertical: 7),
                         child: Row(
                           children: [
                             Container(
-                              width: 38,
-                              height: 38,
+                              width: 36,
+                              height: 36,
                               decoration: BoxDecoration(
                                 color: c.primary.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(10),
@@ -228,7 +267,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                               child: Icon(
                                 benefits[i].icon,
                                 color: c.primary,
-                                size: 20,
+                                size: 19,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -241,7 +280,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                     style: TextStyle(
                                       color: c.textPrimary,
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 14,
+                                      fontSize: 13.5,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -265,9 +304,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
 
-              // Выбор тарифа
+              // 3 тарифа: Год (главный), Месяц, Навсегда (Lifetime)
               for (final plan in ProPlan.values)
                 _PlanCard(
                   plan: plan,
@@ -276,7 +315,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   onTap: () => setState(() => _selectedPlan = plan),
                 ),
 
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: sub.isLoading ? null : _onSubscribe,
                 child: sub.isLoading
@@ -288,17 +327,51 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(
-                        _selectedPlan == ProPlan.yearly
-                            ? s.t(
-                                'Попробовать 7 дней бесплатно',
-                                'Try 7 days free',
-                              )
-                            : s.t(
-                                'Оформить FitStreak Pro',
-                                'Subscribe to FitStreak Pro',
-                              ),
+                    : Text(_ctaLabel(s)),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _billingNote(s),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: c.textMuted,
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  InkWell(
+                    onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                    child: Text(
+                      s.privacyPolicy,
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 11.5,
+                        decoration: TextDecoration.underline,
+                        decorationColor: c.textSecondary,
                       ),
+                    ),
+                  ),
+                  Text('·', style: TextStyle(color: c.textMuted)),
+                  InkWell(
+                    onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                    child: Text(
+                      s.termsOfUse,
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 11.5,
+                        decoration: TextDecoration.underline,
+                        decorationColor: c.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -325,12 +398,15 @@ class _PlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final tag = plan.pillTag(s);
+    final isLifetime = plan == ProPlan.lifetime;
+    final tagColor = isLifetime ? c.warning : c.success;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
         onTap: onTap,
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         borderColor: selected ? c.primary : c.border,
         backgroundColor: selected
             ? c.primary.withValues(alpha: 0.10)
@@ -349,20 +425,53 @@ class _PlanCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    plan.localizedTitle(s),
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          plan.localizedTitle(s),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      if (tag != null) ...[
+                        const SizedBox(width: 7),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tagColor.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: tagColor.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Text(
+                            tag,
+                            style: TextStyle(
+                              color: tagColor,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
                     plan.localizedBadge(s),
                     style: TextStyle(
                       color: selected ? c.primary : c.textSecondary,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
@@ -374,7 +483,7 @@ class _PlanCard extends StatelessWidget {
               priceText,
               style: TextStyle(
                 color: c.textPrimary,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 fontSize: 14.5,
               ),
             ),
