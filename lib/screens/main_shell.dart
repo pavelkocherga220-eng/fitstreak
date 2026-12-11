@@ -8,11 +8,14 @@ import '../models/app_theme.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/storage_service.dart';
+import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import 'goals_screen.dart';
 import 'home_screen.dart';
 import 'league_screen.dart';
 import 'path_screen.dart';
+import 'paywall_screen.dart';
 import 'profile_screen.dart';
 import 'workout_player_screen.dart';
 
@@ -48,11 +51,13 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
   }
 
+  static const String _introPaywallKey = 'intro_paywall_shown';
+
   Future<void> _launchIntroLesson() async {
     try {
       final catalog = await ref.read(courseCatalogProvider.future);
       if (!mounted) return;
-      await Navigator.push(
+      final completed = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => WorkoutPlayerScreen(
@@ -63,9 +68,31 @@ class _MainShellState extends ConsumerState<MainShell> {
           ),
         ),
       );
+      if (completed == true && mounted) {
+        await _maybeShowIntroPaywall();
+      }
     } catch (e) {
       debugPrint('launchIntroLesson error: $e');
     }
+  }
+
+  Future<void> _maybeShowIntroPaywall() async {
+    if (ref.read(subscriptionProvider).isPro) return;
+    try {
+      final box = await StorageService.open();
+      if ((box.get(_introPaywallKey) as bool?) == true) return;
+      await box.put(_introPaywallKey, true);
+    } catch (e) {
+      debugPrint('intro paywall prefs error: $e');
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PaywallScreen(primaryColor: AppColors.primary),
+      ),
+    );
   }
 
   void _openThemeSelector() {

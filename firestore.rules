@@ -10,54 +10,68 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Поля экономики и лиг изменяются только через Firebase Cloud Functions (Admin SDK).
-    function economyFieldsUnchanged() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-        'xp',
-        'weekly_xp',
-        'crystals',
-        'streak_count',
-        'max_streak',
-        'streak_freezes',
-        'has_xp_boost',
-        'league_division',
-        'last_league_summary',
-        '_daily_xp_date',
-        '_daily_xp_earned',
-        '_claimed_quests_date',
-        '_claimed_quest_ids'
-      ]);
+    function validDivision(div) {
+      return div in ['bronze', 'silver', 'gold', 'sapphire', 'diamond'];
     }
 
-    // Личный профиль и настройки пользователя
+    function validEconomyBounds() {
+      return request.resource.data.get('xp', 0) is int
+        && request.resource.data.get('xp', 0) >= 0
+        && request.resource.data.get('xp', 0) <= 10000000
+        && request.resource.data.get('weekly_xp', 0) is int
+        && request.resource.data.get('weekly_xp', 0) >= 0
+        && request.resource.data.get('weekly_xp', 0) <= 1000000
+        && request.resource.data.get('crystals', 0) is int
+        && request.resource.data.get('crystals', 0) >= 0
+        && request.resource.data.get('crystals', 0) <= 1000000
+        && request.resource.data.get('streak_count', 0) is int
+        && request.resource.data.get('streak_count', 0) >= 0
+        && request.resource.data.get('streak_count', 0) <= 10000
+        && request.resource.data.get('max_streak', 0) is int
+        && request.resource.data.get('max_streak', 0) >= 0
+        && request.resource.data.get('max_streak', 0) <= 10000
+        && request.resource.data.get('streak_freezes', 1) is int
+        && request.resource.data.get('streak_freezes', 1) >= 0
+        && request.resource.data.get('streak_freezes', 1) <= 99
+        && validDivision(request.resource.data.get('league_division', 'bronze'));
+    }
+
+    // Личный профиль и прогресс пользователя (Spark-режим: клиент пишет только в свой документ)
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow delete: if isOwner(userId);
 
-      // Первичное создание документа разрешено только с нулевой экономикой и бронзовой лигой
       allow create: if isOwner(userId)
         && request.resource.data.user_name is string
         && request.resource.data.user_name.size() <= 30
-        && request.resource.data.get('xp', 0) == 0
-        && request.resource.data.get('weekly_xp', 0) == 0
-        && request.resource.data.get('crystals', 0) == 0
-        && request.resource.data.get('streak_count', 0) == 0
-        && request.resource.data.get('max_streak', 0) == 0
-        && request.resource.data.get('streak_freezes', 1) <= 1
-        && request.resource.data.get('has_xp_boost', false) == false
-        && request.resource.data.get('league_division', 'bronze') == 'bronze';
+        && !request.resource.data.keys().hasAny(['is_pro', 'pro_updated_at'])
+        && validEconomyBounds();
 
-      // Клиент может обновлять только настройки профиля, сессии, круги, заметки и план
       allow update: if isOwner(userId)
         && request.resource.data.user_name is string
         && request.resource.data.user_name.size() <= 30
-        && economyFieldsUnchanged();
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['is_pro', 'pro_updated_at'])
+        && validEconomyBounds();
     }
 
-    // Таблица лидеров: запись с клиента полностью запрещена (пишет только Cloud Functions)
+    // Таблица лидеров: чтение авторизованным, запись и удаление только своей строки
     match /leaderboard/{userId} {
       allow read: if isSignedIn();
-      allow write: if false;
+      allow create, update: if isOwner(userId)
+        && request.resource.data.user_name is string
+        && request.resource.data.user_name.size() > 0
+        && request.resource.data.user_name.size() <= 30
+        && request.resource.data.xp is int
+        && request.resource.data.xp >= 0
+        && request.resource.data.xp <= 10000000
+        && request.resource.data.weekly_xp is int
+        && request.resource.data.weekly_xp >= 0
+        && request.resource.data.weekly_xp <= 1000000
+        && request.resource.data.avatar_index is int
+        && request.resource.data.avatar_index >= 0
+        && request.resource.data.avatar_index <= 20
+        && validDivision(request.resource.data.division);
+      allow delete: if isOwner(userId);
     }
 
     // Всё остальное закрыто по умолчанию

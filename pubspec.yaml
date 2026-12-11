@@ -90,6 +90,11 @@ flutter:
     - assets/exercises/
     - assets/covers/
     - assets/victory/
+    - assets/mascot/
+  fonts:
+    - family: Onest
+      fonts:
+        - asset: assets/fonts/Onest-Variable.ttf
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg
@@ -126,13 +131,13 @@ flutter_launcher_icons:
   android: true
   ios: true
   image_path: "web/icons/Icon-512.png"
-  adaptive_icon_background: "#121212"
+  adaptive_icon_background: "#0F1115"
   adaptive_icon_foreground: "web/icons/Icon-512.png"
 
 # Конфигурация нативного Splash Screen (запуск: dart run flutter_native_splash:create)
 flutter_native_splash:
-  color: "#121212"
+  color: "#0F1115"
   image: "web/icons/Icon-512.png"
   android_12:
-    color: "#121212"
+    color: "#0F1115"
     image: "web/icons/Icon-512.png"

@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import '../config/store_config.dart';
+
 /// Обёртка над AdMob Rewarded Ads (только добровольный просмотр за кристаллы).
 class AdService {
   static const String _prodRewardedId =
@@ -19,7 +21,7 @@ class AdService {
   static bool _initialized = false;
 
   static Future<void> init() async {
-    if (kIsWeb || _initialized) return;
+    if (kIsWeb || !StoreConfig.adsSupported || _initialized) return;
     try {
       await MobileAds.instance.initialize();
       _initialized = true;
@@ -30,7 +32,7 @@ class AdService {
 
   /// Загружает и показывает Rewarded-видео. Возвращает true, если награда заработана.
   static Future<bool> showRewardedAd() async {
-    if (kIsWeb) return false;
+    if (kIsWeb || !StoreConfig.adsSupported) return false;
     await init();
 
     final completer = Completer<bool>();

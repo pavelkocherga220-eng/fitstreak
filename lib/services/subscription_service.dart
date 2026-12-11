@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../providers/streak_provider.dart';
 
@@ -130,7 +131,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<void> init() async {
-    if (kIsWeb || _androidApiKey.isEmpty) return;
+    if (kIsWeb || StoreConfig.isRuStore || _androidApiKey.isEmpty) return;
     try {
       await Purchases.configure(PurchasesConfiguration(_androidApiKey));
       state = state.copyWith(isConfigured: true);
@@ -171,9 +172,13 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   Future<bool> purchase(ProPlan plan, {bool isEn = false}) async {
     if (kIsWeb || !state.isConfigured) {
       state = state.copyWith(
-        errorMessage: isEn
-            ? 'Purchases are available in the Google Play release build.'
-            : 'Оплата доступна в релизной сборке из Google Play.',
+        errorMessage: StoreConfig.isRuStore
+            ? (isEn
+                  ? 'RuStore payments will become available once billing is activated in RuStore Console.'
+                  : 'Оплата через RuStore станет доступна после активации биллинга в консоли RuStore.')
+            : (isEn
+                  ? 'Purchases are available in the ${StoreConfig.storeName} release build.'
+                  : 'Оплата доступна в релизной сборке из ${StoreConfig.storeName}.'),
       );
       return false;
     }
@@ -236,8 +241,8 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     if (kIsWeb || !state.isConfigured) {
       state = state.copyWith(
         errorMessage: isEn
-            ? 'Restore purchases is available in the Google Play build.'
-            : 'Восстановление покупок доступно в сборке Google Play.',
+            ? 'Restore purchases is available in the ${StoreConfig.storeName} build.'
+            : 'Восстановление покупок доступно в сборке ${StoreConfig.storeName}.',
       );
       return false;
     }

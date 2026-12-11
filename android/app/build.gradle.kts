@@ -47,6 +47,17 @@ android {
         }
     }
 
+    flavorDimensions += "store"
+    productFlavors {
+        create("googlePlay") {
+            dimension = "store"
+            isDefault = true
+}
+        create("rustore") {
+            dimension = "store"
+}
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

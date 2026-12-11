@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/streak_logic.dart' as logic;
 import '../providers/streak_provider.dart';
@@ -201,7 +202,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               );
             },
           ),
-          if (!isPro && rc.rewardedAdsEnabled) ...[
+          if (!isPro && rc.rewardedAdsEnabled && StoreConfig.adsSupported) ...[
             const SizedBox(height: 12),
             AppCard(
               padding: const EdgeInsets.all(16),

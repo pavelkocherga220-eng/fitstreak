@@ -13,6 +13,7 @@ import '../l10n/app_strings.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
+import 'mascot_companion.dart';
 import 'muscle_map_widget.dart';
 
 enum WorkoutEffort {
@@ -151,6 +152,18 @@ class VictoryStoryCard extends StatelessWidget {
                 ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
                 : CustomPaint(painter: _CinematicSpotlightPainter()),
           ),
+
+          if (!hasBg)
+            const Positioned(
+              right: 8,
+              top: 36,
+              child: MascotCompanion(
+                pose: 'bear_victory',
+                size: 152,
+                animate: false,
+                fallback: SizedBox.shrink(),
+              ),
+            ),
 
           // 2. Градиент для безупречного контраста типографики
           Positioned.fill(

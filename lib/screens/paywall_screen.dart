@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/legal_config.dart';
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/tactile_button.dart';
 
 /// Экран подписки FitStreak Pro: Год (7 дней бесплатно), Месяц и Навсегда (Lifetime).
 class PaywallScreen extends ConsumerStatefulWidget {
@@ -114,13 +116,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     switch (_selectedPlan) {
       case ProPlan.yearly:
         return s.t(
-          '7 дней бесплатно, затем автопродление раз в год. Отмена в любой момент в Google Play.',
-          '7 days free, then renews annually. Cancel anytime in Google Play.',
+          '7 дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
+          '7 days free, then renews annually. Cancel anytime in ${StoreConfig.storeName}.',
         );
       case ProPlan.monthly:
         return s.t(
-          'Автопродление каждый месяц. Отмена в любой момент в Google Play.',
-          'Auto-renews monthly. Cancel anytime in Google Play.',
+          'Автопродление каждый месяц. Отмена в любой момент в ${StoreConfig.storeName}.',
+          'Auto-renews monthly. Cancel anytime in ${StoreConfig.storeName}.',
         );
       case ProPlan.lifetime:
         return s.t(
@@ -316,18 +318,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 ),
 
               const SizedBox(height: 12),
-              ElevatedButton(
+              Tactile3DButton(
                 onPressed: sub.isLoading ? null : _onSubscribe,
-                child: sub.isLoading
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(_ctaLabel(s)),
+                isLoading: sub.isLoading,
+                color: c.primary,
+                label: _ctaLabel(s),
               ),
               const SizedBox(height: 10),
               Text(

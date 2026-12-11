@@ -225,25 +225,60 @@ class StreakNotifier extends Notifier<StreakState> {
     '_daily_xp_earned',
     '_claimed_quests_date',
     '_claimed_quest_ids',
+    '_weekly_workouts_key',
+    '_weekly_workouts_count',
+    '_claimed_goal_keys',
+    '_ad_rewards_date',
+    '_ad_rewards_count',
+    '_pro_freezes_month',
   };
 
   /// Собирает безопасный клиентский payload для users/{uid}, совместимый с firestore.rules.
   /// При обновлении исключает все серверные поля экономики; при создании задаёт нулевой старт.
+  static const Set<String> _validDivisions = {
+    'bronze',
+    'silver',
+    'gold',
+    'sapphire',
+    'diamond',
+  };
+
+  static String _safeUserName(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'Атлет';
+    return trimmed.length > 30 ? trimmed.substring(0, 30) : trimmed;
+  }
+
+  static String _safeDivision(String raw) =>
+      _validDivisions.contains(raw) ? raw : 'bronze';
+
   static Map<String, dynamic> buildClientCloudPayload(
     StreakState s, {
     required bool isCreate,
+    bool includeEconomy = false,
   }) {
     final data = Map<String, dynamic>.from(s.toJson());
-    for (final field in serverEconomyFields) {
-      data.remove(field);
+    data.remove('is_pro');
+    data.remove('pro_updated_at');
+
+    if (!includeEconomy) {
+      for (final field in serverEconomyFields) {
+        data.remove(field);
+      }
     }
 
-    final trimmedName = s.userName.trim();
-    data['user_name'] = trimmedName.isEmpty
-        ? 'Атлет'
-        : (trimmedName.length > 30 ? trimmedName.substring(0, 30) : trimmedName);
+    data['user_name'] = _safeUserName(s.userName);
 
-    if (isCreate) {
+    if (includeEconomy) {
+      data['xp'] = s.xp.clamp(0, 10000000);
+      data['weekly_xp'] = s.weeklyXp.clamp(0, 1000000);
+      data['crystals'] = s.crystals.clamp(0, 1000000);
+      data['streak_count'] = s.streakCount.clamp(0, 10000);
+      data['max_streak'] = s.maxStreak.clamp(0, 10000);
+      data['streak_freezes'] = s.streakFreezes.clamp(0, 99);
+      data['has_xp_boost'] = s.hasXpBoost;
+      data['league_division'] = _safeDivision(s.leagueDivision);
+    } else if (isCreate) {
       data['xp'] = 0;
       data['weekly_xp'] = 0;
       data['crystals'] = 0;
@@ -305,19 +340,24 @@ class StreakNotifier extends Notifier<StreakState> {
     }
     if (owner == null) await box.put(_ownerKey, user.uid);
 
+    final sparkDirectSync = !BackendService.useCloudFunctions;
     final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
-    final updateData = buildClientCloudPayload(state, isCreate: false)
-      ..['updated_at'] = FieldValue.serverTimestamp();
+    final updateData = buildClientCloudPayload(
+      state,
+      isCreate: false,
+      includeEconomy: sparkDirectSync,
+    )..['updated_at'] = FieldValue.serverTimestamp();
 
     try {
-      // update() заменяет только клиентские поля (включая целиком planned_workouts),
-      // не трогая экономику и служебные поля Cloud Functions.
       await userRef.update(updateData);
     } on FirebaseException catch (e) {
       if (e.code == 'not-found') {
         try {
-          final createData = buildClientCloudPayload(state, isCreate: true)
-            ..['updated_at'] = FieldValue.serverTimestamp();
+          final createData = buildClientCloudPayload(
+            state,
+            isCreate: true,
+            includeEconomy: sparkDirectSync,
+          )..['updated_at'] = FieldValue.serverTimestamp();
           await userRef.set(createData);
         } catch (createErr) {
           debugPrint('Ошибка создания профиля в облаке: $createErr');
@@ -327,6 +367,23 @@ class StreakNotifier extends Notifier<StreakState> {
       }
     } catch (e) {
       debugPrint('Ошибка сохранения в облако: $e');
+    }
+
+    if (sparkDirectSync) {
+      try {
+        final lbRef =
+            FirebaseFirestore.instance.collection('leaderboard').doc(user.uid);
+        await lbRef.set({
+          'user_name': _safeUserName(state.userName),
+          'xp': state.xp.clamp(0, 10000000),
+          'weekly_xp': state.weeklyXp.clamp(0, 1000000),
+          'avatar_index': state.avatarIndex.clamp(0, 20),
+          'division': _safeDivision(state.leagueDivision),
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (e) {
+        debugPrint('Ошибка обновления таблицы лидеров: $e');
+      }
     }
   }
 
@@ -362,7 +419,8 @@ class StreakNotifier extends Notifier<StreakState> {
           .get();
 
       if (!doc.exists || doc.data() == null) {
-        await saveAll();
+        await saveAll(cloud: false);
+        await _pushToCloud();
         return switchedAccount;
       }
 
@@ -395,7 +453,8 @@ class StreakNotifier extends Notifier<StreakState> {
       }
 
       _checkWeekReset();
-      await saveAll();
+      await saveAll(cloud: false);
+      await _pushToCloud();
       debugPrint(
           'Синхронизация завершена. Источник: ${useCloud ? 'облако' : 'локально'}');
     } catch (e) {
@@ -733,7 +792,7 @@ class StreakNotifier extends Notifier<StreakState> {
 
     await saveAll();
     // Синхронизируем тренировку через серверную функцию (или кладём в оффлайн-очередь)
-    unawaited(BackendService.completeWorkout(seconds: seconds, type: type));
+    unawaited(BackendService.completeWorkout(seconds: seconds, type: type, lessonId: lessonId));
     unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
     if (!kIsWeb) {
@@ -923,15 +982,17 @@ class StreakNotifier extends Notifier<StreakState> {
     }
     final now = DateTime.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
+    final restoredStreak = state.lostStreakCount;
     state = state.copyWith(
       crystals: state.crystals - cost,
-      streakCount: state.lostStreakCount,
+      streakCount: restoredStreak,
       lostStreakCount: 0,
       clearStreakLostAt: true,
       lastCompletionDate: yesterday,
       lastGapProcessedDate: DateTime.utc(now.year, now.month, now.day),
     );
     await saveAll();
+    unawaited(BackendService.repairStreak(lostStreak: restoredStreak));
     return true;
   }
 
@@ -955,6 +1016,7 @@ class StreakNotifier extends Notifier<StreakState> {
       state = state.copyWith(streakFreezes: nextFreezes);
       await box.put(_proFreezesMonthKey, currentMonth);
       await saveAll();
+      unawaited(BackendService.grantProFreezes());
       return true;
     } catch (e) {
       debugPrint('grantMonthlyProFreezesIfNeeded error: $e');
@@ -975,6 +1037,7 @@ class StreakNotifier extends Notifier<StreakState> {
       adRewardsCount: used + 1,
     );
     await saveAll();
+    unawaited(BackendService.claimAdReward());
     return true;
   }
 
@@ -1138,6 +1201,7 @@ class StreakNotifier extends Notifier<StreakState> {
       crystals: state.crystals + progress.rewardCrystals,
     );
     await saveAll();
+    unawaited(BackendService.claimGoalReward(kind: 'weekly', key: progress.key));
     return (
       xp: progress.rewardXp,
       crystals: progress.rewardCrystals,
@@ -1167,6 +1231,7 @@ class StreakNotifier extends Notifier<StreakState> {
       regularUnlocked: {...state.regularUnlocked, 'monthly_goal_champ'},
     );
     await saveAll();
+    unawaited(BackendService.claimGoalReward(kind: 'monthly', key: progress.key));
     return (
       xp: progress.rewardXp,
       crystals: progress.rewardCrystals,
@@ -1204,6 +1269,7 @@ class StreakNotifier extends Notifier<StreakState> {
       crystals: state.crystals + milestone.rewardCrystals,
     );
     await saveAll();
+    unawaited(BackendService.claimGoalReward(kind: 'daily_milestone', key: 'daily_', milestoneDays: milestone.days));
     return (
       xp: milestone.rewardXp,
       crystals: milestone.rewardCrystals,

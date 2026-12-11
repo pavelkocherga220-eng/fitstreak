@@ -283,6 +283,19 @@ class _ExerciseVisualState extends State<ExerciseVisual>
 
     if (widget.circular) {
       final d = widget.size ?? 220;
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final softenRepDb = isDark && !isGif && !_isLottie;
+      // #E6F3FA * #C2CEDB = #AFC4D7 — убирает ослепляющий блик в тёмном плеере без шва
+      final visual = softenRepDb
+          ? ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                Color(0xFFC2CEDB),
+                BlendMode.modulate,
+              ),
+              child: content,
+            )
+          : content;
+
       return RepaintBoundary(
         child: ClipOval(
           child: Container(
@@ -290,9 +303,32 @@ class _ExerciseVisualState extends State<ExerciseVisual>
             height: d,
             color: isGif
                 ? const Color(0xFF181C1F)
-                : (widget.backgroundColor ?? ExerciseVisual.studioBackdrop),
+                : (softenRepDb
+                      ? const Color(0xFFAFC4D7)
+                      : (widget.backgroundColor ??
+                            ExerciseVisual.studioBackdrop)),
             padding: isGif ? EdgeInsets.zero : const EdgeInsets.all(10),
-            child: Center(child: content),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(child: visual),
+                if (softenRepDb)
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          stops: const [0.76, 1.0],
+                          colors: [
+                            Colors.transparent,
+                            const Color(0xFF0F1115).withValues(alpha: 0.42),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       );

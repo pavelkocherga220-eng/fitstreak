@@ -9,6 +9,7 @@ import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/mascot_companion.dart';
 
 class LeagueScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -264,20 +265,24 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: c.primary.withValues(alpha: 0.14),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: c.primary.withValues(alpha: 0.4),
+                            MascotCompanion(
+                              pose: 'bear_league',
+                              size: 108,
+                              fallback: Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: c.primary.withValues(alpha: 0.14),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: c.primary.withValues(alpha: 0.4),
+                                  ),
                                 ),
-                              ),
-                              child: Icon(
-                                Icons.emoji_events_rounded,
-                                color: c.primary,
-                                size: 28,
+                                child: Icon(
+                                  Icons.emoji_events_rounded,
+                                  color: c.primary,
+                                  size: 28,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -380,16 +385,31 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                       return Padding(
                         padding: const EdgeInsets.all(24),
                         child: Center(
-                          child: Text(
-                            s.t(
-                              'Пока нет участников.\nНачните тренироваться и станьте первым!',
-                              'No participants yet.\nStart training to take the first spot!',
-                            ),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 14,
-                            ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              MascotCompanion(
+                                pose: 'bear_league',
+                                size: 112,
+                                fallback: Icon(
+                                  Icons.emoji_events_outlined,
+                                  size: 46,
+                                  color: c.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                s.t(
+                                  'Пока нет участников.\nНачните тренироваться и станьте первым!',
+                                  'No participants yet.\nStart training to take the first spot!',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       );

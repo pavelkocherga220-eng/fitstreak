@@ -1,10 +1,17 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
-/// Проверяет наличие студийных обложек (assets/covers/) и фонов победы (assets/victory/)
-/// через AssetManifest. Если файла нет — экраны рисуют встроенный тёмный градиент.
+/// Проверяет наличие студийных обложек (assets/covers/), фонов победы (assets/victory/)
+/// и поз маскота (assets/mascot/) через закешированный AssetManifest.
 class CoverAssetResolver {
   static Set<String>? _cachedAssets;
   static Future<Set<String>>? _pending;
+
+  @visibleForTesting
+  static void setCachedAssetsForTest(Set<String>? assets) {
+    _cachedAssets = assets;
+    _pending = null;
+  }
 
   static Future<Set<String>> _loadManifest() async {
     if (_cachedAssets != null) return _cachedAssets!;
@@ -18,7 +25,8 @@ class CoverAssetResolver {
             .where(
               (k) =>
                   k.startsWith('assets/covers/') ||
-                  k.startsWith('assets/victory/'),
+                  k.startsWith('assets/victory/') ||
+                  k.startsWith('assets/mascot/'),
             )
             .toSet();
         _cachedAssets = all;
@@ -37,6 +45,15 @@ class CoverAssetResolver {
     final assets = await _loadManifest();
     for (final ext in const ['webp', 'png', 'jpg', 'jpeg']) {
       final path = 'assets/covers/$courseId.$ext';
+      if (assets.contains(path)) return path;
+    }
+    return null;
+  }
+
+  static Future<String?> mascotPose(String pose) async {
+    final assets = await _loadManifest();
+    for (final ext in const ['webp', 'png', 'jpg', 'jpeg']) {
+      final path = 'assets/mascot/$pose.$ext';
       if (assets.contains(path)) return path;
     }
     return null;

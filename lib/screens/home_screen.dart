@@ -20,6 +20,7 @@ import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/active_workout_panel.dart';
 import '../widgets/chest_opening_dialog.dart';
+import '../widgets/tactile_button.dart';
 import '../widgets/widget_ui.dart';
 import 'analytics_screen.dart';
 import 'paywall_screen.dart';
@@ -877,9 +878,11 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
 
                 const SizedBox(height: 20),
 
-                ElevatedButton(
+                Tactile3DButton(
                   onPressed: _startWorkout,
-                  child: Text(s.t('Начать тренировку', 'Start Workout')),
+                  color: c.primary,
+                  icon: Icons.play_arrow_rounded,
+                  label: s.t('Начать тренировку', 'Start Workout'),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(

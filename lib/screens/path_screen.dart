@@ -12,6 +12,8 @@ import '../providers/streak_provider.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/mascot_companion.dart';
+import '../widgets/tactile_button.dart';
 import 'lesson_preview_screen.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
@@ -600,17 +602,21 @@ class PathScreen extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: c.primary.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.restore_rounded,
-                          color: c.primary,
-                          size: 22,
+                      MascotCompanion(
+                        pose: 'bear_freeze',
+                        size: 46,
+                        fallback: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: c.primary.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.restore_rounded,
+                            color: c.primary,
+                            size: 22,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -728,7 +734,8 @@ class PathScreen extends ConsumerWidget {
   }
 }
 
-/// Открытая 7-дневная полоска ритма без лишней рамки (стиль Nike / Ladder).
+/// Тактильная 7-дневная полоска ритма:
+/// прошлые выполненные — зелёные, наступивший «Сегодня» — оранжевый огонь, будущие — графит.
 class _OpenWeekStrip extends StatelessWidget {
   final Set<int> completedDays;
   final int todayIndex;
@@ -752,6 +759,39 @@ class _OpenWeekStrip extends StatelessWidget {
         children: List.generate(7, (i) {
           final done = completedDays.contains(i);
           final isToday = i == todayIndex;
+          final isPast = i < todayIndex;
+
+          final Color fillColor;
+          final Color borderColor;
+          final Color? lipColor;
+          final Color labelColor;
+
+          if (isToday) {
+            fillColor = done
+                ? c.primary
+                : c.primary.withValues(alpha: 0.16);
+            borderColor = c.primary;
+            lipColor = done
+                ? Tactile3DButton.darkenLip(c.primary)
+                : c.primary.withValues(alpha: 0.28);
+            labelColor = c.primary;
+          } else if (done) {
+            fillColor = c.success;
+            borderColor = c.success;
+            lipColor = Tactile3DButton.darkenLip(c.success);
+            labelColor = c.textSecondary;
+          } else if (isPast) {
+            fillColor = c.surfaceElevated;
+            borderColor = c.border;
+            lipColor = null;
+            labelColor = c.textMuted;
+          } else {
+            fillColor = c.surface;
+            borderColor = c.border;
+            lipColor = null;
+            labelColor = c.textMuted;
+          }
+
           return Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -760,35 +800,34 @@ class _OpenWeekStrip extends StatelessWidget {
                   labels[i],
                   maxLines: 1,
                   style: TextStyle(
-                    color: isToday ? c.textPrimary : c.textMuted,
+                    color: labelColor,
                     fontSize: 12,
-                    fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Container(
-                  width: 30,
-                  height: 30,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: done
-                        ? c.success
-                        : (isToday
-                              ? c.primary.withValues(alpha: 0.14)
-                              : Colors.transparent),
+                    color: fillColor,
                     border: Border.all(
-                      color: done
-                          ? c.success
-                          : (isToday ? c.primary : c.border),
-                      width: isToday && !done ? 2 : 1.3,
+                      color: borderColor,
+                      width: isToday && !done ? 2.2 : 1.3,
                     ),
-                    boxShadow: (done || isToday)
+                    boxShadow: lipColor != null
                         ? [
                             BoxShadow(
-                              color: (done ? c.success : c.primary)
-                                  .withValues(alpha: 0.30),
-                              blurRadius: 12,
+                              color: lipColor,
+                              offset: const Offset(0, 2.5),
+                              blurRadius: 0,
                             ),
+                            if (isToday)
+                              BoxShadow(
+                                color: c.primary.withValues(alpha: 0.32),
+                                blurRadius: 12,
+                              ),
                           ]
                         : null,
                   ),
@@ -796,13 +835,13 @@ class _OpenWeekStrip extends StatelessWidget {
                       ? const Icon(
                           Icons.check_rounded,
                           color: Colors.white,
-                          size: 16,
+                          size: 17,
                         )
                       : (isToday
                             ? Center(
                                 child: Container(
-                                  width: 8,
-                                  height: 8,
+                                  width: 9,
+                                  height: 9,
                                   decoration: BoxDecoration(
                                     color: c.primary,
                                     shape: BoxShape.circle,
@@ -813,13 +852,11 @@ class _OpenWeekStrip extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Container(
-                  width: 4,
-                  height: 4,
+                  width: 5,
+                  height: 5,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isToday
-                        ? (done ? c.success : c.primary)
-                        : Colors.transparent,
+                    color: isToday ? c.primary : Colors.transparent,
                   ),
                 ),
               ],
@@ -1081,33 +1118,19 @@ class _EditorialHeroCardState extends State<_EditorialHeroCard> {
                     Row(
                       children: [
                         Expanded(
-                          child: ElevatedButton.icon(
+                          child: Tactile3DButton(
                             onPressed: widget.isCourseCompleted
                                 ? widget.onPickCourse
                                 : widget.onStart,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: accent,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(0, 52),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(26),
-                              ),
-                            ),
-                            icon: Icon(
-                              widget.isCourseCompleted
-                                  ? Icons.explore_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 22,
-                            ),
-                            label: Text(
-                              widget.isCourseCompleted
-                                  ? s.t('Выбрать новый курс', 'Choose Course')
-                                  : s.t('Начать урок', 'Start Lesson'),
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                            color: accent,
+                            height: 50,
+                            borderRadius: 18,
+                            icon: widget.isCourseCompleted
+                                ? Icons.explore_rounded
+                                : Icons.play_arrow_rounded,
+                            label: widget.isCourseCompleted
+                                ? s.t('Выбрать новый курс', 'Choose Course')
+                                : s.t('Начать урок', 'Start Lesson'),
                           ),
                         ),
                         if (!widget.isCourseCompleted) ...[

@@ -184,6 +184,7 @@ class AppTheme {
           );
 
     return ThemeData(
+      fontFamily: 'Onest',
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
@@ -298,7 +299,7 @@ class AppTheme {
   }
 }
 
-/// Базовая плоская карточка дизайн-системы (Flat + 1px рамка + 14px радиус).
+/// Тактильная 3D-карточка дизайн-системы (1px контур + плотная нижняя 2.5px грань).
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -318,12 +319,24 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lipColor = borderColor != null
+        ? borderColor!.withValues(alpha: isDark ? 0.35 : 0.28)
+        : (isDark ? const Color(0xFF090B0E) : const Color(0xFFD5DCE6));
+
     final box = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: backgroundColor ?? c.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: borderColor ?? c.border, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: lipColor,
+            offset: const Offset(0, 2.5),
+            blurRadius: 0,
+          ),
+        ],
       ),
       child: child,
     );
@@ -333,6 +346,8 @@ class AppCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        splashColor: Colors.transparent,
+        highlightColor: c.primary.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: box,
       ),

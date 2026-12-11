@@ -167,15 +167,15 @@ class FitStreakWidgetUI extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: isDone
-                          ? AppColors.success
-                          : (isToday
-                                ? AppColors.primary.withValues(alpha: 0.14)
-                                : elevatedColor),
+                      color: isToday
+                          ? (isDone
+                                ? AppColors.primary
+                                : AppColors.primary.withValues(alpha: 0.16))
+                          : (isDone ? AppColors.success : elevatedColor),
                       border: Border.all(
-                        color: isDone
-                            ? AppColors.success
-                            : (isToday ? AppColors.primary : borderColor),
+                        color: isToday
+                            ? AppColors.primary
+                            : (isDone ? AppColors.success : borderColor),
                         width: isToday && !isDone ? 4 : 2,
                       ),
                     ),
@@ -200,7 +200,7 @@ class FitStreakWidgetUI extends StatelessWidget {
                   Text(
                     weekLabels[i],
                     style: TextStyle(
-                      color: isToday ? textPrimary : textMuted,
+                      color: isToday ? AppColors.primary : textMuted,
                       fontSize: 22,
                       fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                     ),
