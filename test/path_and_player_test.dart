@@ -56,14 +56,14 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('С нуля к привычке'), findsOneWidget);
+      expect(find.text('С нуля к привычке'), findsAtLeastNWidgets(1));
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('День 1: Включаем тело'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Программа курса'), findsOneWidget);
+      expect(find.text('Карта тренировок'), findsOneWidget);
       expect(find.text('День 1: Включаем тело'), findsOneWidget);
     });
   });

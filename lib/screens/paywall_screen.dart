@@ -145,8 +145,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         icon: Icons.route_rounded,
         title: s.t('Все тематические курсы', 'All guided courses'),
         subtitle: s.t(
-          'Здоровая спина, кардио без прыжков и 60-дневная трансформация',
-          'Healthy back, low-impact cardio & 60-day transformation',
+          'Все 10 курсов и 60-дневная трансформация · День 1 открыт бесплатно',
+          'All 10 courses & 60-day transformation · Day 1 open free',
         ),
       ),
       (
@@ -344,6 +344,46 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+
+              // Value Anchor Banner перед карточками тарифов
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: _proGold.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: _proGold.withValues(alpha: 0.44),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.local_offer_rounded,
+                      color: _proGold,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        s.t(
+                          '~141 ₽/мес по годовому плану — в 15× дешевле абонемента в зал',
+                          '~\$2.92/mo on Annual — cheaper than a single gym day pass',
+                        ),
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
 
               // 3 тарифа: Год (главный), Месяц, Навсегда (Lifetime)
               for (final plan in ProPlan.values)

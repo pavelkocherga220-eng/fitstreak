@@ -44,6 +44,7 @@ class StreakState {
   final String adRewardsDate;
   final int adRewardsCount;
   final GoalConfig goalConfig;
+  final bool streakRescueNotificationsEnabled;
 
   const StreakState({
     this.streakCount = 0,
@@ -83,6 +84,7 @@ class StreakState {
     this.adRewardsDate = '',
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
+    this.streakRescueNotificationsEnabled = true,
   });
 
   bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
@@ -128,6 +130,7 @@ class StreakState {
     String? adRewardsDate,
     int? adRewardsCount,
     GoalConfig? goalConfig,
+    bool? streakRescueNotificationsEnabled,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -167,6 +170,8 @@ class StreakState {
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
       adRewardsCount: adRewardsCount ?? this.adRewardsCount,
       goalConfig: goalConfig ?? this.goalConfig,
+      streakRescueNotificationsEnabled:
+          streakRescueNotificationsEnabled ?? this.streakRescueNotificationsEnabled,
     );
   }
 
@@ -196,6 +201,7 @@ class StreakState {
         'ad_rewards_date': adRewardsDate,
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
+        'streak_rescue_notifications': streakRescueNotificationsEnabled,
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -363,6 +369,10 @@ class StreakState {
           : '',
       adRewardsCount: (_asInt(data['ad_rewards_count']) ?? 0).clamp(0, 10),
       goalConfig: goalConfig,
+      streakRescueNotificationsEnabled:
+          data['streak_rescue_notifications'] is bool
+              ? data['streak_rescue_notifications'] as bool
+              : true,
     );
   }
 }

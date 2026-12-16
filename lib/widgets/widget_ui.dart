@@ -95,14 +95,20 @@ class FitStreakWidgetUI extends StatelessWidget {
             '${state.streakCount} d streak',
           );
 
-    final bottomStatus = isWeekly
-        ? s.t(
-            'План недели: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Цель закрыта' : (doneToday ? 'Выполнено' : 'Ждёт сегодня')}',
-            'Weekly goal: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Completed' : (doneToday ? 'Done today' : 'Ready today')}',
-          )
-        : '${s.workoutType(state.selectedWorkoutType)} · ${doneToday ? s.t('Выполнено', 'Done') : s.t('Ждёт сегодня', 'Ready today')}';
-
     final ctaDone = isWeekly ? (doneToday || weekly.isCompleted) : doneToday;
+    final isEveningUrgent = !ctaDone && now.hour >= 19;
+
+    final bottomStatus = isEveningUrgent
+        ? s.t(
+            'Вечер — успей закрыть день!',
+            'Evening — keep your streak alive!',
+          )
+        : (isWeekly
+              ? s.t(
+                  'План недели: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Цель закрыта' : (doneToday ? 'Выполнено' : 'Ждёт сегодня')}',
+                  'Weekly goal: ${weekly.workoutsDone}/${weekly.workoutsTarget} · ${weekly.isCompleted ? 'Completed' : (doneToday ? 'Done today' : 'Ready today')}',
+                )
+              : '${s.workoutType(state.selectedWorkoutType)} · ${doneToday ? s.t('Выполнено', 'Done') : s.t('Ждёт сегодня', 'Ready today')}');
 
     return Container(
       width: 800,
@@ -236,7 +242,11 @@ class FitStreakWidgetUI extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  ctaDone ? s.t('Готово', 'Done') : s.t('Старт', 'Start'),
+                  ctaDone
+                      ? s.t('Готово', 'Done')
+                      : (isEveningUrgent
+                            ? s.t('Спасти · 2м', 'Rescue · 2m')
+                            : s.t('Старт', 'Start')),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 26,

@@ -16,6 +16,7 @@ import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mascot_companion.dart';
 import '../widgets/tactile_button.dart';
+import 'course_detail_screen.dart';
 import 'lesson_preview_screen.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
@@ -25,8 +26,8 @@ import 'workout_player_screen.dart';
 /// - Лаконичная шапка «Сегодня» без обрезки
 /// - Открытая полоска ритма Пн–Вс прямо на тёмном фоне
 /// - Полноразмерная редакционная карточка «Урок на сегодня» (поддерживает обложки assets/covers/)
-/// - Блок «Быстрый старт»: 2-минутка и Программа курса
-class PathScreen extends ConsumerWidget {
+/// - Компактная 2-минутка, извилистая карта курса и витрина всех программ тренировок
+class PathScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
   final Color secondaryColor;
   final VoidCallback? onOpenGoals;
@@ -37,6 +38,39 @@ class PathScreen extends ConsumerWidget {
     required this.secondaryColor,
     this.onOpenGoals,
   });
+
+  @override
+  ConsumerState<PathScreen> createState() => _PathScreenState();
+}
+
+class _PathScreenState extends ConsumerState<PathScreen> {
+  static const Color _proGold = Color(0xFFF5B731);
+
+  String _selectedCategory = 'all';
+  String _loadedCoursesKey = '';
+  final Map<String, String?> _courseCovers = {};
+
+  void _ensureCoversPreloaded(List<Course> courses) {
+    final key = courses.map((c) => c.id).join(',');
+    if (key == _loadedCoursesKey) return;
+    _loadedCoursesKey = key;
+    _preloadCovers(courses);
+  }
+
+  Future<void> _preloadCovers(List<Course> courses) async {
+    final entries = await Future.wait(
+      courses.map((course) async {
+        final path = await CoverAssetResolver.courseCover(course.id);
+        return MapEntry(course.id, path);
+      }),
+    );
+    if (!mounted) return;
+    setState(() {
+      for (final entry in entries) {
+        _courseCovers[entry.key] = entry.value;
+      }
+    });
+  }
 
   void _openLesson(
     BuildContext context,
@@ -61,8 +95,9 @@ class PathScreen extends ConsumerWidget {
     BuildContext context,
     WorkoutLesson lesson,
     String courseTitle,
-    CourseCatalog catalog,
-  ) {
+    CourseCatalog catalog, {
+    bool lockedByPro = false,
+  }) {
     HapticFeedback.selectionClick();
     Navigator.push(
       context,
@@ -73,6 +108,36 @@ class PathScreen extends ConsumerWidget {
           catalog: catalog,
           primaryColor: AppColors.primary,
           secondaryColor: AppColors.success,
+          lockedByPro: lockedByPro,
+        ),
+      ),
+    );
+  }
+
+  void _openPaywall(BuildContext context) {
+    HapticFeedback.selectionClick();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PaywallScreen(
+          primaryColor: AppColors.primary,
+        ),
+      ),
+    );
+  }
+
+  void _openCourseDetail(
+    BuildContext context,
+    Course course,
+    CourseCatalog catalog,
+  ) {
+    HapticFeedback.selectionClick();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CourseDetailScreen(
+          course: course,
+          catalog: catalog,
         ),
       ),
     );
@@ -131,19 +196,7 @@ class PathScreen extends ConsumerWidget {
                       ? c.primary.withValues(alpha: 0.08)
                       : c.surfaceElevated,
                   onTap: () {
-                    final isPro = ref.read(subscriptionProvider).isPro;
                     Navigator.pop(sheetCtx);
-                    if (course.isPro && !isPro) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PaywallScreen(
-                            primaryColor: AppColors.primary,
-                          ),
-                        ),
-                      );
-                      return;
-                    }
                     ref
                         .read(streakProvider.notifier)
                         .setActiveCourse(course.id);
@@ -232,6 +285,7 @@ class PathScreen extends ConsumerWidget {
     CourseCatalog catalog,
     Set<String> completedLessonIds,
     WorkoutLesson? nextLesson,
+    bool isPro,
   ) {
     final s = AppStrings.of(context);
     final c = context.appColors;
@@ -312,6 +366,11 @@ class PathScreen extends ConsumerWidget {
                       i,
                       completedLessonIds,
                     );
+                    final requiresPro = CourseProgressHelper.requiresProForLesson(
+                      course: course,
+                      index: i,
+                      isPro: isPro,
+                    );
                     final isCurrent = nextLesson?.id == lesson.id;
                     final isLast = i == course.lessons.length - 1;
                     final nextIsCompleted =
@@ -381,6 +440,17 @@ class PathScreen extends ConsumerWidget {
                                     ? c.primary.withValues(alpha: 0.08)
                                     : c.surfaceElevated,
                                 onTap: () {
+                                  if (requiresPro) {
+                                    Navigator.pop(sheetCtx);
+                                    _openLessonPreview(
+                                      context,
+                                      lesson,
+                                      course.title,
+                                      catalog,
+                                      lockedByPro: true,
+                                    );
+                                    return;
+                                  }
                                   if (!isUnlocked) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
@@ -413,7 +483,7 @@ class PathScreen extends ConsumerWidget {
                                           Text(
                                             lesson.title,
                                             style: TextStyle(
-                                              color: isUnlocked
+                                              color: (isUnlocked || requiresPro)
                                                   ? c.textPrimary
                                                   : c.textMuted,
                                               fontSize: 14,
@@ -436,7 +506,30 @@ class PathScreen extends ConsumerWidget {
                                         ],
                                       ),
                                     ),
-                                    if (isCurrent)
+                                    if (requiresPro)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _proGold.withValues(alpha: 0.16),
+                                          borderRadius:
+                                              BorderRadius.circular(7),
+                                          border: Border.all(
+                                            color: _proGold.withValues(alpha: 0.5),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'PRO',
+                                          style: TextStyle(
+                                            color: _proGold,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      )
+                                    else if (isCurrent)
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
@@ -481,10 +574,11 @@ class PathScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final state = ref.watch(streakProvider);
+    final isPro = ref.watch(subscriptionProvider).isPro;
     final catalogAsync = ref.watch(courseCatalogProvider);
     final now = DateTime.now();
 
@@ -517,7 +611,7 @@ class PathScreen extends ConsumerWidget {
               state.streakCount,
               isWeekly: state.isWeeklyStreak,
             ),
-            onTap: onOpenGoals,
+            onTap: widget.onOpenGoals,
           ),
           const SizedBox(width: 8),
           _HeaderPill(
@@ -553,6 +647,8 @@ class PathScreen extends ConsumerWidget {
           ),
         ),
         data: (catalog) {
+          _ensureCoversPreloaded(catalog.courses);
+
           final course = catalog.courseById(state.activeCourseId);
           if (course == null) {
             return Center(
@@ -563,9 +659,6 @@ class PathScreen extends ConsumerWidget {
             );
           }
 
-          final doneCount = course.lessons
-              .where((l) => state.completedLessonIds.contains(l.id))
-              .length;
           final totalCount = course.lessons.length;
           final nextLesson = CourseProgressHelper.nextLessonForCourse(
             course,
@@ -577,6 +670,30 @@ class PathScreen extends ConsumerWidget {
               ? (course.lessons.indexWhere((l) => l.id == displayLesson.id) + 1)
                   .clamp(1, totalCount.clamp(1, 999))
               : 1;
+          final nextProLocked = CourseProgressHelper.requiresProForLesson(
+            course: course,
+            index: currentDayIndex - 1,
+            isPro: isPro,
+          );
+
+          final filteredCourses = _selectedCategory == 'all'
+              ? catalog.courses
+              : catalog.courses
+                  .where(
+                    (item) =>
+                        CourseProgressHelper.courseCategory(item) ==
+                        _selectedCategory,
+                  )
+                  .toList();
+
+          final categories = <(String id, String label)>[
+            ('all', s.t('Все', 'All')),
+            ('starter', s.t('Старт и утро', 'Starter & Morning')),
+            ('back', s.t('Спина', 'Back')),
+            ('legs', s.t('Ноги', 'Legs')),
+            ('upper_core', s.t('Верх и пресс', 'Upper & Core')),
+            ('cardio_strength', s.t('Кардио и сила', 'Cardio & Strength')),
+          ];
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
@@ -667,6 +784,7 @@ class PathScreen extends ConsumerWidget {
                   dayNumber: currentDayIndex,
                   totalDays: totalCount,
                   isCourseCompleted: nextLesson == null,
+                  nextProLocked: nextProLocked,
                   onPickCourse: () =>
                       _showCoursePicker(context, ref, catalog, course.id),
                   onPreview: () => _openLessonPreview(
@@ -674,77 +792,51 @@ class PathScreen extends ConsumerWidget {
                     displayLesson,
                     course.title,
                     catalog,
+                    lockedByPro: nextProLocked,
                   ),
-                  onStart: () => _openLesson(context, displayLesson, catalog),
+                  onStart: nextProLocked
+                      ? () => _openPaywall(context)
+                      : () => _openLesson(context, displayLesson, catalog),
                 ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // 3. Секция «Быстрый старт» — две чистые плитки
-              Padding(
-                padding: const EdgeInsets.only(left: 2, bottom: 10),
-                child: Text(
-                  s.t('Быстрый старт', 'Quick Start'),
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.1,
-                  ),
+              // 3. Компактный баннер «Быстрая 2-минутка»
+              _QuickRescueBar(
+                onTap: () => _openLesson(
+                  context,
+                  catalog.emergencyLesson,
+                  catalog,
                 ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _QuickActionTile(
-                      icon: Icons.bolt_rounded,
-                      accent: c.warning,
-                      title: s.t('2-минутка', '2-Min Rescue'),
-                      subtitle: s.t('Спасти стрик', 'Save your streak'),
-                      onTap: () => _openLesson(
-                        context,
-                        catalog.emergencyLesson,
-                        catalog,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _QuickActionTile(
-                      icon: Icons.route_rounded,
-                      accent: c.primary,
-                      title: s.t('Программа курса', 'Course Program'),
-                      subtitle: s.t(
-                        '$doneCount из $totalCount уроков',
-                        '$doneCount of $totalCount lessons',
-                      ),
-                      onTap: () => _showCourseProgramSheet(
-                        context,
-                        course,
-                        catalog,
-                        state.completedLessonIds,
-                        nextLesson,
-                      ),
-                    ),
-                  ),
-                ],
               ),
 
               // 4. Компактная извилистая карта тренировок курса
               if (course.lessons.isNotEmpty) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 _WindingWorkoutMapCard(
                   course: course,
                   completedLessonIds: state.completedLessonIds,
                   nextLesson: nextLesson,
+                  isPro: isPro,
                   onOpenProgram: () => _showCourseProgramSheet(
                     context,
                     course,
                     catalog,
                     state.completedLessonIds,
                     nextLesson,
+                    isPro,
                   ),
-                  onTapLesson: (lesson, isUnlocked) {
+                  onTapLesson: (lesson, isUnlocked, requiresPro) {
+                    if (requiresPro) {
+                      _openLessonPreview(
+                        context,
+                        lesson,
+                        course.title,
+                        catalog,
+                        lockedByPro: true,
+                      );
+                      return;
+                    }
                     if (!isUnlocked) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -767,6 +859,108 @@ class PathScreen extends ConsumerWidget {
                     );
                   },
                 ),
+              ],
+
+              // 5. Витрина всех программ тренировок
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      s.t('Программы тренировок', 'Training Programs'),
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surfaceElevated,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Text(
+                      '${catalog.courses.length}',
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Горизонтальные фильтры категорий
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: categories.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, idx) {
+                    final cat = categories[idx];
+                    final selected = _selectedCategory == cat.$1;
+                    return InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedCategory = cat.$1);
+                      },
+                      borderRadius: BorderRadius.circular(18),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? c.primary
+                              : c.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: selected ? c.primary : c.border,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            cat.$2,
+                            style: TextStyle(
+                              color: selected ? Colors.white : c.textSecondary,
+                              fontSize: 12.5,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              for (final item in filteredCourses) ...[
+                _CourseShowcaseCard(
+                  course: item,
+                  coverPath: _courseCovers[item.id],
+                  isActive: item.id == state.activeCourseId,
+                  isProUser: isPro,
+                  doneCount: item.lessons
+                      .where((l) => state.completedLessonIds.contains(l.id))
+                      .length,
+                  onTap: () => _openCourseDetail(context, item, catalog),
+                ),
+                const SizedBox(height: 12),
               ],
             ],
           );
@@ -917,6 +1111,7 @@ class _EditorialHeroCard extends StatefulWidget {
   final int dayNumber;
   final int totalDays;
   final bool isCourseCompleted;
+  final bool nextProLocked;
   final VoidCallback onPickCourse;
   final VoidCallback onPreview;
   final VoidCallback onStart;
@@ -927,6 +1122,7 @@ class _EditorialHeroCard extends StatefulWidget {
     required this.dayNumber,
     required this.totalDays,
     required this.isCourseCompleted,
+    required this.nextProLocked,
     required this.onPickCourse,
     required this.onPreview,
     required this.onStart,
@@ -999,7 +1195,7 @@ class _EditorialHeroCardState extends State<_EditorialHeroCard> {
           ];
 
     return Container(
-      constraints: hasCover ? const BoxConstraints(minHeight: 312) : null,
+      constraints: hasCover ? const BoxConstraints(minHeight: 260) : null,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: cardColor,
@@ -1169,7 +1365,7 @@ class _EditorialHeroCardState extends State<_EditorialHeroCard> {
                   ],
                 ),
 
-                SizedBox(height: hasCover ? 88 : 16),
+                SizedBox(height: hasCover ? 48 : 16),
 
                 // Информация об уроке и старт
                 Column(
@@ -1244,10 +1440,14 @@ class _EditorialHeroCardState extends State<_EditorialHeroCard> {
                             borderRadius: 18,
                             icon: widget.isCourseCompleted
                                 ? Icons.explore_rounded
-                                : Icons.play_arrow_rounded,
+                                : (widget.nextProLocked
+                                    ? Icons.workspace_premium_rounded
+                                    : Icons.play_arrow_rounded),
                             label: widget.isCourseCompleted
                                 ? s.t('Выбрать новый курс', 'Choose Course')
-                                : s.t('Начать урок', 'Start Lesson'),
+                                : (widget.nextProLocked
+                                    ? s.t('Открыть с Pro', 'Continue with Pro')
+                                    : s.t('Начать урок', 'Start Lesson')),
                           ),
                         ),
                         if (!widget.isCourseCompleted) ...[
@@ -1314,11 +1514,12 @@ class _EditorialStudioBackdrop extends StatelessWidget {
         Container(
           decoration: BoxDecoration(
             color: baseColor,
-            gradient: RadialGradient(
-              center: const Alignment(-0.85, -0.88),
-              radius: 1.18,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              stops: const [0.0, 0.55, 1.0],
               colors: [
-                accent.withValues(alpha: isDark ? 0.24 : 0.11),
+                accent.withValues(alpha: isDark ? 0.15 : 0.09),
                 baseColor.withValues(alpha: isDark ? 0.96 : 0.98),
                 baseColor,
               ],
@@ -1327,13 +1528,11 @@ class _EditorialStudioBackdrop extends StatelessWidget {
         ),
         Positioned(
           right: 16,
-          top: 44,
+          bottom: 8,
           child: Text(
             dayNumber.toString().padLeft(2, '0'),
             style: TextStyle(
-              color: (isDark ? Colors.white : accent).withValues(
-                alpha: isDark ? 0.045 : 0.055,
-              ),
+              color: (isDark ? Colors.white : accent).withValues(alpha: 0.03),
               fontSize: 96,
               fontWeight: FontWeight.w900,
               height: 0.9,
@@ -1569,13 +1768,19 @@ class _WindingWorkoutMapCard extends StatelessWidget {
   final Course course;
   final Set<String> completedLessonIds;
   final WorkoutLesson? nextLesson;
+  final bool isPro;
   final VoidCallback onOpenProgram;
-  final void Function(WorkoutLesson lesson, bool isUnlocked) onTapLesson;
+  final void Function(
+    WorkoutLesson lesson,
+    bool isUnlocked,
+    bool requiresPro,
+  ) onTapLesson;
 
   const _WindingWorkoutMapCard({
     required this.course,
     required this.completedLessonIds,
     required this.nextLesson,
+    required this.isPro,
     required this.onOpenProgram,
     required this.onTapLesson,
   });
@@ -1704,8 +1909,14 @@ class _WindingWorkoutMapCard extends StatelessWidget {
                             idx,
                             completedLessonIds,
                           );
+                          final requiresPro =
+                              CourseProgressHelper.requiresProForLesson(
+                            course: course,
+                            index: idx,
+                            isPro: isPro,
+                          );
                           final center = centers[k];
-                          final boxHalf = isCurrent ? 24.0 : 19.0;
+                          final boxHalf = (isCurrent && !requiresPro) ? 24.0 : 19.0;
 
                           return Positioned(
                             left: center.dx - 26,
@@ -1715,13 +1926,17 @@ class _WindingWorkoutMapCard extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 InkWell(
-                                  onTap: () => onTapLesson(lesson, isUnlocked),
+                                  onTap: () => onTapLesson(
+                                    lesson,
+                                    isUnlocked,
+                                    requiresPro,
+                                  ),
                                   customBorder: const CircleBorder(),
                                   child: _WorkoutMapNode(
                                     size: nodeSize,
                                     isCompleted: isCompleted,
-                                    isCurrent: isCurrent,
-                                    isUnlocked: isUnlocked,
+                                    isCurrent: isCurrent && !requiresPro,
+                                    isUnlocked: isUnlocked && !requiresPro,
                                     dayNumber: idx + 1,
                                   ),
                                 ),
@@ -1804,53 +2019,305 @@ class _WindingPathPainter extends CustomPainter {
   }
 }
 
-class _QuickActionTile extends StatelessWidget {
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String subtitle;
+class _QuickRescueBar extends StatelessWidget {
   final VoidCallback onTap;
 
-  const _QuickActionTile({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.subtitle,
+  const _QuickRescueBar({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: c.warning.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: c.warning.withValues(alpha: 0.35)),
+            ),
+            child: Icon(Icons.bolt_rounded, color: c.warning, size: 21),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t(
+                    'Быстрая 2-минутка · Спасти стрик',
+                    '2-Min Rescue · Save your streak',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.t(
+                    'Короткая разминка для сохранения серии',
+                    'Quick warm-up to protect your streak',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.play_circle_fill_rounded,
+            color: c.warning,
+            size: 24,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CourseShowcaseCard extends StatelessWidget {
+  static const Color _proGold = Color(0xFFF5B731);
+
+  final Course course;
+  final String? coverPath;
+  final bool isActive;
+  final bool isProUser;
+  final int doneCount;
+  final VoidCallback onTap;
+
+  const _CourseShowcaseCard({
+    required this.course,
+    required this.coverPath,
+    required this.isActive,
+    required this.isProUser,
+    required this.doneCount,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final c = context.appColors;
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final isDark = context.isDarkTheme;
+    final hasCover = coverPath != null;
+    final onPhoto = hasCover || isDark;
+    final total = course.lessons.length;
+    final ratio = total > 0 ? (doneCount / total).clamp(0.0, 1.0) : 0.0;
+
+    final String badgeLabel;
+    final Color badgeBg;
+    final Color badgeBorder;
+    final Color badgeText;
+
+    if (isActive) {
+      badgeLabel = s.t('Активный', 'Active');
+      badgeBg = c.success.withValues(alpha: onPhoto ? 0.22 : 0.14);
+      badgeBorder = c.success.withValues(alpha: 0.55);
+      badgeText = onPhoto ? Color.lerp(c.success, Colors.white, 0.25)! : c.success;
+    } else if (!course.isPro) {
+      badgeLabel = s.t('Бесплатно', 'Free');
+      badgeBg = onPhoto
+          ? Colors.white.withValues(alpha: 0.12)
+          : c.surfaceElevated;
+      badgeBorder = onPhoto ? Colors.white.withValues(alpha: 0.22) : c.border;
+      badgeText = onPhoto ? Colors.white : c.textSecondary;
+    } else if (!isProUser) {
+      badgeLabel = s.t('День 1 бесплатно · PRO', 'Day 1 Free · PRO');
+      badgeBg = _proGold.withValues(alpha: 0.18);
+      badgeBorder = _proGold.withValues(alpha: 0.50);
+      badgeText = _proGold;
+    } else {
+      badgeLabel = 'PRO';
+      badgeBg = _proGold.withValues(alpha: 0.18);
+      badgeBorder = _proGold.withValues(alpha: 0.50);
+      badgeText = _proGold;
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        color: hasCover
+            ? const Color(0xFF12151C)
+            : (isDark ? c.surface : c.surface),
+        border: Border.all(
+          color: isActive
+              ? c.success.withValues(alpha: 0.65)
+              : (onPhoto ? Colors.white.withValues(alpha: 0.10) : c.border),
+          width: isActive ? 1.4 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.26)
+                : const Color(0xFF0F172A).withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Icon(icon, color: accent, size: 22),
-          const SizedBox(height: 12),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              title,
-              maxLines: 1,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
+          if (hasCover) ...[
+            Positioned.fill(
+              child: Image.asset(coverPath!, fit: BoxFit.cover),
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    stops: const [0.0, 0.62, 1.0],
+                    colors: [
+                      const Color(0xFF0C0E14).withValues(alpha: 0.94),
+                      const Color(0xFF0D1017).withValues(alpha: 0.80),
+                      const Color(0xFF0B0D12).withValues(alpha: 0.58),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: c.textSecondary,
-              fontSize: 12,
+          ],
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            course.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: onPhoto ? Colors.white : c.textPrimary,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: badgeBorder),
+                          ),
+                          child: Text(
+                            badgeLabel,
+                            style: TextStyle(
+                              color: badgeText,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      course.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: onPhoto
+                            ? Colors.white.withValues(alpha: 0.78)
+                            : c.textSecondary,
+                        fontSize: 12.5,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: onPhoto
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : c.surfaceElevated,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: onPhoto
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : c.border,
+                            ),
+                          ),
+                          child: Text(
+                            '${s.lessonsCount(total)} · ${CourseProgressHelper.localizedLevel(course.level, s)}',
+                            style: TextStyle(
+                              color: onPhoto ? Colors.white : c.textPrimary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (doneCount > 0) ...[
+                          Text(
+                            '$doneCount/$total',
+                            style: TextStyle(
+                              color: c.success,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: onPhoto ? Colors.white70 : c.textMuted,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                    if (doneCount > 0) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 4,
+                          backgroundColor: onPhoto
+                              ? Colors.white.withValues(alpha: 0.14)
+                              : c.surfaceElevated,
+                          valueColor: AlwaysStoppedAnimation<Color>(c.success),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ],

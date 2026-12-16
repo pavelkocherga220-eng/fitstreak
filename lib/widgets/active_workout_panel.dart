@@ -325,44 +325,62 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
             color: c.surface,
             border: Border.all(color: accentColor, width: 6),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _isPreparing
-                    ? '00:0$_prepareCountdown'
-                    : (_isIntervalMode
-                          ? _formatTime(_phaseTimeLeft)
-                          : _formatTime(_currentElapsedSeconds)),
-                style: TextStyle(
-                  fontSize: 52,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
-                  letterSpacing: -1.5,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                statusLabel,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: accentColor,
-                  letterSpacing: 1.6,
-                ),
-              ),
-              if (!_isPreparing && _isIntervalMode) ...[
-                const SizedBox(height: 8),
-                Text(
-                  s.t(
-                    'Раунд $_currentRound из $_totalRounds',
-                    'Round $_currentRound of $_totalRounds',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _isPreparing
+                        ? '00:0$_prepareCountdown'
+                        : (_isIntervalMode
+                              ? _formatTime(_phaseTimeLeft)
+                              : _formatTime(_currentElapsedSeconds)),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 52,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                      letterSpacing: -1.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                  style: TextStyle(fontSize: 12, color: c.textSecondary),
                 ),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    statusLabel,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: accentColor,
+                      letterSpacing: 1.6,
+                    ),
+                  ),
+                ),
+                if (!_isPreparing && _isIntervalMode) ...[
+                  const SizedBox(height: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      s.t(
+                        'Раунд $_currentRound из $_totalRounds',
+                        'Round $_currentRound of $_totalRounds',
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(fontSize: 12, color: c.textSecondary),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 20),

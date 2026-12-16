@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+
+import '../l10n/app_strings.dart';
 
 import '../logic/streak_logic.dart' as logic;
 import '../models/achievement.dart';
@@ -825,7 +827,16 @@ class StreakNotifier extends Notifier<StreakState> {
     // Тренировка сегодня уже сделана — переносим вечерние напоминания на завтра
     if (!kIsWeb) {
       try {
-        await scheduleReminders(state.reminderTimes, skipToday: true);
+        final isEn = (ref.read(localeProvider)?.languageCode ??
+                PlatformDispatcher.instance.locale.languageCode) ==
+            'en';
+        await scheduleReminders(
+          state.reminderTimes,
+          skipToday: true,
+          isEn: isEn,
+          streakCount: state.streakCount,
+          enableEveningRescue: state.streakRescueNotificationsEnabled,
+        );
       } catch (_) {}
     }
     return (
@@ -1082,6 +1093,11 @@ class StreakNotifier extends Notifier<StreakState> {
   void setReminderTimes(List<TimeOfDay> times) {
     state = state.copyWith(reminderTimes: times);
     saveAll();
+  }
+
+  void setStreakRescueEnabled(bool enabled) {
+    state = state.copyWith(streakRescueNotificationsEnabled: enabled);
+    saveAll(cloud: false);
   }
 
   void setCustomCircuit(List<CustomInterval> circuit, int laps) {

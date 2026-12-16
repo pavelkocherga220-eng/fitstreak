@@ -157,10 +157,9 @@ void main() {
 
       expect(find.text('Сегодня'), findsOneWidget);
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);
-      expect(find.text('С нуля к привычке'), findsOneWidget);
-      expect(find.text('Быстрый старт'), findsOneWidget);
-      expect(find.text('2-минутка'), findsOneWidget);
-      expect(find.text('Программа курса'), findsOneWidget);
+      expect(find.text('С нуля к привычке'), findsAtLeastNWidgets(1));
+      expect(find.text('Быстрая 2-минутка · Спасти стрик'), findsOneWidget);
+      expect(find.text('Карта тренировок'), findsOneWidget);
 
       // Переходим в экран «Программа урока» по тапу на чип «2 упражнения»
       await tester.tap(find.text('2 упражнения'));

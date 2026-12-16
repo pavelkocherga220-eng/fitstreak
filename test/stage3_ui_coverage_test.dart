@@ -453,13 +453,13 @@ void main() {
       expect(find.text('Профиль'), findsOneWidget);
 
       expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 0);
-      expect(find.text('Базовая привычка'), findsOneWidget);
+      expect(find.text('Базовая привычка'), findsAtLeastNWidgets(1));
 
       // Switch to Timer (index 1)
       await tester.tap(find.text('Таймер'));
       await tester.pump();
       expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
-      expect(find.text('СВОБОДНАЯ ТРЕНИРОВКА'), findsOneWidget);
+      expect(find.text('Свободная тренировка · секундомер'), findsOneWidget);
 
       // Switch to Goals (index 2)
       await tester.tap(find.text('Цели'));

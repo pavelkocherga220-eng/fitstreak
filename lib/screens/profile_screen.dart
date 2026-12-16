@@ -41,6 +41,11 @@ const _avatarStyles = [
 const Color _skyBlue = Color(0xFF38BDF8);
 const Color _violetAccent = Color(0xFFA78BFA);
 
+bool _isSameDay(DateTime? a, DateTime? b) {
+  if (a == null || b == null) return false;
+  return a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
 class ProfileScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
   final Color secondaryColor;
@@ -64,6 +69,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late final Stream<User?> _userStream;
   bool _isProcessingAccount = false;
+  bool? _notificationsEnabled;
 
   @override
   void initState() {
@@ -71,6 +77,66 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _userStream = Firebase.apps.isNotEmpty
         ? AuthService().userStream
         : Stream<User?>.value(null).asBroadcastStream();
+    _refreshNotificationStatus();
+  }
+
+  Future<void> _refreshNotificationStatus() async {
+    try {
+      final enabled = await areNotificationsEnabled();
+      if (mounted) {
+        setState(() => _notificationsEnabled = enabled);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _rescheduleProfileReminders({
+    required bool isEn,
+    List<TimeOfDay>? overrideTimes,
+    bool? overrideRescue,
+  }) async {
+    final st = ref.read(streakProvider);
+    final doneToday = _isSameDay(st.lastCompletionDate, DateTime.now());
+    await scheduleReminders(
+      overrideTimes ?? st.reminderTimes,
+      skipToday: doneToday,
+      isEn: isEn,
+      streakCount: st.streakCount,
+      enableEveningRescue:
+          overrideRescue ?? st.streakRescueNotificationsEnabled,
+    );
+  }
+
+  Future<void> _requestNotificationPermissions() async {
+    final isEn = AppStrings.of(context).isEn;
+    final granted = await requestNotificationPermission();
+    if (!mounted) return;
+    setState(() => _notificationsEnabled = granted);
+    if (granted) {
+      try {
+        await _rescheduleProfileReminders(isEn: isEn);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _onTestNotification() async {
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final sent = await sendTestNotification(isEn: s.isEn);
+    if (!mounted) return;
+    await _refreshNotificationStatus();
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          sent
+              ? s.t('Тестовое уведомление отправлено', 'Test notification sent')
+              : s.t(
+                  'Разрешите уведомления в настройках',
+                  'Allow notifications in settings',
+                ),
+        ),
+      ),
+    );
   }
 
   String _initials(String name) {
@@ -110,7 +176,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await AuthService().signOut();
       await notifier.resetLocalData();
       try {
-        await scheduleReminders(ref.read(streakProvider).reminderTimes);
+        await _rescheduleProfileReminders(isEn: s.isEn);
       } catch (_) {}
       messenger.showSnackBar(
         SnackBar(
@@ -740,6 +806,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () async {
+                      final isEn = s.isEn;
                       final picked = await showTimePicker(
                         context: context,
                         initialTime: const TimeOfDay(hour: 9, minute: 0),
@@ -754,7 +821,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ref
                             .read(streakProvider.notifier)
                             .setReminderTimes(newTimes);
-                        await scheduleReminders(newTimes);
+                        try {
+                          await _rescheduleProfileReminders(
+                            isEn: isEn,
+                            overrideTimes: newTimes,
+                          );
+                        } catch (_) {}
                       }
                     },
                     child: Padding(
@@ -768,6 +840,66 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
               ),
+              if (_notificationsEnabled == false)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(64, 0, 14, 12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.warning.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: c.warning.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          size: 16,
+                          color: c.warning,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s.t(
+                              'Уведомления отключены в системе',
+                              'Notifications disabled on device',
+                            ),
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: _requestNotificationPermissions,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            foregroundColor: c.warning,
+                          ),
+                          child: Text(
+                            s.t('Включить разрешения', 'Enable permissions'),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (state.reminderTimes.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(64, 0, 14, 14),
@@ -808,7 +940,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     ref
                                         .read(streakProvider.notifier)
                                         .setReminderTimes(newTimes);
-                                    scheduleReminders(newTimes);
+                                    _rescheduleProfileReminders(
+                                      isEn: s.isEn,
+                                      overrideTimes: newTimes,
+                                    ).catchError((_) {});
                                   },
                                   borderRadius: BorderRadius.circular(10),
                                   child: Icon(
@@ -824,6 +959,67 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                 ),
+              const _SettingsDivider(),
+              _SettingsRow(
+                icon: Icons.nights_stay_rounded,
+                iconAccent: c.warning,
+                title: s.t(
+                  'Вечернее спасение стрика',
+                  'Evening streak rescue',
+                ),
+                subtitle: s.t(
+                  'Пуш в 21:00 и 22:30, если тренировка не завершена',
+                  'Smart nudge at 21:00 & 22:30 if unfinished',
+                ),
+                trailing: Switch(
+                  value: state.streakRescueNotificationsEnabled,
+                  onChanged: (val) async {
+                    final isEn = s.isEn;
+                    ref.read(streakProvider.notifier).setStreakRescueEnabled(val);
+                    try {
+                      await _rescheduleProfileReminders(
+                        isEn: isEn,
+                        overrideRescue: val,
+                      );
+                    } catch (_) {}
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(64, 2, 14, 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _onTestNotification,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      side: BorderSide(color: c.border),
+                      backgroundColor: c.surfaceElevated,
+                      foregroundColor: c.textPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.notifications_none_rounded,
+                      size: 16,
+                      color: c.primary,
+                    ),
+                    label: Text(
+                      s.t('Проверить уведомление', 'Test notification'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -878,9 +1074,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             .read(streakProvider.notifier)
                             .loadFromCloud();
                         try {
-                          await scheduleReminders(
-                            ref.read(streakProvider).reminderTimes,
-                          );
+                          await _rescheduleProfileReminders(isEn: s.isEn);
                         } catch (_) {}
                         messenger.showSnackBar(
                           SnackBar(
@@ -1503,7 +1697,6 @@ class _ProPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    final isDark = context.isDarkTheme;
 
     return GestureDetector(
       onTap: onTap,
@@ -1515,28 +1708,28 @@ class _ProPill extends StatelessWidget {
                   colors: [Color(0xFFF59E0B), Color(0xFFFDE047)],
                 )
               : null,
-          color: isPro ? null : c.warning.withValues(alpha: isDark ? 0.14 : 0.12),
+          color: isPro ? null : c.surfaceElevated,
           borderRadius: BorderRadius.circular(20),
-          border: isPro
-              ? null
-              : Border.all(color: c.warning.withValues(alpha: 0.4)),
+          border: isPro ? null : Border.all(color: c.border, width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.workspace_premium_rounded,
+              isPro
+                  ? Icons.workspace_premium_rounded
+                  : Icons.person_outline_rounded,
               size: 12,
-              color: isPro ? const Color(0xFF1F1600) : c.warning,
+              color: isPro ? const Color(0xFF1F1600) : c.textSecondary,
             ),
             const SizedBox(width: 4),
             Text(
-              isPro ? 'PRO' : s.t('PRO+', 'GET PRO'),
+              isPro ? 'PRO' : s.t('Базовый', 'Free'),
               style: TextStyle(
                 fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                color: isPro ? const Color(0xFF1F1600) : c.warning,
+                fontWeight: isPro ? FontWeight.w800 : FontWeight.w600,
+                letterSpacing: isPro ? 0.5 : 0.2,
+                color: isPro ? const Color(0xFF1F1600) : c.textSecondary,
               ),
             ),
           ],

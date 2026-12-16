@@ -72,10 +72,11 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
               ),
               const SizedBox(height: 20),
               Expanded(
-                child: AppCard(
-                  padding: const EdgeInsets.all(18),
-                  child: SingleChildScrollView(
+                child: SingleChildScrollView(
+                  child: AppCard(
+                    padding: const EdgeInsets.all(18),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _BulletItem(

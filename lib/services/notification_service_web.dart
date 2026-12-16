@@ -24,8 +24,45 @@ Future<void> initNotifications({bool requestPermission = true}) async {
   }
 }
 
-Future<void> requestNotificationPermission() async {
-  await initNotifications(requestPermission: true);
+Future<bool> requestNotificationPermission() async {
+  try {
+    if (JSNotification.permission == 'granted') return true;
+    if (JSNotification.permission == 'default') {
+      await JSNotification.requestPermission().toDart;
+    }
+    return JSNotification.permission == 'granted';
+  } catch (e) {
+    debugPrint('Ошибка при запросе разрешения: $e');
+    return false;
+  }
+}
+
+Future<bool> areNotificationsEnabled() async {
+  try {
+    return JSNotification.permission == 'granted';
+  } catch (e) {
+    debugPrint('Ошибка при проверке разрешения: $e');
+    return false;
+  }
+}
+
+Future<bool> sendTestNotification({bool isEn = false}) async {
+  try {
+    var enabled = await areNotificationsEnabled();
+    if (!enabled) {
+      enabled = await requestNotificationPermission();
+    }
+    if (!enabled) return false;
+    final title = isEn ? '🔥 FitStreak — test' : '🔥 FitStreak — тест';
+    final body = isEn
+        ? 'Notifications are active! We will remind you before your streak is at risk.'
+        : 'Уведомления работают! Напомним вовремя, чтобы ты не потерял стрик.';
+    showNotification(title, body);
+    return true;
+  } catch (e) {
+    debugPrint('Ошибка при отправке тестового уведомления: $e');
+    return false;
+  }
 }
 
 void showNotification(String title, String body) {
@@ -41,4 +78,6 @@ Future<void> scheduleReminders(
   List<TimeOfDay> times, {
   bool skipToday = false,
   bool isEn = false,
+  int streakCount = 0,
+  bool enableEveningRescue = true,
 }) async {}

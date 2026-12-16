@@ -202,7 +202,15 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       if (!kIsWeb) {
         await requestNotificationPermission();
       }
-      await scheduleReminders([reminderTime]);
+      final isEn = (ref.read(localeProvider)?.languageCode ??
+              PlatformDispatcher.instance.locale.languageCode) ==
+          'en';
+      await scheduleReminders(
+        [reminderTime],
+        isEn: isEn,
+        streakCount: 0,
+        enableEveningRescue: true,
+      );
     } catch (e) {
       debugPrint('scheduleReminders onboarding error: $e');
     }

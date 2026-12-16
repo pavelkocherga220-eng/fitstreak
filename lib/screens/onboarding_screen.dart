@@ -854,14 +854,8 @@ class _OnboardingOptionCard extends StatelessWidget {
                   c.surface.withValues(alpha: 0.94),
                 ],
               )
-            : LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white.withValues(alpha: 0.03),
-                  c.surface,
-                ],
-              ),
+            : null,
+        color: selected ? null : c.surface,
         border: Border.all(
           color: selected
               ? c.primary.withValues(alpha: 0.80)

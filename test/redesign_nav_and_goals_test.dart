@@ -222,19 +222,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Базовая привычка'), findsOneWidget);
+      expect(find.text('Базовая привычка'), findsAtLeastNWidgets(1));
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);
       expect(find.text('День 2: Кор и осанка'), findsOneWidget);
       expect(find.text('Начать урок'), findsOneWidget);
-      expect(find.text('Программа курса'), findsOneWidget);
+      expect(find.text('Карта тренировок'), findsOneWidget);
       expect(find.textContaining('ЦЕЛЬ НЕДЕЛИ'), findsNothing);
       expect(find.text('Аварийная 2-минутка'), findsNothing);
 
-      // Открытие шторки «Программа курса»
-      await tester.ensureVisible(find.text('Программа курса'));
+      // Открытие шторки «Программа курса» по нажатию на «Карта тренировок»
+      await tester.ensureVisible(find.text('Карта тренировок'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Программа курса'));
+      await tester.tap(find.text('Карта тренировок'));
       await tester.pumpAndSettle();
+      expect(find.text('Программа курса'), findsOneWidget);
       expect(find.text('День 1: Разминка'), findsOneWidget);
     });
 

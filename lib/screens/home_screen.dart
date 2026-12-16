@@ -40,6 +40,16 @@ bool _isSameDay(DateTime? a, DateTime? b) {
   return a.year == b.year && a.month == b.month && a.day == b.day;
 }
 
+String _pluralRu(int count, String one, String few, String many) {
+  final mod10 = count % 10;
+  final mod100 = count % 100;
+  if (mod10 == 1 && mod100 != 11) return '$count $one';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
+    return '$count $few';
+  }
+  return '$count $many';
+}
+
 class StreakHomeScreen extends ConsumerStatefulWidget {
   final AppThemeData currentTheme;
   final List<AppThemeData> themes;
@@ -111,8 +121,18 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     if (!mounted) return;
     final state = ref.read(streakProvider);
     final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
+    final isEn =
+        (ref.read(localeProvider)?.languageCode ??
+            PlatformDispatcher.instance.locale.languageCode) ==
+        'en';
     try {
-      await scheduleReminders(state.reminderTimes, skipToday: doneToday);
+      await scheduleReminders(
+        state.reminderTimes,
+        skipToday: doneToday,
+        isEn: isEn,
+        streakCount: state.streakCount,
+        enableEveningRescue: state.streakRescueNotificationsEnabled,
+      );
     } catch (e) {
       debugPrint('scheduleReminders error: $e');
     }
@@ -713,22 +733,64 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 Center(
                   child: _StudioTimerDial(
                     timeText: _formatPreviewTime(),
-                    subtitleText: isClassic
-                        ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
-                        : (_workoutMode == 'Свои раунды'
-                              ? s.t(
-                                  '${state.customCircuit.length} УПР. · ${state.customLaps} КРУГ.',
-                                  '${state.customCircuit.length} EX. · ${state.customLaps} LAPS',
-                                )
-                              : s.t(
-                                  '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
-                                  '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
-                                )),
+                    subtitleText: s.t('ГОТОВ', 'READY'),
                     modeBadge: isClassic
                         ? s.t('ТАЙМЕР', 'TIMER')
                         : s.t('ИНТЕРВАЛЫ', 'INTERVALS'),
                     accentColor: c.primary,
                     onTap: _startWorkout,
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isClassic
+                              ? Icons.timer_outlined
+                              : Icons.repeat_rounded,
+                          size: 14,
+                          color: c.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            isClassic
+                                ? s.t(
+                                    'Свободная тренировка · секундомер',
+                                    'Free workout · stopwatch',
+                                  )
+                                : (_workoutMode == 'Свои раунды'
+                                      ? s.t(
+                                          '${_pluralRu(state.customCircuit.length, 'упражнение', 'упражнения', 'упражнений')} · ${_pluralRu(state.customLaps, 'круг', 'круга', 'кругов')}',
+                                          '${state.customCircuit.length} exercises · ${state.customLaps} laps',
+                                        )
+                                      : s.t(
+                                          '${_pluralRu(_intervalRounds, 'раунд', 'раунда', 'раундов')} · $_intervalWorkTimeс / $_intervalRestTimeс',
+                                          '$_intervalRounds rounds · ${_intervalWorkTime}s / ${_intervalRestTime}s',
+                                        )),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
 
@@ -759,12 +821,16 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                               color: c.primary,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              s.t('Настроить интервалы', 'Configure intervals'),
-                              style: TextStyle(
-                                color: c.primary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                            Flexible(
+                              child: Text(
+                                s.t('Настроить интервалы', 'Configure intervals'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.primary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
@@ -994,114 +1060,142 @@ class _StudioTimerDial extends StatelessWidget {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
 
-    return Container(
-      width: 218,
-      height: 218,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: accentColor.withValues(alpha: isDark ? 0.16 : 0.12),
-            blurRadius: 34,
-            spreadRadius: 2,
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: CustomPaint(
-            painter: _TimerDialRimPainter(
-              accentColor: accentColor,
-              trackColor: c.border,
-              tickColor: c.textMuted.withValues(alpha: isDark ? 0.35 : 0.4),
-            ),
-            child: Container(
-              margin: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.25),
-                  radius: 0.9,
-                  colors: isDark
-                      ? [
-                          c.surfaceElevated,
-                          c.surface,
-                          const Color(0xFF12151B),
-                        ]
-                      : [
-                          c.surface,
-                          c.surfaceElevated,
-                        ],
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.7),
-                  width: 1,
-                ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final diameter = math.min(
+          248.0,
+          math.max(196.0, constraints.maxWidth * 0.68),
+        );
+
+        return Container(
+          width: diameter,
+          height: diameter,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: accentColor.withValues(alpha: isDark ? 0.16 : 0.12),
+                blurRadius: 34,
+                spreadRadius: 2,
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: CustomPaint(
+                painter: _TimerDialRimPainter(
+                  accentColor: accentColor,
+                  trackColor: c.border,
+                  tickColor: c.textMuted.withValues(alpha: isDark ? 0.35 : 0.4),
+                ),
+                child: Container(
+                  margin: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.25),
+                      radius: 0.9,
+                      colors: isDark
+                          ? [
+                              c.surfaceElevated,
+                              c.surface,
+                              const Color(0xFF12151B),
+                            ]
+                          : [
+                              c.surface,
+                              c.surfaceElevated,
+                            ],
                     ),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.7),
+                      width: 1,
                     ),
-                    child: Text(
-                      modeBadge,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: accentColor,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.0,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            modeBadge,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: accentColor,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              timeText,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontSize: 52,
+                                fontWeight: FontWeight.w800,
+                                color: c.textPrimary,
+                                letterSpacing: -1.5,
+                                height: 1.05,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          subtitleText,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: c.textMuted,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    timeText,
-                    style: TextStyle(
-                      fontSize: 45,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                      letterSpacing: -1.5,
-                      height: 1.05,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitleText,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: c.textMuted,
-                      letterSpacing: 0.9,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

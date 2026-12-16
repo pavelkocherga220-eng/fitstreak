@@ -7,6 +7,8 @@ import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
+import '../widgets/tactile_button.dart';
+import 'paywall_screen.dart';
 import 'workout_player_screen.dart';
 
 /// Экран «Программа урока» перед стартом тренировки:
@@ -19,6 +21,7 @@ class LessonPreviewScreen extends StatefulWidget {
   final CourseCatalog catalog;
   final Color primaryColor;
   final Color secondaryColor;
+  final bool lockedByPro;
 
   const LessonPreviewScreen({
     super.key,
@@ -27,6 +30,7 @@ class LessonPreviewScreen extends StatefulWidget {
     required this.catalog,
     required this.primaryColor,
     required this.secondaryColor,
+    this.lockedByPro = false,
   });
 
   @override
@@ -34,8 +38,13 @@ class LessonPreviewScreen extends StatefulWidget {
 }
 
 class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
+  static const Color _proGold = Color(0xFFF5B731);
+
   final Map<int, String> _simplifiedOverrides = {};
   bool _showAnatomyExpanded = false;
+  bool _unlockedNow = false;
+
+  bool get _isLocked => widget.lockedByPro && !_unlockedNow;
 
   String _effectiveExerciseId(int index) =>
       _simplifiedOverrides[index] ?? widget.lesson.steps[index].exerciseId;
@@ -74,6 +83,21 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
         _simplifiedOverrides[index] = regression.id;
       }
     });
+  }
+
+  Future<void> _openPaywall() async {
+    HapticFeedback.selectionClick();
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PaywallScreen(
+          primaryColor: AppColors.primary,
+        ),
+      ),
+    );
+    if (result == true && mounted) {
+      setState(() => _unlockedNow = true);
+    }
   }
 
   void _startWorkout() {
@@ -426,6 +450,47 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
 
                 const SizedBox(height: 22),
 
+                if (_isLocked) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _proGold.withValues(alpha: 0.11),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _proGold.withValues(alpha: 0.42),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.workspace_premium_rounded,
+                          color: _proGold,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            s.t(
+                              'Просмотр упражнений открыт · Запуск с FitStreak Pro (7 дней бесплатно)',
+                              'Exercise preview open · Start this day with FitStreak Pro (7 days free)',
+                            ),
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
                 // 2. Заголовок списка упражнений
                 Text(
                   s.t(
@@ -450,7 +515,7 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
             ),
           ),
 
-          // 4. Липкая нижняя кнопка старта
+          // 4. Липкая нижняя кнопка старта / разблокировки Pro
           Container(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
             decoration: BoxDecoration(
@@ -459,13 +524,19 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
             ),
             child: SafeArea(
               top: false,
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _startWorkout,
-                  icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                  label: Text(s.t('Начать тренировку', 'Start Workout')),
-                ),
+              child: Tactile3DButton(
+                height: 52,
+                color: c.primary,
+                icon: _isLocked
+                    ? Icons.workspace_premium_rounded
+                    : Icons.play_arrow_rounded,
+                label: _isLocked
+                    ? s.t(
+                        'Открыть с Pro · 7 дн. бесплатно',
+                        'Unlock with Pro · 7 days free',
+                      )
+                    : s.t('Начать тренировку', 'Start Workout'),
+                onPressed: _isLocked ? _openPaywall : _startWorkout,
               ),
             ),
           ),
