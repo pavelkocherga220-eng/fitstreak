@@ -15,8 +15,13 @@ Future<void> initNotifications({bool requestPermission = true}) async {
   try {
     // Инициализация часовых поясов
     tz.initializeTimeZones();
-    final timezoneInfo = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
+    try {
+      final timezoneInfo = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
+    } catch (e) {
+      debugPrint('Timezone lookup failed, falling back to UTC: $e');
+      tz.setLocalLocation(tz.UTC);
+    }
 
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -219,6 +224,11 @@ Future<void> scheduleReminders(
               priority: Priority.high,
             );
 
+      final isFutureDaySkip =
+          skipToday &&
+          (item.scheduledAt.year != now.year ||
+              item.scheduledAt.month != now.month ||
+              item.scheduledAt.day != now.day);
       await _localNotifications.zonedSchedule(
         item.id,
         item.title,
@@ -230,7 +240,9 @@ Future<void> scheduleReminders(
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents:
-            item.repeatsDaily ? DateTimeComponents.time : null,
+            (item.repeatsDaily && !isFutureDaySkip)
+                ? DateTimeComponents.time
+                : null,
       );
       debugPrint(
         'Запланировано уведомление #${item.id} на ${item.scheduledAt.hour}:${item.scheduledAt.minute} (rescue=${item.isRescue}, payload=${item.payload}, $scheduleMode)',

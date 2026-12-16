@@ -16,6 +16,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/notification_service.dart';
+import '../services/paywall_helper.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
@@ -298,6 +299,9 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     }
 
     await _openPendingChests();
+    if (mounted) {
+      await maybeShowPostFirstWorkoutPaywall(context, ref);
+    }
   }
 
   Future<void> _openPendingChests() async {

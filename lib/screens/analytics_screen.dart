@@ -38,7 +38,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+  DateTime _dayOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
   List<WorkoutSession> _filterByPeriod(List<WorkoutSession> all) {
     final now = DateTime.now();

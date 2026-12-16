@@ -87,7 +87,7 @@ void main() {
 
         final state = container.read(streakProvider);
         expect(state.streakCount, 0);
-        expect(state.streakFreezes, 0);
+        expect(state.streakFreezes, 2);
         expect(state.lostStreakCount, 9);
         expect(state.streakLostAt, isNotNull);
         expect(state.plannedWorkouts, isEmpty);

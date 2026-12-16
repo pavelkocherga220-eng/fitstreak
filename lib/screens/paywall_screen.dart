@@ -46,7 +46,13 @@ class PaywallScreen extends ConsumerStatefulWidget {
 }
 
 class _PaywallScreenState extends ConsumerState<PaywallScreen> {
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
+
+  Color _goldColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? _proGoldDark
+          : _proGoldLight;
 
   ProPlan _selectedPlan = ProPlan.yearly;
 
@@ -191,22 +197,38 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             widget.trigger == PaywallTrigger.homeBanner)) {
       return rc.paywallSubtitle;
     }
+    final trialDays = rc.paywallTrialDays;
     switch (widget.trigger) {
       case PaywallTrigger.postFirstWorkout:
-        return s.t(
-          '7 дней бесплатно на все 10 курсов, защиту стрика и безлимитный таймер',
-          '7 days free for all 10 courses, streak freezes & unlimited custom circuits',
-        );
+        return trialDays > 0
+            ? s.t(
+                '$trialDays дней бесплатно на все 10 курсов, защиту стрика и безлимитный таймер',
+                '$trialDays days free for all 10 courses, streak freezes & unlimited custom circuits',
+              )
+            : s.t(
+                'Все 10 курсов, защита стрика и безлимитный таймер тренировок',
+                'Unlock all 10 courses, streak freezes & unlimited custom circuits',
+              );
       case PaywallTrigger.lockedCourseDay:
-        return s.t(
-          'День 1 открыт бесплатно — продолжай весь курс с 7-дневным триалом',
-          'Day 1 is always free — unlock all remaining days with a 7-day free trial',
-        );
+        return trialDays > 0
+            ? s.t(
+                'День 1 открыт бесплатно — продолжай весь курс с триалом $trialDays дн.',
+                'Day 1 is always free — unlock all remaining days with a $trialDays-day free trial',
+              )
+            : s.t(
+                'День 1 открыт бесплатно — открой полную программу курса с Pro',
+                'Day 1 is always free — unlock all remaining days with Pro',
+              );
       case PaywallTrigger.postProDay1:
-        return s.t(
-          'Продолжай с Дня 2 и сохраняй прогресс · первые 7 дней бесплатно',
-          'Continue to Day 2 and keep your momentum · first 7 days free',
-        );
+        return trialDays > 0
+            ? s.t(
+                'Продолжай с Дня 2 и сохраняй прогресс · первые $trialDays дней бесплатно',
+                'Continue to Day 2 and keep your momentum · first $trialDays days free',
+              )
+            : s.t(
+                'Продолжай с Дня 2 и сохраняй прогресс вместе с FitStreak Pro',
+                'Continue to Day 2 and keep your momentum with FitStreak Pro',
+              );
       case PaywallTrigger.customCircuitLimit:
         return s.t(
           'Добавляй до 20 упражнений в один круг и открой все курсы',
@@ -222,10 +244,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
-  String _ctaLabel(AppStrings s) {
+  String _ctaLabel(AppStrings s, RemoteConfigValues rc) {
+    final trialDays = rc.paywallTrialDays;
     switch (_selectedPlan) {
       case ProPlan.yearly:
-        return s.t('Попробовать 7 дней бесплатно', 'Try 7 days free');
+        return trialDays > 0
+            ? s.t('Попробовать $trialDays дней бесплатно', 'Try $trialDays days free')
+            : s.t('Оформить FitStreak Pro', 'Subscribe to FitStreak Pro');
       case ProPlan.monthly:
         return s.t('Оформить FitStreak Pro', 'Subscribe to FitStreak Pro');
       case ProPlan.lifetime:
@@ -233,13 +258,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
-  String _billingNote(AppStrings s) {
+  String _billingNote(AppStrings s, RemoteConfigValues rc) {
+    final trialDays = rc.paywallTrialDays;
     switch (_selectedPlan) {
       case ProPlan.yearly:
-        return s.t(
-          '7 дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
-          '7 days free, then renews annually. Cancel anytime in ${StoreConfig.storeName}.',
-        );
+        return trialDays > 0
+            ? s.t(
+                '$trialDays дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
+                '$trialDays days free, then renews annually. Cancel anytime in ${StoreConfig.storeName}.',
+              )
+            : s.t(
+                'Автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
+                'Auto-renews annually. Cancel anytime in ${StoreConfig.storeName}.',
+              );
       case ProPlan.monthly:
         return s.t(
           'Автопродление каждый месяц. Отмена в любой момент в ${StoreConfig.storeName}.',
@@ -259,6 +290,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final c = context.appColors;
     final sub = ref.watch(subscriptionProvider);
     final rc = RemoteConfigService.current;
+    final gold = _goldColor(context);
     final showTimeline = _selectedPlan == ProPlan.yearly &&
         rc.paywallShowTrialTimeline &&
         rc.paywallTrialDays > 0;
@@ -288,14 +320,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           'Up to 20 exercises per circuit (free plan includes up to 3)',
         ),
       ),
-      (
-        icon: Icons.block_rounded,
-        title: s.t('Никакой рекламы', 'Zero ads'),
-        subtitle: s.t(
-          'Чистый фокус на тренировках и прогрессе',
-          'Pure focus on your training and progress',
+      if (StoreConfig.adsSupported)
+        (
+          icon: Icons.block_rounded,
+          title: s.t('Никакой рекламы', 'Zero ads'),
+          subtitle: s.t(
+            'Чистый фокус на тренировках и прогрессе',
+            'Pure focus on your training and progress',
+          ),
+        )
+      else
+        (
+          icon: Icons.auto_awesome_rounded,
+          title: s.t('Полная статистика и лиги', 'Full stats & weekly leagues'),
+          subtitle: s.t(
+            'Приоритетный прогресс и доступ ко всем тренировочным программам',
+            'Full analytics and unrestricted access to every program',
+          ),
         ),
-      ),
     ];
 
     return Scaffold(
@@ -343,8 +385,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        _proGold.withValues(alpha: 0.24),
-                        _proGold.withValues(alpha: 0.0),
+                        gold.withValues(alpha: 0.24),
+                        gold.withValues(alpha: 0.0),
                       ],
                     ),
                   ),
@@ -357,26 +399,26 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          _proGold.withValues(alpha: 0.22),
+                          gold.withValues(alpha: 0.22),
                           c.primary.withValues(alpha: 0.14),
                         ],
                       ),
                       border: Border.all(
-                        color: _proGold.withValues(alpha: 0.6),
+                        color: gold.withValues(alpha: 0.6),
                         width: 1.4,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: _proGold.withValues(alpha: 0.2),
+                          color: gold.withValues(alpha: 0.2),
                           blurRadius: 16,
                           offset: const Offset(0, 4),
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.workspace_premium_rounded,
                       size: 28,
-                      color: _proGold,
+                      color: gold,
                     ),
                   ),
                 ),
@@ -427,13 +469,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                               width: 32,
                               height: 32,
                               decoration: BoxDecoration(
-                                color: (i == 0 ? _proGold : c.primary)
+                                color: (i == 0 ? gold : c.primary)
                                     .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(9),
                               ),
                               child: Icon(
                                 benefits[i].icon,
-                                color: i == 0 ? _proGold : c.primary,
+                                color: i == 0 ? gold : c.primary,
                                 size: 17,
                               ),
                             ),
@@ -484,17 +526,17 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                       vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: _proGold.withValues(alpha: 0.11),
+                      color: gold.withValues(alpha: 0.11),
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(
-                        color: _proGold.withValues(alpha: 0.44),
+                        color: gold.withValues(alpha: 0.44),
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.local_offer_rounded,
-                          color: _proGold,
+                          color: gold,
                           size: 18,
                         ),
                         const SizedBox(width: 9),
@@ -528,9 +570,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     s,
                     monthlyEquivalent: sub.formattedMonthlyEquivalent(s),
                     discountPercent: sub.computedYearlyDiscountPercent,
+                    trialDays: rc.paywallTrialDays,
                   ),
                   selected: _selectedPlan == plan,
-                  goldAccent: _proGold,
+                  goldAccent: gold,
                   onTap: () => _selectPlan(plan),
                 ),
 
@@ -538,7 +581,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 _TrialTimelineCard(
                   trialDays: rc.paywallTrialDays,
                   zeroPriceLabel: s.t('0 ₽', '\$0'),
-                  goldAccent: _proGold,
+                  goldAccent: gold,
                 ),
                 const SizedBox(height: 8),
               ],
@@ -547,7 +590,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 _CompactLifetimeTile(
                   priceText: sub.priceFor(ProPlan.lifetime, s),
                   selected: _selectedPlan == ProPlan.lifetime,
-                  goldAccent: _proGold,
+                  goldAccent: gold,
                   onTap: () => _selectPlan(ProPlan.lifetime),
                 ),
 
@@ -557,11 +600,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 onPressed: sub.isLoading ? null : _onSubscribe,
                 isLoading: sub.isLoading,
                 color: c.primary,
-                label: _ctaLabel(s),
+                label: _ctaLabel(s, rc),
               ),
               const SizedBox(height: 8),
               Text(
-                _billingNote(s),
+                _billingNote(s, rc),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: c.textMuted,

@@ -328,6 +328,7 @@ class _FreezeInventoryHeroCard extends StatelessWidget {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
     const iceSky = Color(0xFF38BDF8);
+    final iceAccent = isDark ? iceSky : const Color(0xFF0369A1);
     final hasStock = freezesCount > 0;
 
     final statusText = hasStock
@@ -381,9 +382,9 @@ class _FreezeInventoryHeroCard extends StatelessWidget {
                 color: iceSky.withValues(alpha: 0.35),
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.ac_unit_rounded,
-              color: iceSky,
+              color: iceAccent,
               size: 22,
             ),
           ),
@@ -428,7 +429,7 @@ class _FreezeInventoryHeroCard extends StatelessWidget {
             child: Text(
               '×$freezesCount',
               style: TextStyle(
-                color: hasStock ? iceSky : c.textMuted,
+                color: hasStock ? iceAccent : c.textMuted,
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
                 fontFeatures: const [FontFeature.tabularFigures()],

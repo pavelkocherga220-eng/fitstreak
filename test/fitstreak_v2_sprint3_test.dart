@@ -67,9 +67,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const seeded = StreakState(
+      final seeded = StreakState(
         streakCount: 12,
-        goalConfig: GoalConfig(streakMode: StreakMode.daily),
+        lastCompletionDate: DateTime.now(),
+        goalConfig: const GoalConfig(streakMode: StreakMode.daily),
       );
 
       await tester.pumpWidget(

@@ -55,11 +55,11 @@ void main() {
       expect(r.freezes, 0);
     });
 
-    test('пропущено 3 дня, заморозок 2 — стрик сгорает, заморозки обнуляются', () {
+    test('пропущено 3 дня, заморозок 2 — стрик сгорает, заморозки сохраняются', () {
       final r = gap(last: DateTime(2026, 11, 12), freezes: 2);
       expect(r.missed, 3);
       expect(r.streak, 0);
-      expect(r.freezes, 0);
+      expect(r.freezes, 2);
       expect(r.streakLost, true);
     });
 

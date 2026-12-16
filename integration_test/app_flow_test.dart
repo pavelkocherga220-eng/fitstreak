@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import 'package:fitstreak/providers/course_provider.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/providers/theme_provider.dart';
 import 'package:fitstreak/screens/main_shell.dart';
+import 'package:fitstreak/screens/paywall_screen.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
 import 'package:fitstreak/screens/workout_player_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
@@ -59,7 +61,7 @@ CourseCatalog _testCatalog() => CourseCatalog.fromJson({
     'xp_reward': 30,
     'laps': 1,
     'steps': [
-      {'exercise_id': 'plank', 'work_seconds': 1, 'rest_seconds': 0},
+      {'exercise_id': 'plank', 'work_seconds': 11, 'rest_seconds': 0},
     ],
   },
   'courses': [
@@ -79,7 +81,7 @@ CourseCatalog _testCatalog() => CourseCatalog.fromJson({
           'xp_reward': 50,
           'laps': 1,
           'steps': [
-            {'exercise_id': 'plank', 'work_seconds': 1, 'rest_seconds': 0},
+            {'exercise_id': 'plank', 'work_seconds': 11, 'rest_seconds': 0},
           ],
         },
       ],
@@ -104,9 +106,11 @@ Future<void> _pumpUntilFound(
   Finder finder, {
   Duration timeout = const Duration(seconds: 15),
   Duration step = const Duration(milliseconds: 200),
+  void Function(Duration)? onPump,
 }) async {
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
+    onPump?.call(step);
     await tester.pump(step);
     if (finder.evaluate().isNotEmpty) return;
   }
@@ -264,15 +268,23 @@ void main() {
       expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 0);
 
       // 4. Workout completion on Path tab -> Victory screen -> Hive persistence
-      await tester.tap(find.text('Начать урок'));
-      await _pumpUntilFound(tester, find.byType(WorkoutPlayerScreen));
+      var playerClockNow = DateTime.now();
+      await withClock(Clock(() => playerClockNow), () async {
+        await tester.tap(find.text('Начать урок'));
+        await _pumpUntilFound(
+          tester,
+          find.byType(WorkoutPlayerScreen),
+          onPump: (d) => playerClockNow = playerClockNow.add(d),
+        );
 
-      // Wait naturally for 5s prepare + 1s work step to finish (no step skips).
-      await _pumpUntilFound(
-        tester,
-        find.byType(VictoryScreenBody),
-        timeout: const Duration(seconds: 15),
-      );
+        // Wait naturally for 5s prepare + 11s work step to finish (no step skips).
+        await _pumpUntilFound(
+          tester,
+          find.byType(VictoryScreenBody),
+          timeout: const Duration(seconds: 25),
+          onPump: (d) => playerClockNow = playerClockNow.add(d),
+        );
+      });
 
       // Allow _openPendingChests() to open any quest reward chests sequentially.
       await tester.pump(const Duration(milliseconds: 500));
@@ -294,6 +306,14 @@ void main() {
       await tester.ensureVisible(doneFinder);
       await tester.pump();
       await tester.tap(doneFinder);
+      await tester.pump(const Duration(milliseconds: 300));
+      final paywallClose = find.descendant(
+        of: find.byType(PaywallScreen),
+        matching: find.byIcon(Icons.close_rounded),
+      );
+      if (paywallClose.evaluate().isNotEmpty) {
+        await tester.tap(paywallClose);
+      }
       await _pumpUntilFound(tester, find.byType(MainShell));
       await tester.pump(const Duration(milliseconds: 200));
 

@@ -68,3 +68,7 @@ notebook_exports/
 
 # Local store upload bundles
 release_uploads/
+
+# Node dependencies
+node_modules/
+functions/node_modules/

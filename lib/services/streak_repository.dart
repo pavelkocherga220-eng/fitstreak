@@ -78,6 +78,7 @@ class StreakRepository {
     await box.delete(stateKey);
     await box.delete(backupKey);
     await box.delete(prevOwnerKey);
+    await box.delete(proFreezesMonthKey);
     if (clearOwner) {
       await box.delete(ownerKey);
     }

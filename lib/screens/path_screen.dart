@@ -12,6 +12,7 @@ import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/cover_asset_resolver.dart';
+import '../services/paywall_helper.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mascot_companion.dart';
@@ -72,13 +73,13 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     });
   }
 
-  void _openLesson(
+  Future<void> _openLesson(
     BuildContext context,
     WorkoutLesson lesson,
     CourseCatalog catalog,
-  ) {
+  ) async {
     HapticFeedback.mediumImpact();
-    Navigator.push(
+    final completed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => WorkoutPlayerScreen(
@@ -89,17 +90,20 @@ class _PathScreenState extends ConsumerState<PathScreen> {
         ),
       ),
     );
+    if (completed == true && context.mounted) {
+      await maybeShowPostFirstWorkoutPaywall(context, ref);
+    }
   }
 
-  void _openLessonPreview(
+  Future<void> _openLessonPreview(
     BuildContext context,
     WorkoutLesson lesson,
     String courseTitle,
     CourseCatalog catalog, {
     bool lockedByPro = false,
-  }) {
+  }) async {
     HapticFeedback.selectionClick();
-    Navigator.push(
+    final completed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => LessonPreviewScreen(
@@ -112,6 +116,9 @@ class _PathScreenState extends ConsumerState<PathScreen> {
         ),
       ),
     );
+    if (completed == true && context.mounted) {
+      await maybeShowPostFirstWorkoutPaywall(context, ref);
+    }
   }
 
   void _openPaywall(BuildContext context) {

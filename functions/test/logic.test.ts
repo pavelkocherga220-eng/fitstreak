@@ -4,10 +4,13 @@ import {
   calendarDayDiff,
   computeLeagueTransitions,
   computeWorkoutUpdate,
+  isValidRevenueCatUid,
   localDateKeyWithOffset,
   MAX_XP_PER_DAY,
+  resolveEffectiveTzOffset,
   resolveRepairStreak,
   resolveRevenueCatProChange,
+  rollServerChestRarity,
   validateGoalClaim,
   validateQuestClaim,
   verifyWebhookBearer,
@@ -237,4 +240,130 @@ test("computeLeagueTransitions promotes top-5 and demotes bottom-5 cleanly", () 
   assert.equal(transitions[5].outcome, "stayed");
   assert.equal(transitions[7].outcome, "demoted");
   assert.equal(transitions[7].newDivision, "bronze");
+});
+
+test("computeWorkoutUpdate preserves hasXpBoost when daily cap yields 0 XP", () => {
+  const capped = computeWorkoutUpdate({
+    now: new Date("2026-12-11T10:00:00.000Z"),
+    rawSeconds: 600,
+    tzOffsetMinutes: 0,
+    prevXp: 500,
+    prevWeeklyXp: 100,
+    savedWeekIso: "2026-12-07T00:00:00.000Z",
+    prevStreak: 3,
+    prevMaxStreak: 3,
+    prevFreezes: 1,
+    prevLostStreak: 0,
+    prevStreakLostAt: null,
+    prevHasBoost: true,
+    prevLastCompletionDate: "2026-12-10T10:00:00.000Z",
+    dailyXpDate: "2026-12-11",
+    dailyXpEarned: MAX_XP_PER_DAY,
+    isWeeklyMode: false,
+    weeklyTarget: 4,
+    savedWeekKey: "2026-12-07",
+    prevWeekCount: 1,
+  });
+  assert.equal(capped.earnedXp, 0);
+  assert.equal(capped.boostApplied, false);
+  assert.equal(capped.nextHasBoost, true);
+});
+
+test("validateQuestClaim ignores forged legendary rarity and rolls server-side", () => {
+  const res = validateQuestClaim({
+    questId: "q1",
+    rarity: "legendary",
+    claimedIdsToday: [],
+    dailyWorkoutsCount: 1,
+    rngValue: 0.1,
+    rarityRng: 0.1,
+  });
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.rolledRarity, "common");
+    assert.equal(res.xpReward, 50);
+  }
+  assert.equal(rollServerChestRarity(0.98), "legendary");
+});
+
+test("validateGoalClaim enforces exact week/month keys and daily milestone keys", () => {
+  const wrongWeek = validateGoalClaim({
+    kind: "weekly",
+    rawKey: "2026-01-01",
+    milestoneDays: 0,
+    claimedKeys: [],
+    streakCount: 10,
+    weeklyWorkoutsCount: 5,
+    weeklyTarget: 4,
+    monthlyWorkoutsCount: 20,
+    monthlyTarget: 16,
+    expectedWeekKey: "2026-12-14",
+  });
+  assert.equal(wrongWeek.ok, false);
+
+  const wrongDailyKey = validateGoalClaim({
+    kind: "daily_milestone",
+    rawKey: "daily_7_forged",
+    milestoneDays: 7,
+    claimedKeys: [],
+    streakCount: 10,
+    weeklyWorkoutsCount: 0,
+    weeklyTarget: 4,
+    monthlyWorkoutsCount: 0,
+    monthlyTarget: 16,
+  });
+  assert.equal(wrongDailyKey.ok, false);
+
+  const validDaily = validateGoalClaim({
+    kind: "daily_milestone",
+    rawKey: "daily_7",
+    milestoneDays: 7,
+    claimedKeys: [],
+    streakCount: 7,
+    weeklyWorkoutsCount: 0,
+    weeklyTarget: 4,
+    monthlyWorkoutsCount: 0,
+    monthlyTarget: 16,
+    claimedDailyMilestones: [],
+  });
+  assert.equal(validDaily.ok, true);
+
+  const dupDaily = validateGoalClaim({
+    kind: "daily_milestone",
+    rawKey: "daily_7",
+    milestoneDays: 7,
+    claimedKeys: [],
+    streakCount: 7,
+    weeklyWorkoutsCount: 0,
+    weeklyTarget: 4,
+    monthlyWorkoutsCount: 0,
+    monthlyTarget: 16,
+    claimedDailyMilestones: ["daily_7"],
+  });
+  assert.equal(dupDaily.ok, false);
+});
+
+test("resolveEffectiveTzOffset blocks >60m jumps within 24h and isValidRevenueCatUid rejects anon", () => {
+  const now = new Date("2026-12-15T12:00:00.000Z");
+  const blocked = resolveEffectiveTzOffset({
+    requestedOffset: -480,
+    savedOffset: 180,
+    lastChangeAtIso: "2026-12-15T06:00:00.000Z",
+    now,
+  });
+  assert.equal(blocked.tzOffsetMinutes, 180);
+  assert.equal(blocked.changed, false);
+
+  const allowedAfter24h = resolveEffectiveTzOffset({
+    requestedOffset: -480,
+    savedOffset: 180,
+    lastChangeAtIso: "2026-12-14T10:00:00.000Z",
+    now,
+  });
+  assert.equal(allowedAfter24h.tzOffsetMinutes, -480);
+  assert.equal(allowedAfter24h.changed, true);
+
+  assert.equal(isValidRevenueCatUid("$RCAnonymousID:abc"), false);
+  assert.equal(isValidRevenueCatUid("bad/uid"), false);
+  assert.equal(isValidRevenueCatUid("firebase_uid_123"), true);
 });

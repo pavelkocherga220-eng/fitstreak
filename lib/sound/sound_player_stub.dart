@@ -16,7 +16,13 @@ Future<AudioPlayer?> _getReadyPlayer(String type) async {
   final asset = _soundAssets[type];
   if (asset == null) return null;
 
-  final player = _players.putIfAbsent(type, () => AudioPlayer());
+  final player = _players.putIfAbsent(
+    type,
+    () => AudioPlayer(
+      handleAudioSessionActivation: false,
+      handleInterruptions: false,
+    ),
+  );
   if (!_loaded.contains(type)) {
     await player.setAsset(asset);
     _loaded.add(type);

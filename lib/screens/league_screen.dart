@@ -28,6 +28,9 @@ class LeagueScreen extends ConsumerStatefulWidget {
 
 class _LeagueScreenState extends ConsumerState<LeagueScreen> {
   late final Stream<User?> _userStream;
+  Stream<QuerySnapshot>? _leaderboardStream;
+  String? _cachedDivision;
+  Object? _lastReportedError;
   bool _signingIn = false;
 
   @override
@@ -36,6 +39,20 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
     _userStream = Firebase.apps.isNotEmpty
         ? AuthService().userStream
         : Stream<User?>.value(null);
+  }
+
+  Stream<QuerySnapshot> _streamForDivision(String division) {
+    if (_leaderboardStream == null || _cachedDivision != division) {
+      _cachedDivision = division;
+      _lastReportedError = null;
+      _leaderboardStream = FirebaseFirestore.instance
+          .collection('leaderboard')
+          .where('division', isEqualTo: division)
+          .orderBy('weekly_xp', descending: true)
+          .limit(30)
+          .snapshots();
+    }
+    return _leaderboardStream!;
   }
 
   List<LeagueDivision> _orderedDivisions(LeagueDivision current) {
@@ -385,19 +402,18 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                 }
 
                 return StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('leaderboard')
-                      .where('division', isEqualTo: state.leagueDivision)
-                      .orderBy('weekly_xp', descending: true)
-                      .limit(30)
-                      .snapshots(),
+                  stream: _streamForDivision(state.leagueDivision),
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
-                      ErrorReporter.record(
-                        snapshot.error ?? 'Unknown leaderboard error',
-                        snapshot.stackTrace,
-                        reason: 'LeagueScreen.leaderboardStream',
-                      );
+                      final error = snapshot.error ?? 'Unknown leaderboard error';
+                      if (_lastReportedError != error) {
+                        _lastReportedError = error;
+                        ErrorReporter.record(
+                          error,
+                          snapshot.stackTrace,
+                          reason: 'LeagueScreen.leaderboardStream',
+                        );
+                      }
                       return Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
@@ -428,6 +444,7 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(child: CircularProgressIndicator());
                     }
+                    _lastReportedError = null;
 
                     if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
                       return Padding(
@@ -518,7 +535,12 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
 
                         final isPromotion = zone == LeagueZone.promotion;
                         final isDemotion = zone == LeagueZone.demotion;
-                        final podiumColor = _podiumAccentForRank(index);
+                        final isDark =
+                            Theme.of(context).brightness == Brightness.dark;
+                        final podiumColor = _podiumAccentForRank(
+                          index,
+                          isDark: isDark,
+                        );
 
                         final rankColor = podiumColor ??
                             (isMe
@@ -707,14 +729,14 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
   }
 }
 
-Color? _podiumAccentForRank(int index) {
+Color? _podiumAccentForRank(int index, {bool isDark = true}) {
   switch (index) {
     case 0:
-      return const Color(0xFFF5B731); // Золото
+      return isDark ? const Color(0xFFF5B731) : const Color(0xFFB45309); // Золото
     case 1:
-      return const Color(0xFFCBD5E1); // Серебро
+      return isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569); // Серебро
     case 2:
-      return const Color(0xFFD97736); // Бронза
+      return isDark ? const Color(0xFFD97736) : const Color(0xFF9A3412); // Бронза
     default:
       return null;
   }

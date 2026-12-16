@@ -118,11 +118,17 @@ class StoreBillingBridge(private val activity: FlutterActivity) {
                                     is ProductPurchase -> p.status.name
                                     else -> p.status.toString()
                                 }
+                                val subscriptionToken = if (p is SubscriptionPurchase) {
+                                    p.purchaseId.value
+                                } else {
+                                    p.invoiceId.value
+                                }
                                 mapOf(
                                     "purchaseId" to p.purchaseId.value,
+                                    "invoiceId" to p.invoiceId.value,
                                     "productId" to productId,
                                     "status" to statusName,
-                                    "subscriptionToken" to p.invoiceId.value,
+                                    "subscriptionToken" to subscriptionToken,
                                 )
                             }
                             result.success(mapped)
@@ -153,11 +159,17 @@ class StoreBillingBridge(private val activity: FlutterActivity) {
                             preferredPurchaseType = PreferredPurchaseType.ONE_STEP,
                         )
                         .addOnSuccessListener { res ->
+                            val subscriptionToken = if (productIdStr == "fitstreak_pro_lifetime") {
+                                res.invoiceId.value
+                            } else {
+                                res.purchaseId.value
+                            }
                             result.success(
                                 mapOf(
                                     "status" to "success",
                                     "purchaseId" to res.purchaseId.value,
-                                    "subscriptionToken" to res.invoiceId.value,
+                                    "invoiceId" to res.invoiceId.value,
+                                    "subscriptionToken" to subscriptionToken,
                                 )
                             )
                         }

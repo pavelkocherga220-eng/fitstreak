@@ -69,6 +69,7 @@ class StreakNotifier extends Notifier<StreakState> {
     Achievement(id: 'week', title: 'Недельный ритм', description: 'Стрик в 7 дней подряд', icon: Icons.local_fire_department, requiredStreak: 7),
     Achievement(id: 'two_weeks', title: 'Железная воля', description: 'Стрик в 14 дней подряд', icon: Icons.bolt, requiredStreak: 14),
     Achievement(id: 'month', title: 'Легенда фитнеса', description: 'Стрик в 30 дней подряд', icon: Icons.military_tech, requiredStreak: 30),
+    Achievement(id: 'monthly_goal_champ', title: 'Чемпион месяца', description: 'Выполните цель месяца', icon: Icons.workspace_premium, requiredStreak: 0),
     Achievement(id: 'night_owl', title: '🌙 Ночная мотивация', description: 'Выполните тренировку с 22:00 до 04:00', icon: Icons.nightlight_round, isSecret: true),
     Achievement(id: 'marathoner', title: '🚀 Марафонец', description: 'Выполните 2 тренировки за один день', icon: Icons.flash_on, isSecret: true),
   ];
@@ -240,6 +241,13 @@ class StreakNotifier extends Notifier<StreakState> {
     '_ad_rewards_date',
     '_ad_rewards_count',
     '_pro_freezes_month',
+    'last_completion_date',
+    'lost_streak_count',
+    'streak_lost_at',
+    'week_start_date',
+    'total_workouts_completed',
+    'total_seconds_spent',
+    'completed_lesson_ids',
   };
 
   /// Собирает безопасный клиентский payload для users/{uid}, совместимый с firestore.rules.
@@ -478,7 +486,10 @@ class StreakNotifier extends Notifier<StreakState> {
     unawaited(_processGapIfNeeded());
   }
 
-  Future<void> _processGapIfNeeded({bool unlockedSave = false}) async {
+  Future<void> _processGapIfNeeded({
+    bool unlockedSave = false,
+    bool persist = true,
+  }) async {
     if (state.lastCompletionDate == null) return;
 
     DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
@@ -523,18 +534,22 @@ class StreakNotifier extends Notifier<StreakState> {
         streakLostAt:
             (gap.streakLost && prevStreak > 0) ? DateTime.now() : state.streakLostAt,
       );
-      if (unlockedSave) {
-        await _saveAllUnlocked();
-      } else {
-        await saveAll();
+      if (persist) {
+        if (unlockedSave) {
+          await _saveAllUnlocked();
+        } else {
+          await saveAll();
+        }
       }
     } else if (state.lastGapProcessedDate == null ||
         !dateOnly(state.lastGapProcessedDate!).isAtSameMomentAs(today)) {
       state = state.copyWith(lastGapProcessedDate: today);
-      if (unlockedSave) {
-        await _saveAllUnlocked();
-      } else {
-        await saveAll();
+      if (persist) {
+        if (unlockedSave) {
+          await _saveAllUnlocked();
+        } else {
+          await saveAll();
+        }
       }
     }
   }
@@ -630,6 +645,7 @@ class StreakNotifier extends Notifier<StreakState> {
   void evaluateQuests({
     bool completedLesson = false,
     bool skippedAnyStep = false,
+    bool persist = true,
   }) {
     bool changed = false;
     final today = DateTime.now();
@@ -686,7 +702,9 @@ class StreakNotifier extends Notifier<StreakState> {
 
     if (changed) {
       state = state.copyWith(dailyQuests: updatedQuests);
-      saveAll();
+      if (persist) {
+        saveAll();
+      }
     }
   }
 
@@ -707,8 +725,15 @@ class StreakNotifier extends Notifier<StreakState> {
     int laps = 1,
     List<String> exerciseIds = const [],
   }) async {
+    if (seconds < 10) {
+      return (
+        leveledUp: false,
+        newAchievements: const <Achievement>[],
+        boostApplied: false,
+      );
+    }
     _checkWeekReset();
-    processGapIfNeeded();
+    await _processGapIfNeeded(persist: false);
     seconds = seconds.clamp(0, maxWorkoutSeconds);
     final oldLevel = level;
     final now = DateTime.now();
@@ -783,6 +808,7 @@ class StreakNotifier extends Notifier<StreakState> {
     evaluateQuests(
       completedLesson: isLesson,
       skippedAnyStep: skippedAnyStep,
+      persist: false,
     );
 
     final newlyUnlocked = <Achievement>[];
@@ -1335,7 +1361,13 @@ class StreakNotifier extends Notifier<StreakState> {
       crystals: state.crystals + milestone.rewardCrystals,
     );
     await saveAll();
-    unawaited(BackendService.claimGoalReward(kind: 'daily_milestone', key: 'daily_', milestoneDays: milestone.days));
+    unawaited(
+      BackendService.claimGoalReward(
+        kind: 'daily_milestone',
+        key: 'daily_${milestone.days}',
+        milestoneDays: milestone.days,
+      ),
+    );
     return (
       xp: milestone.rewardXp,
       crystals: milestone.rewardCrystals,

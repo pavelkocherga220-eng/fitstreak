@@ -8,6 +8,7 @@ import '../models/course.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../services/analytics_service.dart';
+import '../services/remote_config_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/tactile_button.dart';
@@ -41,7 +42,8 @@ class LessonPreviewScreen extends StatefulWidget {
 }
 
 class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
 
   final Map<int, String> _simplifiedOverrides = {};
   bool _showAnatomyExpanded = false;
@@ -467,42 +469,57 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
                 const SizedBox(height: 22),
 
                 if (_isLocked) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 11,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _proGold.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: _proGold.withValues(alpha: 0.42),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.workspace_premium_rounded,
-                          color: _proGold,
-                          size: 20,
+                  Builder(
+                    builder: (context) {
+                      final proGold =
+                          Theme.of(context).brightness == Brightness.dark
+                              ? _proGoldDark
+                              : _proGoldLight;
+                      final trialDays =
+                          RemoteConfigService.current.paywallTrialDays;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            s.t(
-                              'Просмотр упражнений открыт · Запуск с FitStreak Pro (7 дней бесплатно)',
-                              'Exercise preview open · Start this day with FitStreak Pro (7 days free)',
-                            ),
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                            ),
+                        decoration: BoxDecoration(
+                          color: proGold.withValues(alpha: 0.11),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: proGold.withValues(alpha: 0.42),
                           ),
                         ),
-                      ],
-                    ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.workspace_premium_rounded,
+                              color: proGold,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                trialDays > 0
+                                    ? s.t(
+                                        'Просмотр упражнений открыт · Запуск с FitStreak Pro ($trialDays дн. бесплатно)',
+                                        'Exercise preview open · Start this day with FitStreak Pro ($trialDays days free)',
+                                      )
+                                    : s.t(
+                                        'Просмотр упражнений открыт · Запуск с FitStreak Pro',
+                                        'Exercise preview open · Start this day with FitStreak Pro',
+                                      ),
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                 ],

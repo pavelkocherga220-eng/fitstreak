@@ -71,7 +71,7 @@ GapResult processGap({
   final anchor = charged.isAfter(lastDay) ? charged : lastDay;
   final missed = today.difference(anchor).inDays - 1;
 
-  if (missed <= 0) {
+  if (missed <= 0 || streak <= 0) {
     return (missed: 0, streak: streak, freezes: freezes, streakLost: false);
   }
   if (freezes >= missed) {
@@ -82,7 +82,7 @@ GapResult processGap({
       streakLost: false
     );
   }
-  return (missed: missed, streak: 0, freezes: 0, streakLost: true);
+  return (missed: missed, streak: 0, freezes: freezes, streakLost: true);
 }
 
 /// Возвращает ближайшую дату/время срабатывания напоминания.

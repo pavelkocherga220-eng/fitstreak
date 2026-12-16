@@ -62,6 +62,20 @@ const RC_ACTIVE_EVENTS = new Set([
 ]);
 const RC_INACTIVE_EVENTS = new Set(["EXPIRATION", "REFUND"]);
 
+export const ALLOWED_RUSTORE_PRODUCTS = new Set([
+  "fitstreak_pro_monthly",
+  "fitstreak_pro_yearly",
+  "fitstreak_pro_lifetime",
+]);
+
+export function isValidRevenueCatUid(uid: string): boolean {
+  const trimmed = uid.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("$RCAnonymousID:")) return false;
+  if (trimmed.includes("/")) return false;
+  return true;
+}
+
 export interface RevenueCatEventLike {
   id?: string;
   type?: string;
@@ -70,6 +84,7 @@ export interface RevenueCatEventLike {
   entitlement_id?: string;
   transferred_to?: string[];
   transferred_from?: string[];
+  event_timestamp_ms?: number;
 }
 
 /**
@@ -99,6 +114,37 @@ export function clampTzOffsetMinutes(rawOffset: unknown): number {
   const num = Number(rawOffset ?? 0);
   if (!Number.isFinite(num)) return 0;
   return Math.max(-720, Math.min(840, Math.round(num)));
+}
+
+const TZ_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Защита от резкого сдвига часового пояса (>60 мин чаще раза в 24 ч) для фарма дневных наград и XP.
+ */
+export function resolveEffectiveTzOffset(params: {
+  requestedOffset: unknown;
+  savedOffset?: number | null;
+  lastChangeAtIso?: string | null;
+  now: Date;
+}): { tzOffsetMinutes: number; changed: boolean } {
+  const requested = clampTzOffsetMinutes(params.requestedOffset);
+  const saved = params.savedOffset;
+  if (typeof saved !== "number" || !Number.isFinite(saved)) {
+    return { tzOffsetMinutes: requested, changed: true };
+  }
+  const diff = Math.abs(requested - saved);
+  if (diff <= 60) {
+    return { tzOffsetMinutes: requested, changed: requested !== saved };
+  }
+  const lastAt = params.lastChangeAtIso ? new Date(params.lastChangeAtIso) : null;
+  if (
+    lastAt &&
+    !Number.isNaN(lastAt.getTime()) &&
+    params.now.getTime() - lastAt.getTime() < TZ_CHANGE_COOLDOWN_MS
+  ) {
+    return { tzOffsetMinutes: saved, changed: false };
+  }
+  return { tzOffsetMinutes: requested, changed: true };
 }
 
 /**
@@ -197,6 +243,7 @@ export interface WorkoutUpdateResult {
   dailyXpDate: string;
   dailyXpEarned: number;
   boostApplied: boolean;
+  nextHasBoost: boolean;
 }
 
 export function computeWorkoutUpdate(input: WorkoutUpdateInput): WorkoutUpdateResult {
@@ -213,8 +260,13 @@ export function computeWorkoutUpdate(input: WorkoutUpdateInput): WorkoutUpdateRe
   }
   const allowedXp = Math.max(0, Math.min(earnedXp, MAX_XP_PER_DAY - dailyXpSoFar));
 
-  const baseWeeklyXp =
-    input.savedWeekIso && input.savedWeekIso >= currentWeekIso ? input.prevWeeklyXp : 0;
+  const savedWeekDate = input.savedWeekIso ? new Date(input.savedWeekIso) : null;
+  const sameWeekByIso =
+    savedWeekDate !== null &&
+    !Number.isNaN(savedWeekDate.getTime()) &&
+    localWeekKey(savedWeekDate, input.tzOffsetMinutes) === currentWeekKey;
+  const sameWeek = input.savedWeekKey === currentWeekKey || sameWeekByIso;
+  const baseWeeklyXp = sameWeek ? input.prevWeeklyXp : 0;
 
   const normalizedWeeklyTarget = Math.min(Math.max(Math.floor(input.weeklyTarget || 4), 2), 7);
   const prevWeekCount = input.savedWeekKey === currentWeekKey ? input.prevWeekCount : 0;
@@ -267,6 +319,8 @@ export function computeWorkoutUpdate(input: WorkoutUpdateInput): WorkoutUpdateRe
   }
 
   const newMaxStreak = Math.max(input.prevMaxStreak, newStreak);
+  const boostApplied = input.prevHasBoost && allowedXp > 0;
+  const nextHasBoost = input.prevHasBoost && allowedXp === 0;
   return {
     seconds,
     earnedXp: allowedXp,
@@ -282,7 +336,8 @@ export function computeWorkoutUpdate(input: WorkoutUpdateInput): WorkoutUpdateRe
     streakLostAt,
     dailyXpDate: todayKey,
     dailyXpEarned: dailyXpSoFar + allowedXp,
-    boostApplied: input.prevHasBoost,
+    boostApplied,
+    nextHasBoost,
   };
 }
 
@@ -328,14 +383,25 @@ export function resolveRepairStreak(params: {
   };
 }
 
+export type ChestRarity = "common" | "rare" | "epic" | "legendary";
+
+export function rollServerChestRarity(rng: number): ChestRarity {
+  const bounded = Math.min(0.999999, Math.max(0, rng));
+  if (bounded < 0.6) return "common";
+  if (bounded < 0.85) return "rare";
+  if (bounded < 0.97) return "epic";
+  return "legendary";
+}
+
 export function validateQuestClaim(params: {
   questId: string;
   rarity: string;
   claimedIdsToday: string[];
   dailyWorkoutsCount: number;
   rngValue: number;
+  rarityRng?: number;
 }):
-  | { ok: true; gems: number; xpReward: number }
+  | { ok: true; rolledRarity: ChestRarity; gems: number; xpReward: number }
   | { ok: false; code: "already-exists" | "invalid-argument" | "failed-precondition"; message: string } {
   if (!params.questId.trim()) {
     return { ok: false, code: "invalid-argument", message: "Не указан questId." };
@@ -343,13 +409,15 @@ export function validateQuestClaim(params: {
   if (params.claimedIdsToday.includes(params.questId) || params.claimedIdsToday.length >= 3) {
     return { ok: false, code: "already-exists", message: "Награда за этот квест уже получена." };
   }
-  const tier = QUEST_REWARDS[params.rarity] ?? QUEST_REWARDS.common;
   if (params.dailyWorkoutsCount < 1) {
     return { ok: false, code: "failed-precondition", message: "Сначала завершите тренировку сегодня." };
   }
+  // Редкость сундука определяется исключительно сервером (защита от подделки legendary с клиента).
+  const rolledRarity = rollServerChestRarity(params.rarityRng ?? params.rngValue);
+  const tier = QUEST_REWARDS[rolledRarity];
   const boundedRng = Math.min(0.999999, Math.max(0, params.rngValue));
   const gems = tier.gemsMin + Math.floor(boundedRng * (tier.gemsMax - tier.gemsMin + 1));
-  return { ok: true, gems, xpReward: tier.xp };
+  return { ok: true, rolledRarity, gems, xpReward: tier.xp };
 }
 
 export function validateGoalClaim(params: {
@@ -362,6 +430,9 @@ export function validateGoalClaim(params: {
   weeklyTarget: number;
   monthlyWorkoutsCount: number;
   monthlyTarget: number;
+  expectedWeekKey?: string;
+  expectedMonthKey?: string;
+  claimedDailyMilestones?: string[];
 }):
   | { ok: true; claimToken: string; rewardXp: number; rewardCrystals: number }
   | {
@@ -377,12 +448,18 @@ export function validateGoalClaim(params: {
   let rewardXp = 0;
   let rewardCrystals = 0;
   if (params.kind === "weekly") {
+    if (params.expectedWeekKey && rawKey !== params.expectedWeekKey) {
+      return { ok: false, code: "invalid-argument", message: "Некорректный ключ недели." };
+    }
     if (params.weeklyWorkoutsCount < Math.max(1, params.weeklyTarget)) {
       return { ok: false, code: "failed-precondition", message: "Цель недели ещё не выполнена." };
     }
     rewardXp = 150;
     rewardCrystals = 35;
   } else if (params.kind === "monthly") {
+    if (params.expectedMonthKey && rawKey !== params.expectedMonthKey) {
+      return { ok: false, code: "invalid-argument", message: "Некорректный ключ месяца." };
+    }
     if (params.monthlyWorkoutsCount < Math.max(1, params.monthlyTarget)) {
       return { ok: false, code: "failed-precondition", message: "Цель месяца ещё не выполнена." };
     }
@@ -392,6 +469,12 @@ export function validateGoalClaim(params: {
     const m = DAILY_MILESTONES[params.milestoneDays];
     if (!m) {
       return { ok: false, code: "invalid-argument", message: "Неизвестная веха стрика." };
+    }
+    if (rawKey !== `daily_${params.milestoneDays}`) {
+      return { ok: false, code: "invalid-argument", message: "Некорректный ключ вехи стрика." };
+    }
+    if (params.claimedDailyMilestones?.includes(rawKey)) {
+      return { ok: false, code: "already-exists", message: "Награда за эту веху уже получена." };
     }
     if (params.streakCount < params.milestoneDays) {
       return { ok: false, code: "failed-precondition", message: "Веха стрика ещё не достигнута." };

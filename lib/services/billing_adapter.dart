@@ -44,14 +44,21 @@ enum ProPlan {
     AppStrings s, {
     String? monthlyEquivalent,
     int? discountPercent,
+    int trialDays = 7,
   }) {
     switch (this) {
       case ProPlan.yearly:
         final monthly = monthlyEquivalent ?? s.t('~141 ₽/мес', '~\$2.92/mo');
         final discount = discountPercent ?? yearlyDiscountPercent;
+        if (trialDays > 0) {
+          return s.t(
+            '$monthly · $trialDays дней бесплатно · −$discount%',
+            '$monthly · $trialDays days free · Save $discount%',
+          );
+        }
         return s.t(
-          '$monthly · 7 дней бесплатно · −$discount%',
-          '$monthly · 7 days free · Save $discount%',
+          '$monthly · −$discount%',
+          '$monthly · Save $discount%',
         );
       case ProPlan.monthly:
         return s.t(
@@ -216,7 +223,10 @@ class RevenueCatBillingAdapter implements BillingAdapter {
       if (firebaseUid != null && firebaseUid.isNotEmpty) {
         await Purchases.logIn(firebaseUid);
       } else if (firebaseUid == null) {
-        await Purchases.logOut();
+        final isAnon = await Purchases.isAnonymous;
+        if (!isAnon) {
+          await Purchases.logOut();
+        }
       }
     } catch (e, stack) {
       ErrorReporter.record(

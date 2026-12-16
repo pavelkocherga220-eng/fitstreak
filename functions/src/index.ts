@@ -1,15 +1,17 @@
+import * as crypto from "node:crypto";
 import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import {
-  clampTzOffsetMinutes,
-  computeWorkoutUpdate,
+  ALLOWED_RUSTORE_PRODUCTS,
   localDateKeyWithOffset,
   localMonthKey,
   localWeekKey,
   MAX_REWARDED_ADS_PER_DAY,
+  resolveEffectiveTzOffset,
   resolveRepairStreak,
   REWARDED_AD_CRYSTALS,
   SHOP_PRICES,
+  computeWorkoutUpdate,
   validateGoalClaim,
   validateQuestClaim,
 } from "./logic";
@@ -25,6 +27,33 @@ function sanitizeOpId(rawOpId: unknown): string | null {
   if (typeof rawOpId !== "string") return null;
   const cleaned = rawOpId.trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100);
   return cleaned.length > 0 ? cleaned : null;
+}
+
+function resolveUserTz(
+  data: FirebaseFirestore.DocumentData,
+  requestedOffset: unknown,
+  now: Date
+): { tzOffsetMinutes: number; tzPatch: Record<string, unknown> } {
+  const res = resolveEffectiveTzOffset({
+    requestedOffset,
+    savedOffset:
+      typeof data._last_tz_offset_minutes === "number"
+        ? data._last_tz_offset_minutes
+        : null,
+    lastChangeAtIso: data._last_tz_change_at
+      ? String(data._last_tz_change_at)
+      : null,
+    now,
+  });
+  return {
+    tzOffsetMinutes: res.tzOffsetMinutes,
+    tzPatch: res.changed
+      ? {
+          _last_tz_offset_minutes: res.tzOffsetMinutes,
+          _last_tz_change_at: now.toISOString(),
+        }
+      : {},
+  };
 }
 
 async function runIdempotentTx<T extends Record<string, unknown>>(
@@ -76,21 +105,25 @@ export const completeWorkout = onCall(
     const lessonId = request.data?.lessonId
       ? String(request.data.lessonId).slice(0, 60)
       : null;
-    const tzOffsetMinutes = clampTzOffsetMinutes(request.data?.tzOffsetMinutes);
 
     if (!Number.isFinite(rawSeconds) || rawSeconds < 10) {
       throw new HttpsError("invalid-argument", "Тренировка слишком короткая.");
     }
 
     const now = new Date();
-    const todayKey = localDateKeyWithOffset(now, tzOffsetMinutes);
-    const monthKey = localMonthKey(now, tzOffsetMinutes);
     const userRef = db.collection("users").doc(uid);
     const lbRef = db.collection("leaderboard").doc(uid);
 
     return runIdempotentTx(uid, "completeWorkout", request.data?.opId, async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists ? snap.data()! : {};
+      const { tzOffsetMinutes, tzPatch } = resolveUserTz(
+        data,
+        request.data?.tzOffsetMinutes,
+        now
+      );
+      const todayKey = localDateKeyWithOffset(now, tzOffsetMinutes);
+      const monthKey = localMonthKey(now, tzOffsetMinutes);
       const goalCfg =
         data.goal_config && typeof data.goal_config === "object" ? data.goal_config : {};
 
@@ -151,7 +184,7 @@ export const completeWorkout = onCall(
           last_completion_date: now.toISOString(),
           total_workouts_completed: Number(data.total_workouts_completed ?? 0) + 1,
           total_seconds_spent: Number(data.total_seconds_spent ?? 0) + computed.seconds,
-          has_xp_boost: false,
+          has_xp_boost: computed.nextHasBoost,
           completed_lesson_ids: completedLessons,
           _daily_xp_date: computed.dailyXpDate,
           _daily_xp_earned: computed.dailyXpEarned,
@@ -161,6 +194,7 @@ export const completeWorkout = onCall(
           _weekly_workouts_count: computed.nextWeekCount,
           _monthly_workouts_key: monthKey,
           _monthly_workouts_count: nextMonthlyWorkouts,
+          ...tzPatch,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -205,15 +239,20 @@ export const claimQuestChest = onCall(
 
     const questId = String(request.data?.questId ?? "");
     const rarity = String(request.data?.rarity ?? "common");
-    const tzOffsetMinutes = clampTzOffsetMinutes(request.data?.tzOffsetMinutes);
 
+    const now = new Date();
     const userRef = db.collection("users").doc(uid);
     const lbRef = db.collection("leaderboard").doc(uid);
-    const todayKey = localDateKeyWithOffset(new Date(), tzOffsetMinutes);
 
     return runIdempotentTx(uid, "claimQuestChest", request.data?.opId, async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists ? snap.data()! : {};
+      const { tzOffsetMinutes, tzPatch } = resolveUserTz(
+        data,
+        request.data?.tzOffsetMinutes,
+        now
+      );
+      const todayKey = localDateKeyWithOffset(now, tzOffsetMinutes);
 
       const claimedDate = String(data._claimed_quests_date ?? "");
       const claimedIds =
@@ -232,6 +271,7 @@ export const claimQuestChest = onCall(
         claimedIdsToday: claimedIds,
         dailyWorkoutsCount,
         rngValue: Math.random(),
+        rarityRng: Math.random(),
       });
       if (!check.ok) {
         throw new HttpsError(check.code, check.message);
@@ -250,6 +290,7 @@ export const claimQuestChest = onCall(
           weekly_xp: newWeeklyXp,
           _claimed_quests_date: todayKey,
           _claimed_quest_ids: nextClaimedIds,
+          ...tzPatch,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -265,7 +306,13 @@ export const claimQuestChest = onCall(
         { merge: true }
       );
 
-      return { gems: check.gems, xp: newXp, weeklyXp: newWeeklyXp, crystals: newCrystals };
+      return {
+        rarity: check.rolledRarity,
+        gems: check.gems,
+        xp: newXp,
+        weeklyXp: newWeeklyXp,
+        crystals: newCrystals,
+      };
     });
   }
 );
@@ -284,21 +331,27 @@ export const claimGoalReward = onCall(
     const kind = String(request.data?.kind ?? "");
     const rawKey = String(request.data?.key ?? "");
     const milestoneDays = Number(request.data?.milestoneDays ?? 0);
-    const tzOffsetMinutes = clampTzOffsetMinutes(request.data?.tzOffsetMinutes);
 
     const now = new Date();
-    const expectedWeekKey = localWeekKey(now, tzOffsetMinutes);
-    const expectedMonthKey = localMonthKey(now, tzOffsetMinutes);
-
     const userRef = db.collection("users").doc(uid);
     const lbRef = db.collection("leaderboard").doc(uid);
 
     return runIdempotentTx(uid, "claimGoalReward", request.data?.opId, async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists ? snap.data()! : {};
+      const { tzOffsetMinutes, tzPatch } = resolveUserTz(
+        data,
+        request.data?.tzOffsetMinutes,
+        now
+      );
+      const expectedWeekKey = localWeekKey(now, tzOffsetMinutes);
+      const expectedMonthKey = localMonthKey(now, tzOffsetMinutes);
 
       const claimedKeys = Array.isArray(data._claimed_goal_keys)
         ? data._claimed_goal_keys.map(String)
+        : [];
+      const claimedDailyMilestones = Array.isArray(data._claimed_daily_milestones)
+        ? data._claimed_daily_milestones.map(String)
         : [];
       const goalCfg =
         data.goal_config && typeof data.goal_config === "object" ? data.goal_config : {};
@@ -312,6 +365,10 @@ export const claimGoalReward = onCall(
           ? Number(data._monthly_workouts_count ?? 0)
           : 0;
 
+      const weeklyTarget = Math.min(Math.max(Number(goalCfg.weekly_workouts_target ?? 4), 2), 7);
+      const rawMonthlyTarget = Number(goalCfg.monthly_workouts_target ?? 0);
+      const monthlyTarget = rawMonthlyTarget > 0 ? rawMonthlyTarget : weeklyTarget * 4;
+
       const check = validateGoalClaim({
         kind,
         rawKey,
@@ -319,15 +376,22 @@ export const claimGoalReward = onCall(
         claimedKeys,
         streakCount: Number(data.streak_count ?? 0),
         weeklyWorkoutsCount: weeklyCount,
-        weeklyTarget: Number(goalCfg.weekly_workouts_target ?? 4),
+        weeklyTarget,
         monthlyWorkoutsCount: monthlyCount,
-        monthlyTarget: Number(goalCfg.monthly_workouts_target ?? 16),
+        monthlyTarget,
+        expectedWeekKey,
+        expectedMonthKey,
+        claimedDailyMilestones,
       });
       if (!check.ok) {
         throw new HttpsError(check.code, check.message);
       }
 
       const trimmedKeys = [...claimedKeys, check.claimToken].slice(-100);
+      const nextDailyMilestones =
+        kind === "daily_milestone"
+          ? [...claimedDailyMilestones, `daily_${milestoneDays}`]
+          : claimedDailyMilestones;
       const newXp = Number(data.xp ?? 0) + check.rewardXp;
       const newWeeklyXp = Number(data.weekly_xp ?? 0) + check.rewardXp;
       const newCrystals = Number(data.crystals ?? 0) + check.rewardCrystals;
@@ -339,6 +403,10 @@ export const claimGoalReward = onCall(
           weekly_xp: newWeeklyXp,
           crystals: newCrystals,
           _claimed_goal_keys: trimmedKeys,
+          ...(kind === "daily_milestone"
+            ? { _claimed_daily_milestones: nextDailyMilestones }
+            : {}),
+          ...tzPatch,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -430,6 +498,7 @@ export const repairStreak = onCall(
       throw new HttpsError("unauthenticated", "Требуется авторизация.");
     }
 
+    const now = new Date();
     const userRef = db.collection("users").doc(uid);
 
     return runIdempotentTx(uid, "repairStreak", request.data?.opId, async (tx) => {
@@ -439,7 +508,7 @@ export const repairStreak = onCall(
       const check = resolveRepairStreak({
         serverLostStreak: Number(data.lost_streak_count ?? 0),
         streakLostAtIso: data.streak_lost_at ? String(data.streak_lost_at) : null,
-        now: new Date(),
+        now,
         crystals: Number(data.crystals ?? 0),
         currentStreak: Number(data.streak_count ?? 0),
         maxStreak: Number(data.max_streak ?? 0),
@@ -457,6 +526,7 @@ export const repairStreak = onCall(
           max_streak: check.newMaxStreak,
           lost_streak_count: 0,
           streak_lost_at: null,
+          last_completion_date: now.toISOString(),
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -478,13 +548,18 @@ export const claimAdReward = onCall(
       throw new HttpsError("unauthenticated", "Требуется авторизация.");
     }
 
-    const tzOffsetMinutes = clampTzOffsetMinutes(request.data?.tzOffsetMinutes);
-    const todayKey = localDateKeyWithOffset(new Date(), tzOffsetMinutes);
+    const now = new Date();
     const userRef = db.collection("users").doc(uid);
 
     return runIdempotentTx(uid, "claimAdReward", request.data?.opId, async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists ? snap.data()! : {};
+      const { tzOffsetMinutes, tzPatch } = resolveUserTz(
+        data,
+        request.data?.tzOffsetMinutes,
+        now
+      );
+      const todayKey = localDateKeyWithOffset(now, tzOffsetMinutes);
       const lastDate = String(data._ad_rewards_date ?? "");
       const used = lastDate === todayKey ? Number(data._ad_rewards_count ?? 0) : 0;
 
@@ -499,6 +574,7 @@ export const claimAdReward = onCall(
           crystals: newCrystals,
           _ad_rewards_date: todayKey,
           _ad_rewards_count: used + 1,
+          ...tzPatch,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -524,13 +600,18 @@ export const grantProFreezes = onCall(
       throw new HttpsError("unauthenticated", "Требуется авторизация.");
     }
 
-    const tzOffsetMinutes = clampTzOffsetMinutes(request.data?.tzOffsetMinutes);
-    const currentMonth = localMonthKey(new Date(), tzOffsetMinutes);
+    const now = new Date();
     const userRef = db.collection("users").doc(uid);
 
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists ? snap.data()! : {};
+      const { tzOffsetMinutes, tzPatch } = resolveUserTz(
+        data,
+        request.data?.tzOffsetMinutes,
+        now
+      );
+      const currentMonth = localMonthKey(now, tzOffsetMinutes);
       if (data.is_pro !== true) {
         throw new HttpsError("permission-denied", "Требуется активная подписка Pro.");
       }
@@ -544,6 +625,7 @@ export const grantProFreezes = onCall(
         {
           streak_freezes: nextFreezes,
           _pro_freezes_month: currentMonth,
+          ...tzPatch,
           updated_at: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -569,6 +651,9 @@ export const verifyRuStorePurchase = onCall(
     if (!productId || !purchaseToken) {
       throw new HttpsError("invalid-argument", "Не переданы productId или purchaseToken.");
     }
+    if (!ALLOWED_RUSTORE_PRODUCTS.has(productId)) {
+      throw new HttpsError("invalid-argument", "Неизвестный идентификатор продукта.");
+    }
 
     const publicToken = (process.env.RUSTORE_API_KEY ?? "").trim();
     if (!publicToken) {
@@ -587,26 +672,78 @@ export const verifyRuStorePurchase = onCall(
     const response = await fetch(url, {
       method: "GET",
       headers: { "Public-Token": publicToken },
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
       throw new HttpsError("permission-denied", "Чек RuStore не прошёл проверку.");
     }
 
-    const body = (await response.json()) as Record<string, unknown>;
-    const active = Boolean(body?.purchaseState === "CONFIRMED" || body?.paymentState === 1 || body?.active === true);
+    const rawJson = (await response.json()) as Record<string, unknown>;
+    const payload = (
+      rawJson?.body && typeof rawJson.body === "object" ? rawJson.body : rawJson
+    ) as Record<string, unknown>;
+
+    let active = false;
+    if (isLifetime) {
+      active = Boolean(
+        payload.purchaseState === "CONFIRMED" ||
+          payload.purchaseState === "PAID" ||
+          payload.active === true
+      );
+    } else {
+      const paymentState = Number(payload.paymentState);
+      const expiryMs = Number(payload.expiryTimeMillis ?? 0);
+      const isPaidOrTrial = paymentState === 1 || paymentState === 2;
+      const notExpired =
+        !Number.isFinite(expiryMs) || expiryMs <= 0
+          ? Boolean(payload.active === true)
+          : expiryMs > Date.now();
+      active =
+        (isPaidOrTrial && notExpired) ||
+        Boolean(payload.active === true && (expiryMs <= 0 || expiryMs > Date.now()));
+    }
     if (!active) {
       return { isPro: false };
     }
 
-    await db.collection("users").doc(uid).set(
-      {
-        is_pro: true,
-        pro_source: "rustore",
-        pro_product_id: productId,
-        pro_updated_at: admin.firestore.FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
+    const tokenHash = crypto
+      .createHash("sha256")
+      .update(`${productId}:${purchaseToken}`)
+      .digest("hex");
+    const tokenRef = db.collection("_rustore_tokens").doc(tokenHash);
+    const userRef = db.collection("users").doc(uid);
+
+    await db.runTransaction(async (tx) => {
+      const tokenSnap = await tx.get(tokenRef);
+      if (tokenSnap.exists) {
+        const ownerUid = String(tokenSnap.data()?.uid ?? "");
+        if (ownerUid && ownerUid !== uid) {
+          throw new HttpsError(
+            "permission-denied",
+            "Этот чек уже привязан к другому аккаунту."
+          );
+        }
+      }
+      tx.set(
+        tokenRef,
+        {
+          uid,
+          product_id: productId,
+          verified_at: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+      tx.set(
+        userRef,
+        {
+          is_pro: true,
+          pro_source: "rustore",
+          pro_product_id: productId,
+          pro_updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    });
     return { isPro: true };
   }
 );

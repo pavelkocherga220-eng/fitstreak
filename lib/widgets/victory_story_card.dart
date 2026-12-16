@@ -591,7 +591,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
         ),
       ),
     );
-    ctrl.dispose();
+    unawaited(Future.delayed(const Duration(milliseconds: 350), ctrl.dispose));
     if (saved != null && mounted) {
       setState(() => _note = saved.trim());
     }

@@ -164,6 +164,11 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   void initState() {
     super.initState();
     _loadAppPrefs();
+    final initialLocale = ref.read(localeProvider);
+    VoiceService.instance.setLanguageCode(
+      initialLocale?.languageCode ??
+          PlatformDispatcher.instance.locale.languageCode,
+    );
     Future.microtask(() async {
       final subNotifier = ref.read(subscriptionProvider.notifier);
       await subNotifier.init();
@@ -258,8 +263,11 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   @override
   Widget build(BuildContext context) {
     final appLocale = ref.watch(localeProvider);
-    final activeLang = appLocale?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
-    VoiceService.instance.setLanguageCode(activeLang);
+    ref.listen<Locale?>(localeProvider, (_, next) {
+      final activeLang =
+          next?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
+      VoiceService.instance.setLanguageCode(activeLang);
+    });
     final themeMode = ref.watch(themeModeProvider);
     final selectedIndex = themeMode == ThemeMode.light ? 1 : 0;
     final currentTheme = _legacyThemes[selectedIndex];

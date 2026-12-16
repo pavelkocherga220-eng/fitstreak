@@ -105,7 +105,9 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   @override
   void dispose() {
     _timer?.cancel();
-    VoiceService.instance.stop();
+    if (!_finished) {
+      VoiceService.instance.stop();
+    }
     WorkoutMusicService.instance.stop();
     try {
       WakelockPlus.disable();
@@ -122,8 +124,14 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     _phaseLabel = p.label;
   }
 
-  void _speakAfterBeep(String text) {
+  void _speakAfterBeep(String text, {bool allowAfterComplete = false}) {
     Future.delayed(const Duration(milliseconds: 700), () {
+      if (allowAfterComplete) {
+        if (!_isPaused) {
+          VoiceService.instance.speak(text);
+        }
+        return;
+      }
       if (!mounted || _finished || _isPaused) return;
       WorkoutMusicService.instance.duck();
       VoiceService.instance.speak(text);
@@ -176,6 +184,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
           _speakAfterBeep(
             AppStrings.of(context)
                 .t('Тренировка завершена', 'Workout complete'),
+            allowAfterComplete: true,
           );
         }
         return true;
@@ -281,7 +290,6 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     if (_finished) return;
     _finished = true;
     _timer?.cancel();
-    VoiceService.instance.stop();
     WorkoutMusicService.instance.stop();
     try {
       WakelockPlus.disable();

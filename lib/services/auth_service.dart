@@ -69,6 +69,13 @@ class AuthService {
       if (reauth == _ReauthOutcome.failed) {
         return DeleteAccountResult.failed;
       }
+    } else {
+      final lastSignIn = user.metadata.lastSignInTime;
+      if (lastSignIn != null &&
+          DateTime.now().difference(lastSignIn) > const Duration(minutes: 5)) {
+        debugPrint('deleteAccount aborted: requires recent login (>5m)');
+        return DeleteAccountResult.requiresRecentLogin;
+      }
     }
 
     try {
@@ -91,16 +98,8 @@ class AuthService {
 
   Future<void> _deleteCloudData(String uid) async {
     final db = FirebaseFirestore.instance;
-    try {
-      await db.collection('users').doc(uid).delete();
-    } catch (e) {
-      debugPrint('delete users/$uid error: $e');
-    }
-    try {
-      await db.collection('leaderboard').doc(uid).delete();
-    } catch (e) {
-      debugPrint('delete leaderboard/$uid error: $e');
-    }
+    await db.collection('users').doc(uid).delete();
+    await db.collection('leaderboard').doc(uid).delete();
   }
 
   Future<_ReauthOutcome> _reauthenticateWithGoogle(User user) async {

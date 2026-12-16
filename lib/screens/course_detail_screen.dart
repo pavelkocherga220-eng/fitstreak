@@ -12,6 +12,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
+import '../services/paywall_helper.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
@@ -36,7 +37,13 @@ class CourseDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
+
+  Color _proGold(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? _proGoldDark
+          : _proGoldLight;
 
   String? _coverPath;
 
@@ -59,9 +66,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     if (mounted) setState(() => _coverPath = path);
   }
 
-  void _openLessonPreview(WorkoutLesson lesson, {required bool lockedByPro}) {
+  Future<void> _openLessonPreview(
+    WorkoutLesson lesson, {
+    required bool lockedByPro,
+  }) async {
     HapticFeedback.selectionClick();
-    Navigator.push(
+    final completed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => LessonPreviewScreen(
@@ -74,6 +84,9 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
         ),
       ),
     );
+    if (completed == true && mounted) {
+      await maybeShowPostFirstWorkoutPaywall(context, ref);
+    }
   }
 
   void _setActiveCourse(AppStrings s) {
@@ -215,6 +228,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     );
     final isDay1FreeOnPro = course.isPro && !isProUser && index == 0;
     final isCurrent = nextLesson?.id == lesson.id;
+    final proGold = _proGold(context);
     final isLast = index == course.lessons.length - 1;
     final nextIsCompleted =
         !isLast && completedLessonIds.contains(course.lessons[index + 1].id);
@@ -237,7 +251,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                     isCurrent: isCurrent && !requiresPro,
                     isUnlocked: isUnlocked,
                     requiresPro: requiresPro,
-                    proGold: _proGold,
+                    proGold: proGold,
                   ),
                 ),
                 if (!isLast)
@@ -278,7 +292,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                 borderColor: isCurrent && !requiresPro
                     ? c.primary.withValues(alpha: 0.7)
                     : (requiresPro
-                        ? _proGold.withValues(alpha: 0.28)
+                        ? proGold.withValues(alpha: 0.28)
                         : c.border),
                 backgroundColor: isCurrent && !requiresPro
                     ? c.primary.withValues(alpha: 0.08)
@@ -378,16 +392,16 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: _proGold.withValues(alpha: 0.16),
+                              color: proGold.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(7),
                               border: Border.all(
-                                color: _proGold.withValues(alpha: 0.5),
+                                color: proGold.withValues(alpha: 0.5),
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'PRO',
                               style: TextStyle(
-                                color: _proGold,
+                                color: proGold,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.4,

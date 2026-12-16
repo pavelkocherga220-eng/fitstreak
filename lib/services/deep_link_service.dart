@@ -19,9 +19,11 @@ class DeepLinkService {
   static void emit(String payload) {
     final trimmed = payload.trim();
     if (trimmed.isEmpty) return;
-    _pendingPayload = trimmed;
     if (_controller.hasListener) {
+      _pendingPayload = null;
       _controller.add(trimmed);
+    } else {
+      _pendingPayload = trimmed;
     }
   }
 

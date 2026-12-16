@@ -84,6 +84,7 @@ class GoalConfig {
         'streak_mode': streakMode.id,
         'weekly_workouts_target': weeklyWorkoutsTarget,
         'weekly_minutes_target': weeklyMinutesTarget,
+        'monthly_workouts_target': monthlyWorkoutsTarget,
         'daily_streak_target': dailyStreakTarget,
         'claimed_weekly_keys': claimedWeeklyKeys.toList(),
         'claimed_monthly_keys': claimedMonthlyKeys.toList(),

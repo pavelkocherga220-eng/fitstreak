@@ -14,14 +14,12 @@ import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
-import '../services/storage_service.dart';
-import '../services/subscription_service.dart';
+import '../services/paywall_helper.dart';
 import '../theme/app_theme.dart';
 import 'goals_screen.dart';
 import 'home_screen.dart';
 import 'league_screen.dart';
 import 'path_screen.dart';
-import 'paywall_screen.dart';
 import 'profile_screen.dart';
 import 'workout_player_screen.dart';
 
@@ -126,8 +124,6 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
   }
 
-  static const String _introPaywallKey = 'intro_paywall_shown';
-
   Future<void> _launchIntroLesson() async {
     try {
       final catalog = await ref.read(courseCatalogProvider.future);
@@ -144,33 +140,11 @@ class _MainShellState extends ConsumerState<MainShell> {
         ),
       );
       if (completed == true && mounted) {
-        await _maybeShowIntroPaywall();
+        await maybeShowPostFirstWorkoutPaywall(context, ref);
       }
     } catch (e) {
       debugPrint('launchIntroLesson error: $e');
     }
-  }
-
-  Future<void> _maybeShowIntroPaywall() async {
-    if (ref.read(subscriptionProvider).isPro) return;
-    try {
-      final box = await StorageService.open();
-      if ((box.get(_introPaywallKey) as bool?) == true) return;
-      await box.put(_introPaywallKey, true);
-    } catch (e) {
-      debugPrint('intro paywall prefs error: $e');
-      return;
-    }
-    if (!mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const PaywallScreen(
-          primaryColor: AppColors.primary,
-          trigger: PaywallTrigger.postFirstWorkout,
-        ),
-      ),
-    );
   }
 
   void _openThemeSelector() {
@@ -353,8 +327,8 @@ class _MainShellState extends ConsumerState<MainShell> {
         ),
         child: SafeArea(
           top: false,
-          child: SizedBox(
-            height: 64,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
             child: Row(
               children: [
                 _NavTabItem(
@@ -430,6 +404,7 @@ class _NavTabItem extends StatelessWidget {
         splashColor: c.primary.withValues(alpha: 0.08),
         highlightColor: Colors.transparent,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(

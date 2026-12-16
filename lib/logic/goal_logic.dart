@@ -462,7 +462,7 @@ GapResult processWeeklyStreakGap({
       streakLost: false,
     );
   }
-  return (missed: missedWeeks, streak: 0, freezes: 0, streakLost: true);
+  return (missed: missedWeeks, streak: 0, freezes: freezes, streakLost: true);
 }
 
 // ============================================================

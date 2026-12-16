@@ -170,6 +170,7 @@ class WorkoutMusicService {
   AudioPlayer? _player;
   Set<String>? _cachedAssets;
   bool _enabled = true;
+  bool _isSessionActive = false;
   bool _isRestPhase = false;
   bool _isDucked = false;
   bool _isLoaded = false;
@@ -181,10 +182,11 @@ class WorkoutMusicService {
   static const double _duckVolume = 0.16;
 
   bool get isEnabled => _enabled;
+  bool get isSessionActive => _isSessionActive;
   WorkoutMusicMode get currentMode => _currentMode;
 
   AudioPlayer _ensurePlayer() {
-    return _player ??= AudioPlayer();
+    return _player ??= AudioPlayer(handleAudioSessionActivation: false);
   }
 
   Future<Set<String>> _loadManifestAssets() async {
@@ -231,22 +233,25 @@ class WorkoutMusicService {
     _enabled = enabled;
     if (!enabled) {
       await pause();
-    } else if (_isLoaded) {
-      await resume();
-    } else {
-      await start(_currentMode);
+    } else if (_isSessionActive) {
+      if (_isLoaded) {
+        await resume();
+      } else {
+        await start(_currentMode);
+      }
     }
   }
 
   Future<void> switchMode(WorkoutMusicMode mode) async {
     _currentMode = mode;
-    if (_enabled) {
+    if (_enabled && _isSessionActive) {
       await start(mode);
     }
   }
 
   Future<void> start(WorkoutMusicMode mode) async {
     _currentMode = mode;
+    _isSessionActive = true;
     _isRestPhase = false;
     _isDucked = false;
     _duckTimer?.cancel();
@@ -308,6 +313,7 @@ class WorkoutMusicService {
   }
 
   Future<void> stop() async {
+    _isSessionActive = false;
     _duckTimer?.cancel();
     _isDucked = false;
     _isRestPhase = false;

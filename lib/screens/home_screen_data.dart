@@ -44,7 +44,7 @@ extension _HomeData on _StreakHomeScreenState {
         ],
       ),
     );
-    controller.dispose();
+    Future.delayed(const Duration(milliseconds: 350), controller.dispose);
   }
 
   Future<void> _confirmRemoveCustomWorkoutType(String type) async {

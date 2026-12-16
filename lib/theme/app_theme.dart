@@ -20,7 +20,7 @@ class AppColors {
   static const Color darkBorder = Color(0x1AFFFFFF); // 10% white
   static const Color darkTextPrimary = Color(0xFFF8FAFC);
   static const Color darkTextSecondary = Color(0xFF94A3B8);
-  static const Color darkTextMuted = Color(0xFF64748B);
+  static const Color darkTextMuted = Color(0xFF8B9BB4);
 
   // Светлая тема (чистый off-white)
   static const Color lightBg = Color(0xFFF7F8FA);
@@ -28,8 +28,8 @@ class AppColors {
   static const Color lightSurfaceElevated = Color(0xFFF1F5F9);
   static const Color lightBorder = Color(0xFFE2E8F0);
   static const Color lightTextPrimary = Color(0xFF0F172A);
-  static const Color lightTextSecondary = Color(0xFF64748B);
-  static const Color lightTextMuted = Color(0xFF94A3B8);
+  static const Color lightTextSecondary = Color(0xFF475569);
+  static const Color lightTextMuted = Color(0xFF64748B);
 }
 
 /// Спортивная геометрия скруглений.

@@ -31,7 +31,10 @@ class WorkoutSummaryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = AppStrings.of(context);
     final state = ref.watch(streakProvider);
-    final estimatedXp = 10 + (durationSeconds ~/ 60) * 10;
+    final clampedSeconds =
+        durationSeconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
+    final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
+    final estimatedXp = state.hasXpBoost ? baseXp * 2 : baseXp;
     final isWeekly = state.isWeeklyStreak;
     final int nextStreak;
     if (isWeekly) {
@@ -45,7 +48,13 @@ class WorkoutSummaryScreen extends ConsumerWidget {
           ? state.streakCount + 1
           : state.streakCount;
     } else {
-      nextStreak = state.streakCount == 0 ? 1 : state.streakCount;
+      final now = DateTime.now();
+      final wasCompletedToday = state.lastCompletionDate != null &&
+          state.lastCompletionDate!.year == now.year &&
+          state.lastCompletionDate!.month == now.month &&
+          state.lastCompletionDate!.day == now.day;
+      nextStreak =
+          wasCompletedToday ? state.streakCount : state.streakCount + 1;
     }
 
     final regions = MuscleMapAnalyzer.regionsForWorkoutType(workoutType);

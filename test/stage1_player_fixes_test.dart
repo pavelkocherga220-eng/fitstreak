@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:fitstreak/models/achievement.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -107,7 +108,7 @@ void main() {
 
   group('WorkoutPlayerScreen Stage 1A fixes', () {
     testWidgets(
-        'skip-spamming uses actual elapsed seconds and does not grant estimatedSeconds XP or lesson completion',
+        'skip-spamming under 10s does not credit workout XP, streak, or lesson completion',
         (tester) async {
       tester.view.physicalSize = const Size(430, 932);
       tester.view.devicePixelRatio = 1.0;
@@ -129,38 +130,31 @@ void main() {
       );
       expect(lesson.estimatedSeconds, 300);
 
-      late _RecordingStreakNotifier recorder;
+      final recorder = _RecordingStreakNotifier();
+      final fakeNow = DateTime(2026, 12, 16, 12, 0);
 
-      await tester.pumpWidget(
-        buildPlayer(
-          lesson: lesson,
-          createNotifier: () => recorder = _RecordingStreakNotifier(),
-        ),
-      );
-      await tester.pump();
-
-      // Queue has 5 phases: work1, rest1, work2, rest2, work3.
-      for (var i = 0; i < 5; i++) {
-        final nextBtn = find.text('Далее');
-        await tester.ensureVisible(nextBtn);
-        await tester.tap(nextBtn);
+      await withClock(Clock.fixed(fakeNow), () async {
+        await tester.pumpWidget(
+          buildPlayer(
+            lesson: lesson,
+            createNotifier: () => recorder,
+          ),
+        );
         await tester.pump();
-      }
 
-      // Drain any pending 500ms voice delay timers before assertions/teardown.
-      await tester.pump(const Duration(milliseconds: 600));
+        // Queue has 5 phases: work1, rest1, work2, rest2, work3.
+        for (var i = 0; i < 5; i++) {
+          final nextBtn = find.text('Далее');
+          await tester.ensureVisible(nextBtn);
+          await tester.tap(nextBtn);
+          await tester.pump();
+        }
 
-      expect(recorder.finishCalls, hasLength(1));
-      final call = recorder.finishCalls.single;
-      expect(call.seconds, lessThan(10));
-      expect(call.seconds, lessThan(lesson.estimatedSeconds));
-      expect(call.isLesson, isFalse);
-      expect(call.skippedAnyStep, isTrue);
+        await tester.pump(const Duration(milliseconds: 600));
+      });
+
+      expect(recorder.finishCalls, isEmpty);
       expect(recorder.markedLessons, isEmpty);
-
-      // Base XP for < 60s is +10 XP (not +60 XP for 300s).
-      expect(find.text('+10 XP'), findsOneWidget);
-      expect(find.text('+60 XP'), findsNothing);
     });
 
     testWidgets(
@@ -184,33 +178,38 @@ void main() {
       );
 
       final gate = Completer<void>();
-      late _RecordingStreakNotifier recorder;
+      final recorder = _RecordingStreakNotifier()..finishGate = gate;
+      var currentTime = DateTime(2026, 12, 16, 12, 0);
 
-      await tester.pumpWidget(
-        buildPlayer(
-          lesson: lesson,
-          createNotifier: () =>
-              recorder = _RecordingStreakNotifier()..finishGate = gate,
-        ),
-      );
-      await tester.pump();
+      await withClock(Clock(() => currentTime), () async {
+        await tester.pumpWidget(
+          buildPlayer(
+            lesson: lesson,
+            createNotifier: () => recorder,
+          ),
+        );
+        await tester.pump();
 
-      final nextBtn = find.text('Далее');
-      await tester.ensureVisible(nextBtn);
+        // Advance >= 10s so the anti-cheat gate accepts the completion.
+        currentTime = currentTime.add(const Duration(seconds: 15));
 
-      // Tap twice rapidly before the in-flight finishWorkout future completes.
-      await tester.tap(nextBtn);
-      await tester.pump();
-      await tester.tap(nextBtn);
-      await tester.pump();
+        final nextBtn = find.text('Далее');
+        await tester.ensureVisible(nextBtn);
 
-      expect(recorder.finishCalls, hasLength(1));
+        // Tap twice rapidly before the in-flight finishWorkout future completes.
+        await tester.tap(nextBtn);
+        await tester.pump();
+        await tester.tap(nextBtn);
+        await tester.pump();
 
-      gate.complete();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
+        expect(recorder.finishCalls, hasLength(1));
 
-      expect(recorder.finishCalls, hasLength(1));
+        gate.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(recorder.finishCalls, hasLength(1));
+      });
     });
   });
 }

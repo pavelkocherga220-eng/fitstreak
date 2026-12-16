@@ -71,13 +71,24 @@ class BackendService {
   static bool get isAvailable =>
       Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null;
 
-  static Future<JsonMap?> _call(
+  static const Set<String> _permanentErrorCodes = {
+    'invalid-argument',
+    'failed-precondition',
+    'permission-denied',
+    'not-found',
+    'already-exists',
+    'unauthenticated',
+  };
+
+  static Future<({JsonMap? data, bool permanentFailure})> _callInternal(
     String name,
     JsonMap payload, {
     bool enqueueOnError = true,
     String? opId,
   }) async {
-    if (!useCloudFunctions || Firebase.apps.isEmpty) return null;
+    if (!useCloudFunctions || Firebase.apps.isEmpty) {
+      return (data: null, permanentFailure: false);
+    }
     final effectiveOpId =
         (opId != null && opId.isNotEmpty) ? opId : _generateOpId(name);
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
@@ -94,7 +105,7 @@ class BackendService {
           ),
         );
       }
-      return null;
+      return (data: null, permanentFailure: false);
     }
 
     try {
@@ -107,9 +118,27 @@ class BackendService {
         'opId': effectiveOpId,
       });
       if (res.data is Map) {
-        return Map<String, dynamic>.from(res.data as Map);
+        return (
+          data: Map<String, dynamic>.from(res.data as Map),
+          permanentFailure: false,
+        );
       }
-      return const {};
+      return (data: const <String, dynamic>{}, permanentFailure: false);
+    } on FirebaseFunctionsException catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'BackendService._call($name)');
+      final isPermanent = _permanentErrorCodes.contains(e.code);
+      if (enqueueOnError && !isPermanent) {
+        await _enqueue(
+          PendingSyncOp(
+            opId: effectiveOpId,
+            uid: currentUid,
+            functionName: name,
+            payload: payload,
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+      return (data: null, permanentFailure: isPermanent);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'BackendService._call($name)');
       if (enqueueOnError) {
@@ -123,8 +152,23 @@ class BackendService {
           ),
         );
       }
-      return null;
+      return (data: null, permanentFailure: false);
     }
+  }
+
+  static Future<JsonMap?> _call(
+    String name,
+    JsonMap payload, {
+    bool enqueueOnError = true,
+    String? opId,
+  }) async {
+    final result = await _callInternal(
+      name,
+      payload,
+      enqueueOnError: enqueueOnError,
+      opId: opId,
+    );
+    return result.data;
   }
 
   static Future<JsonMap?> completeWorkout({
@@ -157,22 +201,26 @@ class BackendService {
     required String questId,
     required String rarity,
     required int xpReward,
+    int? tzOffsetMinutes,
   }) =>
       _call('claimQuestChest', {
         'questId': questId,
         'rarity': rarity,
         'xpReward': xpReward,
+        'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
       });
 
   static Future<JsonMap?> claimGoalReward({
     required String kind,
     required String key,
     int? milestoneDays,
+    int? tzOffsetMinutes,
   }) =>
       _call('claimGoalReward', {
         'kind': kind,
         'key': key,
         'milestoneDays': ?milestoneDays,
+        'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
       });
 
   static Future<JsonMap?> purchaseShopItem({
@@ -193,11 +241,23 @@ class BackendService {
         enqueueOnError: false,
       );
 
-  static Future<JsonMap?> claimAdReward() =>
-      _call('claimAdReward', const {}, enqueueOnError: false);
+  static Future<JsonMap?> claimAdReward({int? tzOffsetMinutes}) => _call(
+        'claimAdReward',
+        {
+          'tzOffsetMinutes':
+              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        },
+        enqueueOnError: false,
+      );
 
-  static Future<JsonMap?> grantProFreezes() =>
-      _call('grantProFreezes', const {}, enqueueOnError: false);
+  static Future<JsonMap?> grantProFreezes({int? tzOffsetMinutes}) => _call(
+        'grantProFreezes',
+        {
+          'tzOffsetMinutes':
+              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        },
+        enqueueOnError: false,
+      );
 
   static Future<void> _enqueue(PendingSyncOp op) async {
     if (!Hive.isBoxOpen(StorageService.boxName)) return;
@@ -220,28 +280,46 @@ class BackendService {
     _isFlushing = true;
     try {
       final box = await StorageService.open();
-      final raw = (box.get(_queueKey) as List?) ?? [];
-      if (raw.isEmpty) return;
+      final snapshot = List<dynamic>.from((box.get(_queueKey) as List?) ?? []);
+      if (snapshot.isEmpty) return;
 
       final currentUid = FirebaseAuth.instance.currentUser?.uid;
-      final remaining = <JsonMap>[];
-      for (final item in raw) {
+      final processedIds = <String>{};
+      final retryOps = <JsonMap>[];
+
+      for (final item in snapshot) {
         if (item is! Map) continue;
         final op = PendingSyncOp.fromJson(Map<String, dynamic>.from(item));
-        if (op.uid != null && currentUid != null && op.uid != currentUid) {
+        processedIds.add(op.opId);
+        // Не воспроизводим анонимные или чужие оффлайн-операции под текущим UID.
+        if (op.uid == null || op.uid != currentUid) {
           continue;
         }
-        final res = await _call(
+        final res = await _callInternal(
           op.functionName,
           op.payload,
           enqueueOnError: false,
           opId: op.opId,
         );
-        if (res == null) {
-          remaining.add(op.toJson());
+        if (res.data == null && !res.permanentFailure) {
+          retryOps.add(op.toJson());
         }
       }
-      await box.put(_queueKey, remaining);
+
+      // Сливаем с элементами, добавленными параллельно во время flushQueue.
+      final latestRaw = (box.get(_queueKey) as List?) ?? [];
+      final merged = <JsonMap>[...retryOps];
+      for (final item in latestRaw) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final id = map['op_id'] as String?;
+        if (id != null && !processedIds.contains(id)) {
+          merged.add(map);
+        }
+      }
+      final trimmed =
+          merged.length > 50 ? merged.sublist(merged.length - 50) : merged;
+      await box.put(_queueKey, trimmed);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'BackendService.flushQueue');
     } finally {

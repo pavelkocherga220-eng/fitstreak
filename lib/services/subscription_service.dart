@@ -146,6 +146,8 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
 
   String? _lastSyncedUid;
   bool _hasSyncedOnce = false;
+  bool _hasSyncedAdapter = false;
+  String? _lastSyncedAdapterUid;
   bool _storeProActive = false;
 
   BillingAdapter? get _adapter => ref.read(billingAdapterProvider);
@@ -273,6 +275,15 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       );
       if (!configured) return;
       state = state.copyWith(isConfigured: true);
+      final currentUid =
+          _lastSyncedUid ??
+          ((!kIsWeb && Firebase.apps.isNotEmpty)
+              ? FirebaseAuth.instance.currentUser?.uid
+              : null);
+      if (currentUid != null &&
+          (!_hasSyncedAdapter || _lastSyncedAdapterUid != currentUid)) {
+        await syncUser(currentUid);
+      }
       await Future.wait([refreshStatus(), _loadOfferings()]);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'SubscriptionNotifier.init');
@@ -284,15 +295,24 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   Future<void> syncUser(String? firebaseUid) async {
     final hasFirebase = !kIsWeb && Firebase.apps.isNotEmpty;
     if (!state.isConfigured && !hasFirebase) return;
-    if (_hasSyncedOnce && _lastSyncedUid == firebaseUid) return;
+    final adapterSynced =
+        !state.isConfigured ||
+        (_hasSyncedAdapter && _lastSyncedAdapterUid == firebaseUid);
+    if (_hasSyncedOnce && _lastSyncedUid == firebaseUid && adapterSynced) {
+      return;
+    }
     _hasSyncedOnce = true;
     _lastSyncedUid = firebaseUid;
 
     if (kIsWeb) return;
     final adapter = _adapter;
     try {
-      if (adapter != null && state.isConfigured) {
+      if (adapter != null &&
+          state.isConfigured &&
+          (!_hasSyncedAdapter || _lastSyncedAdapterUid != firebaseUid)) {
         await adapter.syncUser(firebaseUid);
+        _hasSyncedAdapter = true;
+        _lastSyncedAdapterUid = firebaseUid;
         final active = await adapter.refreshProStatus();
         if (active != null) {
           await _applyProStatus(active);

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -151,11 +152,15 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     }
 
     if (!_isPreparing && _queue.isNotEmpty) {
-      final now = DateTime.now();
+      final now = clock.now();
       _segmentStart = now;
       _phaseEndTime = now.add(Duration(seconds: _queue.first.seconds));
       _startRingAnimation(Duration(seconds: _queue.first.seconds));
-      _speakCurrentStep();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isPreparing && !_isCompleted && !_finishing) {
+          _speakCurrentStep();
+        }
+      });
     } else {
       if (_isPreparing) {
         _startRingAnimation(Duration(seconds: widget.prepareSeconds));
@@ -217,7 +222,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   int get _elapsedSeconds {
     final runningMs = (!_isPaused && _segmentStart != null)
-        ? DateTime.now().difference(_segmentStart!).inMilliseconds
+        ? clock.now().difference(_segmentStart!).inMilliseconds
         : 0;
     return (_accumulatedWorkMs + runningMs) ~/ 1000;
   }
@@ -411,7 +416,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         _prepareLeft--;
         if (_prepareLeft <= 0) {
           _isPreparing = false;
-          final now = DateTime.now();
+          final now = clock.now();
           _segmentStart = now;
           if (_queue.isNotEmpty) {
             _phaseEndTime = now.add(Duration(seconds: _queue.first.seconds));
@@ -425,7 +430,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     }
 
     if (_phaseEndTime == null) return;
-    final now = DateTime.now();
+    final now = clock.now();
     if (!now.isBefore(_phaseEndTime!)) {
       _advanceStep();
     } else {
@@ -454,7 +459,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       _idx++;
       final next = _queue[_idx];
       _phaseTimeLeft = next.seconds;
-      _phaseEndTime = DateTime.now().add(Duration(seconds: next.seconds));
+      _phaseEndTime = clock.now().add(Duration(seconds: next.seconds));
     });
     _startRingAnimation(Duration(seconds: _queue[_idx].seconds));
     HapticFeedback.mediumImpact();
@@ -474,14 +479,14 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         WorkoutMusicService.instance.pause();
         if (!_isPreparing) {
           if (_segmentStart != null) {
-            _accumulatedWorkMs += DateTime.now()
+            _accumulatedWorkMs += clock.now()
                 .difference(_segmentStart!)
                 .inMilliseconds;
             _segmentStart = null;
           }
           if (_phaseEndTime != null) {
             _pausedPhaseMsLeft = _phaseEndTime!
-                .difference(DateTime.now())
+                .difference(clock.now())
                 .inMilliseconds
                 .clamp(0, 3600000);
             _phaseEndTime = null;
@@ -491,7 +496,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         _isPaused = false;
         if (!_isMuted) WorkoutMusicService.instance.resume();
         if (!_isPreparing) {
-          final now = DateTime.now();
+          final now = clock.now();
           _segmentStart = now;
           _phaseEndTime = now.add(Duration(milliseconds: _pausedPhaseMsLeft));
           _ringController.animateTo(
@@ -635,7 +640,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     }
 
     if (!_isPaused && _segmentStart != null) {
-      _accumulatedWorkMs += DateTime.now()
+      _accumulatedWorkMs += clock.now()
           .difference(_segmentStart!)
           .inMilliseconds;
       _segmentStart = null;
@@ -643,12 +648,23 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
     final seconds = _elapsedSeconds;
     final skippedMajority = _skippedWorkSteps * 2 > _totalWorkSteps;
-    final tooShortWithSkips = _skippedAnyStep && seconds < 10;
-    final isValidLessonCompletion =
-        completedAll && !skippedMajority && !tooShortWithSkips;
+    final isValidLessonCompletion = completedAll && !skippedMajority;
 
-    if (!completedAll && seconds < 10) {
-      if (mounted) Navigator.pop(context, false);
+    if (seconds < 10) {
+      if (mounted) {
+        final s = AppStrings.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Тренировка короче 10 сек не засчитана.',
+                'Workouts under 10s are not recorded.',
+              ),
+            ),
+          ),
+        );
+        Navigator.pop(context, false);
+      }
       return;
     }
 
@@ -656,6 +672,14 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     if (!_isMuted) {
       playSound('finish');
     }
+    final course = widget.catalog.courses
+        .where((cr) => cr.lessons.any((l) => l.id == widget.lesson.id))
+        .firstOrNull;
+    final exerciseIds = _queue
+        .where((step) => !step.isRest && step.exerciseId.isNotEmpty)
+        .map((step) => step.exerciseId)
+        .toSet()
+        .toList();
     final notifier = ref.read(streakProvider.notifier);
     final result = await notifier.finishWorkout(
       seconds,
@@ -664,6 +688,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       type: widget.lesson.workoutType,
       isLesson: isValidLessonCompletion,
       skippedAnyStep: _skippedAnyStep,
+      title: widget.lesson.title,
+      lessonId: widget.lesson.id,
+      courseId: course?.id,
+      laps: widget.lesson.laps,
+      exerciseIds: exerciseIds,
     );
     if (isValidLessonCompletion) {
       notifier.markLessonCompleted(widget.lesson.id);
@@ -674,7 +703,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       skippedAny: _skippedAnyStep,
     );
 
-    final baseXp = 10 + (seconds ~/ 60) * 10;
+    final clampedSeconds = seconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
+    final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
     if (!mounted) return;
     setState(() {
       _isCompleted = true;
@@ -705,6 +735,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         gems: chestResult.gems,
         xpReward: quest.xpReward,
       );
+      if (chestResult.leveledUp && mounted) {
+        setState(() => _leveledUp = true);
+      }
     }
   }
 
@@ -1163,9 +1196,12 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       widget.lesson,
       widget.catalog,
     );
-    final mins = _elapsedSeconds >= 60
-        ? (_elapsedSeconds / 60).round().clamp(1, 180)
-        : widget.lesson.estimatedMinutes;
+    final durationText = _elapsedSeconds >= 60
+        ? s.t(
+            '${(_elapsedSeconds / 60).round().clamp(1, 180)} мин',
+            '${(_elapsedSeconds / 60).round().clamp(1, 180)} min',
+          )
+        : s.t('$_elapsedSeconds сек', '${_elapsedSeconds}s');
     final exCount = widget.lesson.steps.length;
 
     return VictoryScreenBody(
@@ -1175,7 +1211,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       subtitle: course != null
           ? s.t('Курс «${course.title}» · Выполнено', '${course.title} · Completed')
           : s.t('Урок завершён', 'Lesson completed'),
-      durationValue: s.t('$mins мин', '$mins min'),
+      durationValue: durationText,
       xpValue: '+$_earnedXp XP',
       thirdValue: s.t('$exCount упр.', '$exCount ex.'),
       thirdLabel: s.t('Выполнено', 'Completed'),
