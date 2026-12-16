@@ -23,7 +23,7 @@ import '../services/backend_service.dart';
 import '../services/notification_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
-import '../services/storage_service.dart';
+import '../services/streak_repository.dart';
 
 final streakProvider = NotifierProvider<StreakNotifier, StreakState>(StreakNotifier.new);
 
@@ -32,6 +32,8 @@ final loadFailedProvider = StateProvider<bool>((ref) => false);
 
 class StreakNotifier extends Notifier<StreakState> {
   static const List<String> defaultWorkoutTypes = ['Силовая', 'Кардио', 'Йога', 'Растяжка'];
+
+  StreakRepository get _repo => ref.read(streakRepositoryProvider);
 
   // Флаг: если парсинг при загрузке упал — блокируем saveAll
   /// Максимум секунд, засчитываемых за одну тренировку (защита от «забытого» таймера)
@@ -126,8 +128,7 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   Future<void> _loadDataImpl() async {
-    final box = await StorageService.open();
-    final raw = box.get('fitstreak_data');
+    final raw = await _repo.readRawState();
 
     if (raw == null) {
       // Первый запуск — дефолтное состояние, всё ок
@@ -145,7 +146,7 @@ class StreakNotifier extends Notifier<StreakState> {
       // Сохраняем сырые данные в резервный ключ,
       // чтобы не потерять их при последующих saveAll
       debugPrint('Ошибка парсинга данных. Сохраняем backup и НЕ перезаписываем: $e');
-      await box.put('fitstreak_data_backup', raw);
+      await _repo.writeBackupState(raw);
       _setLoadFailed(true);
       return; // Не вызываем processGap/quests/saveAll — ждём ручного разбора
     }
@@ -162,8 +163,7 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
-    final box = await StorageService.open();
-    final raw = box.get('fitstreak_data');
+    final raw = await _repo.readRawState();
     if (raw == null) return;
 
     try {
@@ -177,8 +177,6 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
-  static const String _ownerKey = 'owner_uid';
-
   Timer? _cloudTimer;
   static const _cloudDelay = Duration(seconds: 2);
 
@@ -191,8 +189,7 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
-    final box = await StorageService.open();
-    await box.put('fitstreak_data', state.toJson());
+    await _repo.writeStateWithBackup(state.toJson());
 
     if (!cloud) return;
     _cloudTimer?.cancel();
@@ -340,15 +337,14 @@ class StreakNotifier extends Notifier<StreakState> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    final box = await StorageService.open();
     // Локальные данные принадлежат другому аккаунту — в облако не пишем,
     // пока loadFromCloud не разберётся со сменой аккаунта.
-    final owner = box.get(_ownerKey) as String?;
+    final owner = await _repo.readLastOwner();
     if (owner != null && owner != user.uid) {
       debugPrint('saveAll: локальные данные другого аккаунта, облако пропущено');
       return;
     }
-    if (owner == null) await box.put(_ownerKey, user.uid);
+    if (owner == null) await _repo.writeLastOwner(user.uid);
 
     final sparkDirectSync = !BackendService.useCloudFunctions;
     final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
@@ -411,16 +407,15 @@ class StreakNotifier extends Notifier<StreakState> {
 
     bool switchedAccount = false;
     try {
-      final box = await StorageService.open();
-      final owner = box.get(_ownerKey) as String?;
+      final owner = await _repo.readLastOwner();
       if (owner != null && owner != user.uid) {
         // Вход под другим аккаунтом: не переносим чужой прогресс.
-        await box.put('fitstreak_data_prev_owner', box.get('fitstreak_data'));
+        await _repo.writePrevOwnerBackup();
         state = const StreakState();
-        await box.put(_ownerKey, user.uid);
+        await _repo.writeLastOwner(user.uid);
         switchedAccount = true;
       } else if (owner == null) {
-        await box.put(_ownerKey, user.uid); // первый вход: локальный прогресс остаётся
+        await _repo.writeLastOwner(user.uid); // первый вход: локальный прогресс остаётся
       }
 
       final doc = await FirebaseFirestore.instance
@@ -1043,20 +1038,17 @@ class StreakNotifier extends Notifier<StreakState> {
     return (logic.maxRewardedAdsPerDay - used).clamp(0, logic.maxRewardedAdsPerDay);
   }
 
-  static const String _proFreezesMonthKey = 'pro_freezes_granted_month';
-
   /// Начисляет +2 заморозки стрика подписчикам FitStreak Pro один раз в календарный месяц.
   Future<bool> grantMonthlyProFreezesIfNeeded({DateTime? now}) async {
     await ready;
     if (_loadFailed) return false;
     final currentMonth = goal_logic.monthKey(now ?? DateTime.now());
     try {
-      final box = await StorageService.open();
-      final lastGranted = box.get(_proFreezesMonthKey) as String?;
+      final lastGranted = await _repo.readProFreezesMonth();
       if (lastGranted == currentMonth) return false;
       final nextFreezes = (state.streakFreezes + 2).clamp(0, 99);
       state = state.copyWith(streakFreezes: nextFreezes);
-      await box.put(_proFreezesMonthKey, currentMonth);
+      await _repo.writeProFreezesMonth(currentMonth);
       await saveAll();
       unawaited(BackendService.grantProFreezes());
       return true;
@@ -1353,13 +1345,7 @@ class StreakNotifier extends Notifier<StreakState> {
     _setLoadFailed(false);
 
     try {
-      final box = await StorageService.open();
-      await box.delete('fitstreak_data');
-      await box.delete('fitstreak_data_backup');
-      await box.delete('fitstreak_data_prev_owner');
-      if (clearOwner) {
-        await box.delete(_ownerKey);
-      }
+      await _repo.clearAll(clearOwner: clearOwner);
     } catch (e) {
       debugPrint('resetLocalData error: $e');
     }
@@ -1375,8 +1361,7 @@ class StreakNotifier extends Notifier<StreakState> {
   /// Сырые данные, сохранённые при ошибке загрузки (или null)
   Future<String?> readBackupJson() async {
     try {
-      final box = await StorageService.open();
-      final raw = box.get('fitstreak_data_backup');
+      final raw = await _repo.readBackupState();
       if (raw == null) return null;
       return const JsonEncoder.withIndent('  ').convert(raw);
     } catch (e) {

@@ -1,0 +1,18 @@
+{
+  "@@locale": "en",
+  "appTitle": "FitStreak",
+  "navPath": "Path",
+  "navHome": "Home",
+  "navGoals": "Goals",
+  "navLeague": "League",
+  "navProfile": "Profile",
+  "workoutStrength": "Strength",
+  "workoutCardio": "Cardio",
+  "workoutYoga": "Yoga",
+  "workoutStretch": "Stretch",
+  "actionContinue": "Continue",
+  "actionCancel": "Cancel",
+  "actionSkip": "Skip",
+  "actionRetry": "Retry",
+  "daysCount": "{count, plural, =1{1 day} other{{count} days}}"
+}

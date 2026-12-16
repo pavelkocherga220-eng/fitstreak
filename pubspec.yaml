@@ -32,6 +32,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  intl: ^0.20.2
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^2.5.1
   hive: ^2.2.3              
@@ -63,9 +64,12 @@ dependencies:
   path_provider: 2.1.5
   audio_session: ^0.1.25
   flutter_svg: ^2.5.1
+  clock: ^1.1.3
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -77,13 +81,13 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.1
   flutter_native_splash: ^2.4.2
   mocktail: ^1.0.5
-  clock: ^1.1.3
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
 flutter:
+  generate: true
   uses-material-design: true
   assets:
     - assets/audio/
