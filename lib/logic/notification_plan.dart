@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../services/deep_link_service.dart';
 import 'streak_logic.dart' as logic;
 
 /// Фиксированный ID вечернего «спасательного» уведомления (Duolingo-style).
 const int kStreakRescueNotificationId = 700;
+
+/// Фиксированные ID мягких Win-back уведомлений (День 3 и День 7 бездействия).
+const int kWinBackDay3NotificationId = 702;
+const int kWinBackDay7NotificationId = 703;
+
+/// Фиксированный ID локального напоминания об окончании триала на День 5.
+const int kTrialReminderNotificationId = 710;
 
 @immutable
 class PlannedNotification {
@@ -14,6 +22,7 @@ class PlannedNotification {
   final String bigText;
   final bool repeatsDaily;
   final bool isRescue;
+  final String payload;
 
   const PlannedNotification({
     required this.id,
@@ -23,12 +32,14 @@ class PlannedNotification {
     required this.bigText,
     required this.repeatsDaily,
     required this.isRescue,
+    this.payload = kPayloadDailyLesson,
   });
 }
 
 /// Строит детерминированный план уведомлений:
 /// - ежедневные пользовательские напоминания (id = 0, 1, ..., до 20 штук)
 /// - одно вечернее спасательное уведомление (id = [kStreakRescueNotificationId])
+/// - при [enableWinBack] == true: 2 мягких Win-back пуша на День 3 и День 7 бездействия
 List<PlannedNotification> buildNotificationPlan({
   required DateTime now,
   required List<TimeOfDay> dailyTimes,
@@ -36,6 +47,7 @@ List<PlannedNotification> buildNotificationPlan({
   required bool isEn,
   required int streakCount,
   required bool enableEveningRescue,
+  bool enableWinBack = false,
 }) {
   final plan = <PlannedNotification>[];
 
@@ -62,6 +74,7 @@ List<PlannedNotification> buildNotificationPlan({
         bigText: reminderBody,
         repeatsDaily: true,
         isRescue: false,
+        payload: kPayloadDailyLesson,
       ),
     );
   }
@@ -125,9 +138,81 @@ List<PlannedNotification> buildNotificationPlan({
         bigText: rescueBigText,
         repeatsDaily: false,
         isRescue: true,
+        payload: kPayloadRescue2Min,
+      ),
+    );
+  }
+
+  if (enableWinBack) {
+    final day3At = DateTime(now.year, now.month, now.day + 3, 19, 0);
+    final day7At = DateTime(now.year, now.month, now.day + 7, 19, 0);
+
+    final day3Title = isEn
+        ? '🐻 Bear misses your workouts'
+        : '🐻 Медведь скучает по твоим тренировкам';
+    final day3Body = isEn
+        ? 'Just 2 minutes for a gentle comeback — ready?'
+        : 'Всего 2 минуты на мягкое возвращение — начнём прямо сейчас?';
+
+    final day7Title = isEn
+        ? '🔥 Start a fresh streak with a quick warm-up'
+        : '🔥 Собери новую серию с короткой разминки';
+    final day7Body = isEn
+        ? 'Zero pressure: one 2-minute session brings your rhythm back.'
+        : 'Без давления: одна 2-минутная зарядка вернёт ритм.';
+
+    plan.add(
+      PlannedNotification(
+        id: kWinBackDay3NotificationId,
+        scheduledAt: day3At,
+        title: day3Title,
+        body: day3Body,
+        bigText: day3Body,
+        repeatsDaily: false,
+        isRescue: false,
+        payload: kPayloadWinBack,
+      ),
+    );
+    plan.add(
+      PlannedNotification(
+        id: kWinBackDay7NotificationId,
+        scheduledAt: day7At,
+        title: day7Title,
+        body: day7Body,
+        bigText: day7Body,
+        repeatsDaily: false,
+        isRescue: false,
+        payload: kPayloadWinBack,
       ),
     );
   }
 
   return plan;
+}
+
+/// Планирует локальное напоминание перед окончанием бесплатного триала (День 5 из 7).
+PlannedNotification buildTrialReminderNotification({
+  required DateTime now,
+  required bool isEn,
+  int trialDays = 7,
+}) {
+  final offsetDays = (trialDays - 2).clamp(1, 30);
+  final scheduledAt = DateTime(now.year, now.month, now.day + offsetDays, 11, 0);
+  final title = isEn
+      ? '⏳ FitStreak Pro trial reminder'
+      : '⏳ Напоминание о пробном периоде FitStreak Pro';
+  final body = isEn
+      ? 'Your $trialDays-day free trial ends in 2 days. Manage or cancel anytime in your store settings.'
+      : 'Через 2 дня закончится $trialDays-дневный триал. Управлять подпиской можно в настройках магазина в любой момент.';
+
+  return PlannedNotification(
+    id: kTrialReminderNotificationId,
+    scheduledAt: scheduledAt,
+    title: title,
+    body: body,
+    bigText: body,
+    repeatsDaily: false,
+    isRescue: false,
+    payload: kPayloadTrialReminder,
+  );
 }

@@ -147,6 +147,7 @@ void _registerNoOpPluginMocks() {
     'vibration',
     'dev.fluttercommunity.plus/wakelock_plus',
     'home_widget',
+    'home_widget/updates',
   ]) {
     messenger.setMockMethodCallHandler(
       MethodChannel(channelName),

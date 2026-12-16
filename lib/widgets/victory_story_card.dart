@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
@@ -465,6 +467,9 @@ class VictoryScreenBody extends StatefulWidget {
   final bool leveledUp;
   final int currentLevel;
   final bool showNoteField;
+  final String? proUpsellCourseTitle;
+  final int? proUpsellRemainingDays;
+  final VoidCallback? onOpenProUpsell;
   final void Function(String note, WorkoutEffort effort) onDone;
 
   const VictoryScreenBody({
@@ -482,6 +487,9 @@ class VictoryScreenBody extends StatefulWidget {
     this.leveledUp = false,
     this.currentLevel = 1,
     this.showNoteField = false,
+    this.proUpsellCourseTitle,
+    this.proUpsellRemainingDays,
+    this.onOpenProUpsell,
     required this.onDone,
   });
 
@@ -589,6 +597,8 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
     }
   }
 
+  static const Set<int> _milestones = {3, 7, 14, 30, 60, 100};
+
   Future<void> _sharePoster() async {
     if (_sharing) return;
     final s = AppStrings.of(context);
@@ -596,6 +606,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
     HapticFeedback.mediumImpact();
 
     if (kIsWeb) {
+      unawaited(AnalyticsService.logVictoryShared(streakCount: widget.streakCount));
       await Share.share(
         s.t(
           'FitStreak: ${widget.title} выполнена! Серия: ${widget.streakCount}',
@@ -622,6 +633,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
       );
       await file.writeAsBytes(bytes, flush: true);
 
+      unawaited(AnalyticsService.logVictoryShared(streakCount: widget.streakCount));
       await Share.shareXFiles(
         [XFile(file.path)],
         text: s.t(
@@ -840,6 +852,57 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
 
               const SizedBox(height: 20),
 
+              if (widget.proUpsellCourseTitle != null &&
+                  widget.onOpenProUpsell != null) ...[
+                _ProCourseDay1UpsellCard(
+                  courseTitle: widget.proUpsellCourseTitle!,
+                  remainingDays: widget.proUpsellRemainingDays ?? 1,
+                  onTap: widget.onOpenProUpsell!,
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              if (_milestones.contains(widget.streakCount)) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.primary.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: c.primary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        size: 16,
+                        color: c.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          s.t(
+                            'Веха: ${widget.streakCount} дн. подряд — сохрани в сторис!',
+                            'Milestone: ${widget.streakCount}-day streak — share to Stories!',
+                          ),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // 3. Главная кнопка шаринга + лёгкая текстовая «Готово»
               ElevatedButton.icon(
                 onPressed: _sharing ? null : _sharePoster,
@@ -926,18 +989,95 @@ class _EffortPill extends StatelessWidget {
                 const Icon(Icons.check_rounded, color: Colors.white, size: 14),
                 const SizedBox(width: 4),
               ],
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: selected ? Colors.white : c.textSecondary,
-                  fontSize: 12.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected ? Colors.white : c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+      );
+  }
+}
+
+class _ProCourseDay1UpsellCard extends StatelessWidget {
+  final String courseTitle;
+  final int remainingDays;
+  final VoidCallback onTap;
+
+  const _ProCourseDay1UpsellCard({
+    required this.courseTitle,
+    required this.remainingDays,
+    required this.onTap,
+  });
+
+  static const Color _proGold = Color(0xFFF5B731);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      borderColor: _proGold.withValues(alpha: 0.55),
+      backgroundColor: _proGold.withValues(alpha: 0.10),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: _proGold.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: const Icon(
+              Icons.workspace_premium_rounded,
+              color: _proGold,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t(
+                    'День 1 в «$courseTitle» пройден!',
+                    'Day 1 of $courseTitle complete!',
+                  ),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.t(
+                    'Открой остальные $remainingDays дн. курса · 7 дней бесплатно',
+                    'Unlock the remaining $remainingDays days · 7 days free',
+                  ),
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.arrow_forward_ios_rounded, size: 15, color: _proGold),
+        ],
       ),
     );
   }

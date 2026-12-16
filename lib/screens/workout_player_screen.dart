@@ -14,6 +14,7 @@ import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
+import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../services/workout_music_service.dart';
 import '../sound/sound_player.dart';
@@ -22,6 +23,7 @@ import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
 import '../widgets/victory_story_card.dart';
+import 'paywall_screen.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -1145,10 +1147,18 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   Widget _buildSummaryScreen() {
     final state = ref.watch(streakProvider);
+    final isPro = ref.watch(subscriptionProvider).isPro;
     final s = AppStrings.of(context);
     final course = widget.catalog.courses
         .where((cr) => cr.lessons.any((l) => l.id == widget.lesson.id))
         .firstOrNull;
+    final lessonIndex = course == null
+        ? -1
+        : course.lessons.indexWhere((l) => l.id == widget.lesson.id);
+    final isProDay1Upsell =
+        course != null && course.isPro && !isPro && lessonIndex == 0;
+    final remainingProDays =
+        course != null ? (course.lessons.length - 1).clamp(1, 365) : 1;
     final regions = MuscleMapAnalyzer.regionsForLesson(
       widget.lesson,
       widget.catalog,
@@ -1172,6 +1182,22 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       activeRegions: regions,
       leveledUp: _leveledUp,
       currentLevel: ref.read(streakProvider.notifier).level,
+      proUpsellCourseTitle: isProDay1Upsell ? course.title : null,
+      proUpsellRemainingDays: isProDay1Upsell ? remainingProDays : null,
+      onOpenProUpsell: isProDay1Upsell
+          ? () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PaywallScreen(
+                    primaryColor: AppColors.primary,
+                    trigger: PaywallTrigger.postProDay1,
+                    courseTitle: course.title,
+                  ),
+                ),
+              );
+            }
+          : null,
       onDone: (_, _) => Navigator.pop(context, true),
     );
   }

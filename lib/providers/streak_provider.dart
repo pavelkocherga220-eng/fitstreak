@@ -985,6 +985,9 @@ class StreakNotifier extends Notifier<StreakState> {
       rarity: current.chestRarity!.name,
       xpReward: current.xpReward,
     ));
+    unawaited(
+      AnalyticsService.logChestOpened(chestType: current.chestRarity!.name),
+    );
     return (gems: gems, leveledUp: leveledUp);
   }
 
@@ -1083,6 +1086,11 @@ class StreakNotifier extends Notifier<StreakState> {
     );
     await saveAll();
     unawaited(BackendService.claimAdReward());
+    unawaited(
+      AnalyticsService.logRewardedAdCompleted(
+        rewardCrystals: logic.rewardedAdCrystals,
+      ),
+    );
     return true;
   }
 
@@ -1200,6 +1208,13 @@ class StreakNotifier extends Notifier<StreakState> {
       reminderTimes: [reminderTime],
     );
     await saveAll();
+    unawaited(
+      AnalyticsService.setUserProperties(
+        goal: completedProfile.goal,
+        level: completedProfile.level,
+        streakMode: completedProfile.streakMode,
+      ),
+    );
   }
 
   // ============================================================

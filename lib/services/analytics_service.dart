@@ -22,7 +22,55 @@ class AnalyticsService {
     }
   }
 
+  static Future<void> setUserProperties({
+    String? goal,
+    String? level,
+    bool? isPro,
+    String? storeChannel,
+    String? streakMode,
+  }) async {
+    if (!_canLog) return;
+    try {
+      final analytics = FirebaseAnalytics.instance;
+      if (goal != null) {
+        await analytics.setUserProperty(name: 'fitness_goal', value: goal);
+      }
+      if (level != null) {
+        await analytics.setUserProperty(name: 'fitness_level', value: level);
+      }
+      if (isPro != null) {
+        await analytics.setUserProperty(
+          name: 'is_pro',
+          value: isPro ? 'true' : 'false',
+        );
+      }
+      if (storeChannel != null) {
+        await analytics.setUserProperty(
+          name: 'store_channel',
+          value: storeChannel,
+        );
+      }
+      if (streakMode != null) {
+        await analytics.setUserProperty(
+          name: 'streak_mode',
+          value: streakMode,
+        );
+      }
+    } catch (e) {
+      debugPrint('Analytics setUserProperties error: $e');
+    }
+  }
+
   static Future<void> logOnboardingStarted() => _log('onboarding_started');
+
+  static Future<void> logOnboardingStepViewed({
+    required int stepIndex,
+    required String stepName,
+  }) =>
+      _log('onboarding_step_viewed', {
+        'step_index': stepIndex,
+        'step_name': stepName,
+      });
 
   static Future<void> logOnboardingCompleted({
     required String goal,
@@ -33,6 +81,24 @@ class AnalyticsService {
         'goal': goal,
         'level': level,
         'daily_minutes': dailyMinutes,
+      });
+
+  static Future<void> logCourseSelected({
+    required String courseId,
+    required bool isProCourse,
+  }) =>
+      _log('course_selected', {
+        'course_id': courseId,
+        'is_pro_course': isProCourse ? 1 : 0,
+      });
+
+  static Future<void> logLessonPreviewViewed({
+    required String lessonId,
+    required bool lockedByPro,
+  }) =>
+      _log('lesson_preview_viewed', {
+        'lesson_id': lessonId,
+        'locked_by_pro': lockedByPro ? 1 : 0,
       });
 
   static Future<void> logLessonStarted({required String lessonId}) =>
@@ -52,8 +118,62 @@ class AnalyticsService {
   static Future<void> logStreakLost({required int lostStreak}) =>
       _log('streak_lost', {'lost_streak': lostStreak});
 
-  static Future<void> logPaywallViewed() => _log('paywall_viewed');
+  static Future<void> logPaywallViewed({
+    String trigger = 'general',
+    String? courseTitle,
+  }) =>
+      _log('paywall_viewed', {
+        'trigger': trigger,
+        if (courseTitle != null && courseTitle.isNotEmpty)
+          'course_title': courseTitle,
+      });
 
-  static Future<void> logSubscriptionStarted({required String planId}) =>
-      _log('subscription_started', {'plan_id': planId});
+  static Future<void> logPaywallPlanSelected({
+    required String planId,
+    required String trigger,
+  }) =>
+      _log('paywall_plan_selected', {
+        'plan_id': planId,
+        'trigger': trigger,
+      });
+
+  static Future<void> logPaywallDismissed({required String trigger}) =>
+      _log('paywall_dismissed', {'trigger': trigger});
+
+  static Future<void> logSubscriptionStarted({
+    required String planId,
+    String trigger = 'general',
+  }) =>
+      _log('subscription_started', {
+        'plan_id': planId,
+        'trigger': trigger,
+      });
+
+  static Future<void> logSubscriptionRestored() => _log('subscription_restored');
+
+  static Future<void> logPurchaseFailed({
+    required String planId,
+    required String reason,
+  }) =>
+      _log('purchase_failed', {
+        'plan_id': planId,
+        'reason': reason.length > 80 ? reason.substring(0, 80) : reason,
+      });
+
+  static Future<void> logTrialReminderScheduled({required int trialDays}) =>
+      _log('trial_reminder_scheduled', {'trial_days': trialDays});
+
+  static Future<void> logNotificationOpened({required String payload}) =>
+      _log('notification_opened', {'payload': payload});
+
+  static Future<void> logHomeWidgetOpened() => _log('home_widget_opened');
+
+  static Future<void> logVictoryShared({required int streakCount}) =>
+      _log('victory_shared', {'streak_count': streakCount});
+
+  static Future<void> logChestOpened({required String chestType}) =>
+      _log('chest_opened', {'chest_type': chestType});
+
+  static Future<void> logRewardedAdCompleted({required int rewardCrystals}) =>
+      _log('rewarded_ad_completed', {'reward_crystals': rewardCrystals});
 }

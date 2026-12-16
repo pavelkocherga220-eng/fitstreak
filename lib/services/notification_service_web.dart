@@ -80,4 +80,12 @@ Future<void> scheduleReminders(
   bool isEn = false,
   int streakCount = 0,
   bool enableEveningRescue = true,
+  bool enableWinBack = true,
 }) async {}
+
+Future<void> scheduleTrialReminder({
+  bool isEn = false,
+  int trialDays = 7,
+}) async {}
+
+Future<void> cancelTrialReminder() async {}

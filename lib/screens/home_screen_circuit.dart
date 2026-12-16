@@ -89,8 +89,10 @@ extension _HomeCircuit on _StreakHomeScreenState {
               await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      const PaywallScreen(primaryColor: AppColors.primary),
+                  builder: (_) => const PaywallScreen(
+                    primaryColor: AppColors.primary,
+                    trigger: PaywallTrigger.customCircuitLimit,
+                  ),
                 ),
               );
               return;

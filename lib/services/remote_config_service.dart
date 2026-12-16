@@ -11,6 +11,11 @@ class RemoteConfigValues {
   final int streakRepairCost;
   final bool rewardedAdsEnabled;
   final String paywallHeadline;
+  final String paywallSubtitle;
+  final int paywallTrialDays;
+  final bool paywallShowLifetime;
+  final bool paywallShowTrialTimeline;
+  final bool winBackEnabled;
 
   const RemoteConfigValues({
     this.freezePrice = 100,
@@ -18,6 +23,11 @@ class RemoteConfigValues {
     this.streakRepairCost = 200,
     this.rewardedAdsEnabled = true,
     this.paywallHeadline = 'FitStreak Pro',
+    this.paywallSubtitle = '',
+    this.paywallTrialDays = 7,
+    this.paywallShowLifetime = true,
+    this.paywallShowTrialTimeline = true,
+    this.winBackEnabled = true,
   });
 
   static const Map<String, Object> defaultsMap = {
@@ -26,6 +36,11 @@ class RemoteConfigValues {
     'streak_repair_cost': 200,
     'rewarded_ads_enabled': true,
     'paywall_headline': 'FitStreak Pro',
+    'paywall_subtitle': '',
+    'paywall_trial_days': 7,
+    'paywall_show_lifetime': true,
+    'paywall_show_trial_timeline': true,
+    'win_back_enabled': true,
   };
 }
 
@@ -64,12 +79,18 @@ class RemoteConfigService {
 
   static void _applyConfig(FirebaseRemoteConfig rc) {
     final headline = rc.getString('paywall_headline').trim();
+    final subtitle = rc.getString('paywall_subtitle').trim();
     _current = RemoteConfigValues(
       freezePrice: rc.getInt('freeze_price').clamp(10, 5000),
       xpBoostPrice: rc.getInt('xp_boost_price').clamp(10, 5000),
       streakRepairCost: rc.getInt('streak_repair_cost').clamp(10, 5000),
       rewardedAdsEnabled: rc.getBool('rewarded_ads_enabled'),
       paywallHeadline: headline.isEmpty ? 'FitStreak Pro' : headline,
+      paywallSubtitle: subtitle,
+      paywallTrialDays: rc.getInt('paywall_trial_days').clamp(0, 30),
+      paywallShowLifetime: rc.getBool('paywall_show_lifetime'),
+      paywallShowTrialTimeline: rc.getBool('paywall_show_trial_timeline'),
+      winBackEnabled: rc.getBool('win_back_enabled'),
     );
   }
 }

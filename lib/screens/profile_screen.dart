@@ -487,7 +487,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const PaywallScreen(primaryColor: AppColors.primary),
+        builder: (_) => const PaywallScreen(
+          primaryColor: AppColors.primary,
+          trigger: PaywallTrigger.profileBanner,
+        ),
       ),
     );
   }

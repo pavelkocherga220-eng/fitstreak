@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
@@ -41,10 +43,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _dailyStreakTarget = 14;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 8, minute: 30);
 
+  static const List<String> _stepNames = [
+    'goal',
+    'level',
+    'streak_mode',
+    'plan_ready_reminder',
+  ];
+
   @override
   void initState() {
     super.initState();
-    AnalyticsService.logOnboardingStarted();
+    unawaited(AnalyticsService.logOnboardingStarted());
+    unawaited(
+      AnalyticsService.logOnboardingStepViewed(
+        stepIndex: 0,
+        stepName: _stepNames[0],
+      ),
+    );
   }
 
   @override
@@ -67,6 +82,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _nextStep() {
     if (_step < _totalSteps - 1) {
       setState(() => _step++);
+      unawaited(
+        AnalyticsService.logOnboardingStepViewed(
+          stepIndex: _step,
+          stepName: _stepNames[_step],
+        ),
+      );
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 240),
@@ -587,6 +608,103 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
+  String _recommendedCourseTitle(AppStrings s) {
+    switch (_currentProfile.recommendedCourseId) {
+      case 'morning_charge':
+        return s.t('Утренний заряд', 'Morning Energy');
+      case 'healthy_back':
+        return s.t('Здоровая спина и осанка', 'Healthy Back & Posture');
+      case 'quiet_cardio':
+        return s.t('Тихое кардио без прыжков', 'Quiet Low-Impact Cardio');
+      case 'starter_habit':
+      default:
+        return s.t('С нуля до привычки', 'Zero to Habit');
+    }
+  }
+
+  Widget _buildPlanReadyCard(AppStrings s, AppThemeColors c) {
+    final cadence = _streakMode == 'weekly'
+        ? s.t(
+            '$_weeklyWorkoutsTarget трен/нед · ~$_dailyMinutes мин',
+            '$_weeklyWorkoutsTarget workouts/wk · ~$_dailyMinutes min',
+          )
+        : s.t(
+            'Цель: $_dailyStreakTarget дн. подряд · ~$_dailyMinutes мин',
+            'Goal: $_dailyStreakTarget-day streak · ~$_dailyMinutes min',
+          );
+
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      borderColor: c.primary.withValues(alpha: 0.45),
+      backgroundColor: c.primary.withValues(alpha: 0.08),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: c.primary.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.auto_awesome_rounded, color: c.primary, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        s.t('Твой персональный план готов', 'Your personal plan is ready'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.success.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        s.t('День 1 бесплатно', 'Day 1 free'),
+                        style: TextStyle(
+                          color: c.success,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${_recommendedCourseTitle(s)} · $cadence',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildReminderStep(AppStrings s, AppThemeColors c) {
     final presets = [
       (label: s.t('Утро', 'Morning'), time: const TimeOfDay(hour: 8, minute: 30)),
@@ -606,7 +724,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               'A gentle cue at your best time keeps you on track',
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          _buildPlanReadyCard(s, c),
+          const SizedBox(height: 14),
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: Column(

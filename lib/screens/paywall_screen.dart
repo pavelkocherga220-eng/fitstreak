@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,18 +8,37 @@ import '../config/legal_config.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
+import '../services/notification_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
 
+/// Контекстная точка входа на экран FitStreak Pro.
+enum PaywallTrigger {
+  general('general'),
+  postFirstWorkout('post_first_workout'),
+  lockedCourseDay('locked_course_day'),
+  postProDay1('post_pro_day1'),
+  customCircuitLimit('custom_circuit_limit'),
+  profileBanner('profile_banner'),
+  homeBanner('home_banner');
+
+  final String analyticsName;
+  const PaywallTrigger(this.analyticsName);
+}
+
 /// Экран подписки FitStreak Pro: Год (7 дней бесплатно), Месяц и Навсегда (Lifetime).
 class PaywallScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
+  final PaywallTrigger trigger;
+  final String? courseTitle;
 
   const PaywallScreen({
     super.key,
     required this.primaryColor,
+    this.trigger = PaywallTrigger.general,
+    this.courseTitle,
   });
 
   @override
@@ -32,7 +53,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   @override
   void initState() {
     super.initState();
-    AnalyticsService.logPaywallViewed();
+    unawaited(
+      AnalyticsService.logPaywallViewed(
+        trigger: widget.trigger.analyticsName,
+        courseTitle: widget.courseTitle,
+      ),
+    );
   }
 
   Future<void> _openUrl(Uri url) async {
@@ -48,7 +74,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final success = await notifier.purchase(_selectedPlan, isEn: s.isEn);
     if (!mounted) return;
     if (success) {
-      AnalyticsService.logSubscriptionStarted(planId: _selectedPlan.id);
+      unawaited(
+        AnalyticsService.logSubscriptionStarted(
+          planId: _selectedPlan.id,
+          trigger: widget.trigger.analyticsName,
+        ),
+      );
+      final trialDays = RemoteConfigService.current.paywallTrialDays;
+      if (_selectedPlan == ProPlan.yearly && trialDays >= 3) {
+        unawaited(scheduleTrialReminder(isEn: s.isEn, trialDays: trialDays));
+        unawaited(
+          AnalyticsService.logTrialReminderScheduled(trialDays: trialDays),
+        );
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -60,6 +98,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       Navigator.pop(context, true);
     } else {
       final err = ref.read(subscriptionProvider).errorMessage;
+      unawaited(
+        AnalyticsService.logPurchaseFailed(
+          planId: _selectedPlan.id,
+          reason: err ?? 'cancelled_or_failed',
+        ),
+      );
       if (err != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(err)),
@@ -75,6 +119,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final restored = await notifier.restorePurchases(isEn: s.isEn);
     if (!mounted) return;
     if (restored) {
+      unawaited(AnalyticsService.logSubscriptionRestored());
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -100,6 +145,80 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           ),
         ),
       );
+    }
+  }
+
+  void _selectPlan(ProPlan plan) {
+    if (_selectedPlan == plan) return;
+    setState(() => _selectedPlan = plan);
+    unawaited(
+      AnalyticsService.logPaywallPlanSelected(
+        planId: plan.id,
+        trigger: widget.trigger.analyticsName,
+      ),
+    );
+  }
+
+  String _headline(AppStrings s, RemoteConfigValues rc) {
+    final title = widget.courseTitle?.trim();
+    switch (widget.trigger) {
+      case PaywallTrigger.postFirstWorkout:
+        return s.t(
+          'Отличный старт! Закрепи ритм с Pro',
+          'Great start! Lock in your habit with Pro',
+        );
+      case PaywallTrigger.lockedCourseDay:
+        return title != null && title.isNotEmpty
+            ? s.t('Открой курс «$title»', 'Unlock “$title”')
+            : s.t('Открой полную программу курса', 'Unlock the full course');
+      case PaywallTrigger.postProDay1:
+        return title != null && title.isNotEmpty
+            ? s.t('День 1 «$title» пройден!', 'Day 1 of “$title” complete!')
+            : s.t('День 1 пройден — открой весь курс', 'Day 1 done — unlock full course');
+      case PaywallTrigger.customCircuitLimit:
+        return s.t('Безлимитные свои круги', 'Unlimited Custom Circuits');
+      case PaywallTrigger.general:
+      case PaywallTrigger.profileBanner:
+      case PaywallTrigger.homeBanner:
+        return rc.paywallHeadline;
+    }
+  }
+
+  String _subtitle(AppStrings s, RemoteConfigValues rc) {
+    if (rc.paywallSubtitle.isNotEmpty &&
+        (widget.trigger == PaywallTrigger.general ||
+            widget.trigger == PaywallTrigger.profileBanner ||
+            widget.trigger == PaywallTrigger.homeBanner)) {
+      return rc.paywallSubtitle;
+    }
+    switch (widget.trigger) {
+      case PaywallTrigger.postFirstWorkout:
+        return s.t(
+          '7 дней бесплатно на все 10 курсов, защиту стрика и безлимитный таймер',
+          '7 days free for all 10 courses, streak freezes & unlimited custom circuits',
+        );
+      case PaywallTrigger.lockedCourseDay:
+        return s.t(
+          'День 1 открыт бесплатно — продолжай весь курс с 7-дневным триалом',
+          'Day 1 is always free — unlock all remaining days with a 7-day free trial',
+        );
+      case PaywallTrigger.postProDay1:
+        return s.t(
+          'Продолжай с Дня 2 и сохраняй прогресс · первые 7 дней бесплатно',
+          'Continue to Day 2 and keep your momentum · first 7 days free',
+        );
+      case PaywallTrigger.customCircuitLimit:
+        return s.t(
+          'Добавляй до 20 упражнений в один круг и открой все курсы',
+          'Build circuits with up to 20 exercises plus full access to all courses',
+        );
+      case PaywallTrigger.general:
+      case PaywallTrigger.profileBanner:
+      case PaywallTrigger.homeBanner:
+        return s.t(
+          'Все курсы, защита стрика и тренировки без ограничений',
+          'All courses, streak protection & unlimited custom circuits',
+        );
     }
   }
 
@@ -139,6 +258,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final sub = ref.watch(subscriptionProvider);
+    final rc = RemoteConfigService.current;
+    final showTimeline = _selectedPlan == ProPlan.yearly &&
+        rc.paywallShowTrialTimeline &&
+        rc.paywallTrialDays > 0;
 
     final benefits = [
       (
@@ -182,7 +305,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         toolbarHeight: 46,
         leading: IconButton(
           icon: Icon(Icons.close_rounded, color: c.textPrimary),
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () {
+            unawaited(
+              AnalyticsService.logPaywallDismissed(
+                trigger: widget.trigger.analyticsName,
+              ),
+            );
+            Navigator.pop(context, false);
+          },
         ),
         actions: [
           TextButton(
@@ -253,21 +383,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                RemoteConfigService.current.paywallHeadline,
+                _headline(s, rc),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 25,
+                  fontSize: 23,
                   fontWeight: FontWeight.w800,
                   color: c.textPrimary,
                   letterSpacing: -0.5,
+                  height: 1.15,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                s.t(
-                  'Все курсы, защита стрика и тренировки без ограничений',
-                  'All courses, streak protection & unlimited custom circuits',
-                ),
+                _subtitle(s, rc),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: c.textSecondary,
@@ -391,8 +519,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               ),
               const SizedBox(height: 10),
 
-              // 3 тарифа: Год (главный), Месяц, Навсегда (Lifetime)
-              for (final plan in ProPlan.values)
+              // 2 главных тарифа (Год с триалом + Месяц) + компактный Lifetime
+              for (final plan in const [ProPlan.yearly, ProPlan.monthly])
                 _PlanCard(
                   plan: plan,
                   priceText: sub.priceFor(plan, s),
@@ -403,7 +531,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ),
                   selected: _selectedPlan == plan,
                   goldAccent: _proGold,
-                  onTap: () => setState(() => _selectedPlan = plan),
+                  onTap: () => _selectPlan(plan),
+                ),
+
+              if (showTimeline) ...[
+                _TrialTimelineCard(
+                  trialDays: rc.paywallTrialDays,
+                  zeroPriceLabel: s.t('0 ₽', '\$0'),
+                  goldAccent: _proGold,
+                ),
+                const SizedBox(height: 8),
+              ],
+
+              if (rc.paywallShowLifetime)
+                _CompactLifetimeTile(
+                  priceText: sub.priceFor(ProPlan.lifetime, s),
+                  selected: _selectedPlan == ProPlan.lifetime,
+                  goldAccent: _proGold,
+                  onTap: () => _selectPlan(ProPlan.lifetime),
                 ),
 
               const SizedBox(height: 6),
@@ -575,6 +720,176 @@ class _PlanCard extends StatelessWidget {
                 color: c.textPrimary,
                 fontWeight: FontWeight.w800,
                 fontSize: 14.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrialTimelineCard extends StatelessWidget {
+  final int trialDays;
+  final String zeroPriceLabel;
+  final Color goldAccent;
+
+  const _TrialTimelineCard({
+    required this.trialDays,
+    required this.zeroPriceLabel,
+    required this.goldAccent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final reminderDay = (trialDays - 2).clamp(1, trialDays);
+
+    final steps = [
+      (
+        icon: Icons.lock_open_rounded,
+        title: s.t('Сегодня', 'Today'),
+        subtitle: zeroPriceLabel,
+        accent: c.success,
+      ),
+      (
+        icon: Icons.notifications_active_outlined,
+        title: s.t('День $reminderDay', 'Day $reminderDay'),
+        subtitle: s.t('Напомним', 'Reminder'),
+        accent: goldAccent,
+      ),
+      (
+        icon: Icons.autorenew_rounded,
+        title: s.t('День $trialDays', 'Day $trialDays'),
+        subtitle: s.t('Продление', 'Renewal'),
+        accent: c.primary,
+      ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: c.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < steps.length; i++) ...[
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(steps[i].icon, size: 14, color: steps[i].accent),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          steps[i].title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          steps[i].subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (i < steps.length - 1)
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: c.textMuted,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactLifetimeTile extends StatelessWidget {
+  final String priceText;
+  final bool selected;
+  final Color goldAccent;
+  final VoidCallback onTap;
+
+  const _CompactLifetimeTile({
+    required this.priceText,
+    required this.selected,
+    required this.goldAccent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AppCard(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        borderColor: selected ? goldAccent : c.border,
+        backgroundColor: selected
+            ? goldAccent.withValues(alpha: 0.10)
+            : c.surface,
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              color: selected ? goldAccent : c.textMuted,
+              size: 19,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              ProPlan.lifetime.localizedTitle(s),
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                s.t('· разовая покупка без подписок', '· one-time, no renewal'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 11.5,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              priceText,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
               ),
             ),
           ],

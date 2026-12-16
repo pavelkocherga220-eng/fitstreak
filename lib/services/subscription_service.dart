@@ -11,6 +11,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../providers/streak_provider.dart';
+import 'analytics_service.dart';
 import 'billing_adapter.dart';
 import 'error_reporter.dart';
 import 'storage_service.dart';
@@ -236,6 +237,12 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     );
     if (changed) {
       await _writeCachedPro(active);
+      unawaited(
+        AnalyticsService.setUserProperties(
+          isPro: active,
+          storeChannel: StoreConfig.channel,
+        ),
+      );
     }
     _syncProPerks(active);
   }

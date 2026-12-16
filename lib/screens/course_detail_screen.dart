@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../models/course.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
@@ -77,6 +79,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
   void _setActiveCourse(AppStrings s) {
     HapticFeedback.mediumImpact();
     ref.read(streakProvider.notifier).setActiveCourse(widget.course.id);
+    unawaited(
+      AnalyticsService.logCourseSelected(
+        courseId: widget.course.id,
+        isProCourse: widget.course.isPro,
+      ),
+    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

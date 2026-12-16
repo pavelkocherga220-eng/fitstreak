@@ -121,6 +121,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
       MaterialPageRoute(
         builder: (_) => const PaywallScreen(
           primaryColor: AppColors.primary,
+          trigger: PaywallTrigger.homeBanner,
         ),
       ),
     );

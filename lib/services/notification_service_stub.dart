@@ -1,12 +1,15 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:flutter/material.dart';
 
 import '../logic/notification_plan.dart';
+import 'deep_link_service.dart';
+import 'remote_config_service.dart';
 
-final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+final FlutterLocalNotificationsPlugin _localNotifications =
+    FlutterLocalNotificationsPlugin();
 
 Future<void> initNotifications({bool requestPermission = true}) async {
   try {
@@ -21,7 +24,24 @@ Future<void> initNotifications({bool requestPermission = true}) async {
     const InitializationSettings initializationSettings =
         InitializationSettings(android: initializationSettingsAndroid);
 
-    await _localNotifications.initialize(initializationSettings);
+    await _localNotifications.initialize(
+      initializationSettings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        final payload = response.payload;
+        if (payload != null && payload.isNotEmpty) {
+          DeepLinkService.emit(payload);
+        }
+      },
+    );
+
+    final launchDetails =
+        await _localNotifications.getNotificationAppLaunchDetails();
+    final launchPayload = launchDetails?.notificationResponse?.payload;
+    if ((launchDetails?.didNotificationLaunchApp ?? false) &&
+        launchPayload != null &&
+        launchPayload.isNotEmpty) {
+      DeepLinkService.emit(launchPayload);
+    }
 
     final androidImplementation = _localNotifications
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -136,10 +156,17 @@ Future<void> scheduleReminders(
   bool isEn = false,
   int streakCount = 0,
   bool enableEveningRescue = true,
+  bool enableWinBack = true,
 }) async {
   try {
-    // Отменяем старые запланированные уведомления
-    await _localNotifications.cancelAll();
+    // Отменяем только ежедневные, спасательные и win-back уведомления,
+    // не затирая активное напоминание о триале (kTrialReminderNotificationId = 710).
+    for (var i = 0; i < 20; i++) {
+      await _localNotifications.cancel(i);
+    }
+    await _localNotifications.cancel(kStreakRescueNotificationId);
+    await _localNotifications.cancel(kWinBackDay3NotificationId);
+    await _localNotifications.cancel(kWinBackDay7NotificationId);
 
     // Используем inexactAllowWhileIdle — разрешение SCHEDULE_EXACT_ALARM не требуется
     // и не вызывает отказ на модерации Google Play для фитнес-приложений.
@@ -149,6 +176,8 @@ Future<void> scheduleReminders(
         : 'Напоминания о тренировках';
 
     final now = tz.TZDateTime.now(tz.local);
+    final allowWinBack =
+        enableWinBack && RemoteConfigService.current.winBackEnabled;
     final plan = buildNotificationPlan(
       now: now,
       dailyTimes: times,
@@ -156,6 +185,7 @@ Future<void> scheduleReminders(
       isEn: isEn,
       streakCount: streakCount,
       enableEveningRescue: enableEveningRescue,
+      enableWinBack: allowWinBack,
     );
 
     for (final item in plan) {
@@ -195,6 +225,7 @@ Future<void> scheduleReminders(
         item.body,
         scheduledDate,
         NotificationDetails(android: androidDetails),
+        payload: item.payload,
         androidScheduleMode: scheduleMode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
@@ -202,10 +233,71 @@ Future<void> scheduleReminders(
             item.repeatsDaily ? DateTimeComponents.time : null,
       );
       debugPrint(
-        'Запланировано уведомление #${item.id} на ${item.scheduledAt.hour}:${item.scheduledAt.minute} (rescue=${item.isRescue}, $scheduleMode)',
+        'Запланировано уведомление #${item.id} на ${item.scheduledAt.hour}:${item.scheduledAt.minute} (rescue=${item.isRescue}, payload=${item.payload}, $scheduleMode)',
       );
     }
   } catch (e) {
     debugPrint('Ошибка планирования уведомлений: $e');
+  }
+}
+
+/// Планирует локальное напоминание на День 5 триала (за 2 дня до первого списания).
+Future<void> scheduleTrialReminder({
+  bool isEn = false,
+  int trialDays = 7,
+}) async {
+  if (trialDays < 3) return;
+  try {
+    await _localNotifications.cancel(kTrialReminderNotificationId);
+    final now = tz.TZDateTime.now(tz.local);
+    final item = buildTrialReminderNotification(
+      now: now,
+      isEn: isEn,
+      trialDays: trialDays,
+    );
+    final scheduledDate = tz.TZDateTime(
+      tz.local,
+      item.scheduledAt.year,
+      item.scheduledAt.month,
+      item.scheduledAt.day,
+      item.scheduledAt.hour,
+      item.scheduledAt.minute,
+    );
+    final channelDescription = isEn
+        ? 'Workout reminders'
+        : 'Напоминания о тренировках';
+    final androidDetails = AndroidNotificationDetails(
+      'fitstreak_channel',
+      'FitStreak Reminders',
+      channelDescription: channelDescription,
+      importance: Importance.max,
+      priority: Priority.high,
+      styleInformation: BigTextStyleInformation(
+        item.bigText,
+        contentTitle: item.title,
+        summaryText: 'FitStreak Pro',
+      ),
+    );
+    await _localNotifications.zonedSchedule(
+      item.id,
+      item.title,
+      item.body,
+      scheduledDate,
+      NotificationDetails(android: androidDetails),
+      payload: item.payload,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  } catch (e) {
+    debugPrint('Ошибка планирования напоминания о триале: $e');
+  }
+}
+
+Future<void> cancelTrialReminder() async {
+  try {
+    await _localNotifications.cancel(kTrialReminderNotificationId);
+  } catch (e) {
+    debugPrint('Ошибка отмены напоминания о триале: $e');
   }
 }

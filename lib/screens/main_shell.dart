@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
 
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
@@ -8,6 +12,8 @@ import '../models/app_theme.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/analytics_service.dart';
+import '../services/deep_link_service.dart';
 import '../services/storage_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
@@ -42,12 +48,81 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _tabIndex = 0;
+  StreamSubscription<String>? _deepLinkSub;
+  StreamSubscription<Uri?>? _homeWidgetSub;
 
   @override
   void initState() {
     super.initState();
-    if (widget.autoStartIntroWorkout) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _launchIntroLesson());
+    _deepLinkSub = DeepLinkService.stream.listen(_handleDeepLinkPayload);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pending = DeepLinkService.consumePending();
+      if (pending != null) {
+        _handleDeepLinkPayload(pending);
+      } else if (widget.autoStartIntroWorkout) {
+        _launchIntroLesson();
+      }
+      unawaited(_initHomeWidget());
+    });
+  }
+
+  Future<void> _initHomeWidget() async {
+    if (kIsWeb) return;
+    try {
+      final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      if (!mounted) return;
+      if (uri != null) {
+        _handleHomeWidgetUri(uri);
+      }
+      _homeWidgetSub ??= HomeWidget.widgetClicked.listen(
+        (clickedUri) {
+          if (!mounted) return;
+          _handleHomeWidgetUri(clickedUri);
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Плагин home_widget не зарегистрирован в тестовом окружении.
+    }
+  }
+
+  @override
+  void dispose() {
+    _deepLinkSub?.cancel();
+    _homeWidgetSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleHomeWidgetUri(Uri? uri) {
+    if (!mounted) return;
+    unawaited(AnalyticsService.logHomeWidgetOpened());
+    final host = uri?.host.toLowerCase() ?? '';
+    if (host == 'rescue' || host == 'workout') {
+      unawaited(_launchIntroLesson());
+    } else {
+      _selectTab(0);
+    }
+  }
+
+  void _handleDeepLinkPayload(String payload) {
+    if (!mounted) return;
+    unawaited(AnalyticsService.logNotificationOpened(payload: payload));
+    switch (payload) {
+      case kPayloadRescue2Min:
+      case kPayloadWinBack:
+        unawaited(_launchIntroLesson());
+        break;
+      case kPayloadTrialReminder:
+        _selectTab(4);
+        break;
+      case kPayloadHomeWidget:
+        unawaited(AnalyticsService.logHomeWidgetOpened());
+        _selectTab(0);
+        break;
+      case kPayloadDailyLesson:
+      default:
+        _selectTab(0);
+        break;
     }
   }
 
@@ -90,7 +165,10 @@ class _MainShellState extends ConsumerState<MainShell> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const PaywallScreen(primaryColor: AppColors.primary),
+        builder: (_) => const PaywallScreen(
+          primaryColor: AppColors.primary,
+          trigger: PaywallTrigger.postFirstWorkout,
+        ),
       ),
     );
   }

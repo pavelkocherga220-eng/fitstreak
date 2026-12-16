@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,7 @@ import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
+import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/tactile_button.dart';
@@ -45,6 +48,17 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
   bool _unlockedNow = false;
 
   bool get _isLocked => widget.lockedByPro && !_unlockedNow;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      AnalyticsService.logLessonPreviewViewed(
+        lessonId: widget.lesson.id,
+        lockedByPro: widget.lockedByPro,
+      ),
+    );
+  }
 
   String _effectiveExerciseId(int index) =>
       _simplifiedOverrides[index] ?? widget.lesson.steps[index].exerciseId;
@@ -90,8 +104,10 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => const PaywallScreen(
+        builder: (_) => PaywallScreen(
           primaryColor: AppColors.primary,
+          trigger: PaywallTrigger.lockedCourseDay,
+          courseTitle: widget.courseTitle,
         ),
       ),
     );
