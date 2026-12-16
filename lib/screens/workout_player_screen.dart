@@ -72,6 +72,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   bool _isPreparing = true;
   bool _isPaused = false;
   bool _isCompleted = false;
+  bool _finishing = false;
   bool _isMuted = false;
   int _prepareLeft = 5;
 
@@ -85,6 +86,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   int _earnedXp = 0;
   bool _leveledUp = false;
   bool _skippedAnyStep = false;
+  int _skippedWorkSteps = 0;
 
   @override
   void initState() {
@@ -437,8 +439,10 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   }
 
   void _advanceStep({bool skipped = false}) {
+    if (_isCompleted || _finishing) return;
     if (skipped && _currentStep != null && !_currentStep!.isRest) {
       _skippedAnyStep = true;
+      _skippedWorkSteps++;
     }
     if (_idx >= _queue.length - 1) {
       _finishLesson(completedAll: true);
@@ -616,7 +620,8 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   }
 
   Future<void> _finishLesson({required bool completedAll}) async {
-    if (_isCompleted) return;
+    if (_isCompleted || _finishing) return;
+    _finishing = true;
     _timer?.cancel();
     _ringController.stop();
     VoiceService.instance.stop();
@@ -627,9 +632,18 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       } catch (_) {}
     }
 
-    final seconds = completedAll
-        ? widget.lesson.estimatedSeconds
-        : _elapsedSeconds;
+    if (!_isPaused && _segmentStart != null) {
+      _accumulatedWorkMs += DateTime.now()
+          .difference(_segmentStart!)
+          .inMilliseconds;
+      _segmentStart = null;
+    }
+
+    final seconds = _elapsedSeconds;
+    final skippedMajority = _skippedWorkSteps * 2 > _totalWorkSteps;
+    final tooShortWithSkips = _skippedAnyStep && seconds < 10;
+    final isValidLessonCompletion =
+        completedAll && !skippedMajority && !tooShortWithSkips;
 
     if (!completedAll && seconds < 10) {
       if (mounted) Navigator.pop(context, false);
@@ -646,10 +660,12 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       AppStrings.of(context)
           .t('Урок: ${widget.lesson.title}', 'Lesson: ${widget.lesson.title}'),
       type: widget.lesson.workoutType,
-      isLesson: true,
+      isLesson: isValidLessonCompletion,
       skippedAnyStep: _skippedAnyStep,
     );
-    notifier.markLessonCompleted(widget.lesson.id);
+    if (isValidLessonCompletion) {
+      notifier.markLessonCompleted(widget.lesson.id);
+    }
     AnalyticsService.logLessonCompleted(
       lessonId: widget.lesson.id,
       seconds: seconds,

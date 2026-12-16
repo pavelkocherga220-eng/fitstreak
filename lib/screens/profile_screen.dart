@@ -64,7 +64,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.initState();
     _userStream = Firebase.apps.isNotEmpty
         ? AuthService().userStream
-        : Stream<User?>.value(null);
+        : Stream<User?>.value(null).asBroadcastStream();
   }
 
   String _initials(String name) {

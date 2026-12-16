@@ -205,71 +205,81 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
   Widget _buildChestStage(AppStrings s, AppThemeColors c) {
     final isOpening = _phase == _ChestPhase.opening;
 
-    return GestureDetector(
-      key: const ValueKey('chest_stage'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _startOpening,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            s.t(_cfg.tierRu, _cfg.tierEn),
-            style: TextStyle(
-              color: _cfg.glowColor,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.6,
+    return Semantics(
+      button: true,
+      enabled: !isOpening,
+      label: isOpening
+          ? s.t('Открываем сундук', 'Opening chest')
+          : s.t(
+              '${_cfg.tierRu}. Сундук разблокирован. Нажмите, чтобы открыть',
+              '${_cfg.tierEn}. Chest unlocked. Tap to open',
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            isOpening
-                ? s.t('Открываем...', 'Opening...')
-                : s.t('Сундук разблокирован', 'Chest Unlocked'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
+      child: GestureDetector(
+        key: const ValueKey('chest_stage'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _startOpening,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              s.t(_cfg.tierRu, _cfg.tierEn),
+              style: TextStyle(
+                color: _cfg.glowColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.6,
+              ),
             ),
-          ),
-          const SizedBox(height: 36),
-          SizedBox(
-            width: 280,
-            height: 280,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_pulseCtrl, _openCtrl]),
-              builder: (context, _) {
-                return CustomPaint(
-                  painter: _ChestScenePainter(
-                    rarity: widget.rarity,
-                    cfg: _cfg,
-                    pulse: _pulseCtrl.value,
-                    openT: _openCtrl.value,
-                    isOpening: isOpening,
-                  ),
-                );
-              },
+            const SizedBox(height: 8),
+            Text(
+              isOpening
+                  ? s.t('Открываем...', 'Opening...')
+                  : s.t('Сундук разблокирован', 'Chest Unlocked'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
             ),
-          ),
-          const SizedBox(height: 36),
-          Text(
-            isOpening ? '' : s.t('Нажмите, чтобы открыть', 'Tap to Open'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
+            const SizedBox(height: 36),
+            SizedBox(
+              width: 280,
+              height: 280,
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_pulseCtrl, _openCtrl]),
+                builder: (context, _) {
+                  return CustomPaint(
+                    painter: _ChestScenePainter(
+                      rarity: widget.rarity,
+                      cfg: _cfg,
+                      pulse: _pulseCtrl.value,
+                      openT: _openCtrl.value,
+                      isOpening: isOpening,
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            isOpening ? '' : s.t('Заберите вашу награду', 'Unlock your reward'),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
-              fontSize: 13,
+            const SizedBox(height: 36),
+            Text(
+              isOpening ? '' : s.t('Нажмите, чтобы открыть', 'Tap to Open'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            Text(
+              isOpening ? '' : s.t('Заберите вашу награду', 'Unlock your reward'),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
@@ -43,19 +45,31 @@ class RemoteConfigService {
         ),
       );
       await rc.setDefaults(RemoteConfigValues.defaultsMap);
-      await rc.fetchAndActivate();
+      await rc.activate();
+      _applyConfig(rc);
 
-      _current = RemoteConfigValues(
-        freezePrice: rc.getInt('freeze_price').clamp(10, 5000),
-        xpBoostPrice: rc.getInt('xp_boost_price').clamp(10, 5000),
-        streakRepairCost: rc.getInt('streak_repair_cost').clamp(10, 5000),
-        rewardedAdsEnabled: rc.getBool('rewarded_ads_enabled'),
-        paywallHeadline: rc.getString('paywall_headline').trim().isEmpty
-            ? 'FitStreak Pro'
-            : rc.getString('paywall_headline').trim(),
+      // Fetch updated config in the background so startup is never blocked
+      // by poor or offline connectivity.
+      unawaited(
+        rc.fetchAndActivate().then((activated) {
+          if (activated) _applyConfig(rc);
+        }).catchError((Object e) {
+          debugPrint('RemoteConfig background fetch error: $e');
+        }),
       );
     } catch (e) {
       debugPrint('RemoteConfig init error: $e');
     }
+  }
+
+  static void _applyConfig(FirebaseRemoteConfig rc) {
+    final headline = rc.getString('paywall_headline').trim();
+    _current = RemoteConfigValues(
+      freezePrice: rc.getInt('freeze_price').clamp(10, 5000),
+      xpBoostPrice: rc.getInt('xp_boost_price').clamp(10, 5000),
+      streakRepairCost: rc.getInt('streak_repair_cost').clamp(10, 5000),
+      rewardedAdsEnabled: rc.getBool('rewarded_ads_enabled'),
+      paywallHeadline: headline.isEmpty ? 'FitStreak Pro' : headline,
+    );
   }
 }

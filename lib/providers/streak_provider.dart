@@ -51,8 +51,9 @@ class StreakNotifier extends Notifier<StreakState> {
   bool get loadFailed => _loadFailed;
 
   // Завершается, когда первичная загрузка из Hive закончилась (успешно или нет)
+  bool _loadStarted = false;
   final Completer<void> _ready = Completer<void>();
-  Future<void> get ready => _ready.future;
+  Future<void> get ready => _loadStarted ? _ready.future : Future.value();
 
   void _setLoadFailed(bool value) {
     _loadFailed = value;
@@ -113,6 +114,7 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   Future<void> _loadData() async {
+    _loadStarted = true;
     try {
       await _loadDataImpl();
     } catch (e) {
@@ -130,8 +132,8 @@ class StreakNotifier extends Notifier<StreakState> {
     if (raw == null) {
       // Первый запуск — дефолтное состояние, всё ок
       _setLoadFailed(false);
-      processGapIfNeeded();
-      generateDailyQuests();
+      await _processGapIfNeeded(unlockedSave: true);
+      await _generateDailyQuests(unlockedSave: true);
       return;
     }
 
@@ -149,8 +151,8 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     _checkWeekReset();
-    processGapIfNeeded();
-    generateDailyQuests();
+    await _processGapIfNeeded(unlockedSave: true);
+    await _generateDailyQuests(unlockedSave: true);
   }
 
   /// Вызывается из home_screen при возврате приложения (AppLifecycleState.resumed)
@@ -180,10 +182,8 @@ class StreakNotifier extends Notifier<StreakState> {
   Timer? _cloudTimer;
   static const _cloudDelay = Duration(seconds: 2);
 
-  /// Локально сохраняем сразу, в облако — не чаще раза в пару секунд:
-  /// серия быстрых изменений даёт одну запись в Firestore.
-  /// [cloud] = false — только локально (например, выбор типа тренировки).
-  Future<void> saveAll({bool cloud = true}) async {
+  /// Сохраняет состояние без ожидания [_ready] (используется внутри [_loadDataImpl]).
+  Future<void> _saveAllUnlocked({bool cloud = true}) async {
     // Защита: если парсинг при старте упал — не перезаписываем данные
     if (_loadFailed) {
       debugPrint(
@@ -199,6 +199,16 @@ class StreakNotifier extends Notifier<StreakState> {
     _cloudTimer = Timer(_cloudDelay, () {
       _pushToCloud();
     });
+  }
+
+  /// Локально сохраняем сразу, в облако — не чаще раза в пару секунд:
+  /// серия быстрых изменений даёт одну запись в Firestore.
+  /// [cloud] = false — только локально (например, выбор типа тренировки).
+  Future<void> saveAll({bool cloud = true}) async {
+    if (_loadStarted && !_ready.isCompleted) {
+      await ready;
+    }
+    await _saveAllUnlocked(cloud: cloud);
   }
 
   /// Немедленно отправляет отложенные изменения (вызывать при сворачивании
@@ -468,6 +478,10 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void processGapIfNeeded() {
+    unawaited(_processGapIfNeeded());
+  }
+
+  Future<void> _processGapIfNeeded({bool unlockedSave = false}) async {
     if (state.lastCompletionDate == null) return;
 
     DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
@@ -512,11 +526,19 @@ class StreakNotifier extends Notifier<StreakState> {
         streakLostAt:
             (gap.streakLost && prevStreak > 0) ? DateTime.now() : state.streakLostAt,
       );
-      saveAll();
+      if (unlockedSave) {
+        await _saveAllUnlocked();
+      } else {
+        await saveAll();
+      }
     } else if (state.lastGapProcessedDate == null ||
         !dateOnly(state.lastGapProcessedDate!).isAtSameMomentAs(today)) {
       state = state.copyWith(lastGapProcessedDate: today);
-      saveAll();
+      if (unlockedSave) {
+        await _saveAllUnlocked();
+      } else {
+        await saveAll();
+      }
     }
   }
 
@@ -538,6 +560,13 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void generateDailyQuests({bool syncCloud = true}) {
+    unawaited(_generateDailyQuests(syncCloud: syncCloud));
+  }
+
+  Future<void> _generateDailyQuests({
+    bool syncCloud = true,
+    bool unlockedSave = false,
+  }) async {
     final now = DateTime.now();
     final todayStr = '${now.year}-${now.month}-${now.day}';
     if (state.questDate == todayStr && state.dailyQuests.length == 3) return;
@@ -594,7 +623,11 @@ class StreakNotifier extends Notifier<StreakState> {
       xp: state.xp + autoXp,
       weeklyXp: state.weeklyXp + autoXp,
     );
-    saveAll(cloud: syncCloud);
+    if (unlockedSave) {
+      await _saveAllUnlocked(cloud: syncCloud);
+    } else {
+      await saveAll(cloud: syncCloud);
+    }
   }
 
   void evaluateQuests({
@@ -918,28 +951,35 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   Future<({int gems, bool leveledUp})> openChest(DailyQuest quest) async {
-    if (quest.chestRarity == null || quest.isRewardClaimed) {
+    final current = state.dailyQuests
+        .where((q) => q.id == quest.id)
+        .firstOrNull;
+    if (current == null ||
+        !current.isCompleted ||
+        current.chestRarity == null ||
+        current.isRewardClaimed) {
       return (gems: 0, leveledUp: false);
     }
 
     final oldLevel = level;
-    final gems = _rollGems(quest.chestRarity!);
+    final gems = _rollGems(current.chestRarity!);
     final updatedQuests = state.dailyQuests
-        .map((q) => q.id == quest.id ? q.copyWith(isRewardClaimed: true) : q)
+        .map((q) => q.id == current.id ? q.copyWith(isRewardClaimed: true) : q)
         .toList();
 
     state = state.copyWith(
         dailyQuests: updatedQuests,
         crystals: state.crystals + gems,
-        xp: state.xp + quest.xpReward,
-        weeklyXp: state.weeklyXp + quest.xpReward);
+        xp: state.xp + current.xpReward,
+        weeklyXp: state.weeklyXp + current.xpReward);
+    final leveledUp = level > oldLevel;
     await saveAll();
     unawaited(BackendService.claimQuestChest(
-      questId: quest.id,
-      rarity: quest.chestRarity!.name,
-      xpReward: quest.xpReward,
+      questId: current.id,
+      rarity: current.chestRarity!.name,
+      xpReward: current.xpReward,
     ));
-    return (gems: gems, leveledUp: level > oldLevel);
+    return (gems: gems, leveledUp: leveledUp);
   }
 
   Future<bool> buyItem(String itemId) async {
@@ -1007,6 +1047,8 @@ class StreakNotifier extends Notifier<StreakState> {
 
   /// Начисляет +2 заморозки стрика подписчикам FitStreak Pro один раз в календарный месяц.
   Future<bool> grantMonthlyProFreezesIfNeeded({DateTime? now}) async {
+    await ready;
+    if (_loadFailed) return false;
     final currentMonth = goal_logic.monthKey(now ?? DateTime.now());
     try {
       final box = await StorageService.open();
@@ -1158,20 +1200,21 @@ class StreakNotifier extends Notifier<StreakState> {
 
   Future<void> updateGoalConfig(GoalConfig nextConfig) async {
     final prevMode = state.goalConfig.streakMode;
+    final modeChanged = prevMode != nextConfig.streakMode;
     var nextStreak = state.streakCount;
-    if (prevMode != nextConfig.streakMode &&
-        nextConfig.streakMode == StreakMode.weekly &&
-        nextStreak == 0) {
-      nextStreak = goal_logic.computeWeeklyGoalStreak(
-        state.sessions,
-        nextConfig,
-        DateTime.now(),
-      );
+    if (modeChanged) {
+      final now = DateTime.now();
+      nextStreak = nextConfig.streakMode == StreakMode.weekly
+          ? goal_logic.computeWeeklyGoalStreak(state.sessions, nextConfig, now)
+          : goal_logic.computeDailyStreakFromSessions(state.sessions, now);
     }
     state = state.copyWith(
       goalConfig: nextConfig,
       streakCount: nextStreak,
-      maxStreak: nextStreak > state.maxStreak ? nextStreak : state.maxStreak,
+      clearLastGapProcessedDate: modeChanged,
+      maxStreak: modeChanged
+          ? state.maxStreak
+          : (nextStreak > state.maxStreak ? nextStreak : state.maxStreak),
       userProfile: state.userProfile.copyWith(
         streakMode: nextConfig.streakMode.id,
         weeklyWorkoutsTarget: nextConfig.weeklyWorkoutsTarget,
@@ -1362,12 +1405,14 @@ class StreakNotifier extends Notifier<StreakState> {
     );
   }
 
-  Future<void> importJson(String jsonString) async {
+  Future<bool> importJson(String jsonString) async {
+    await ready;
+    if (_loadFailed) return false;
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final imported = StreakState.fromJson(data); // бросит исключение до изменения state
     state = mergeSafeImport(state, imported);
-    _setLoadFailed(false); // импорт — осознанное восстановление, разблокируем сохранение
     _checkWeekReset();
     await saveAll();
+    return true;
   }
 }

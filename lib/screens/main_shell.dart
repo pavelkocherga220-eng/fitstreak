@@ -194,11 +194,19 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
     if (raw == null || !mounted) return;
     try {
-      await ref.read(streakProvider.notifier).importJson(raw);
+      final ok = await ref.read(streakProvider.notifier).importJson(raw);
+      if (!mounted) return;
       messenger.showSnackBar(
-        SnackBar(content: Text(s.t('Данные восстановлены', 'Data restored'))),
+        SnackBar(
+          content: Text(
+            ok
+                ? s.t('Данные восстановлены', 'Data restored')
+                : s.t('Ошибка импорта', 'Import failed'),
+          ),
+        ),
       );
     } catch (_) {
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text(s.t('Ошибка импорта', 'Import failed'))),
       );

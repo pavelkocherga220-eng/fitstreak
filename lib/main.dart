@@ -113,7 +113,7 @@ void main() async {
       debugPrint('Firebase init failed: $e');
     }
     try {
-      await initNotifications();
+      await initNotifications(requestPermission: false);
     } catch (e) {
       debugPrint('Notifications init failed: $e');
     }
@@ -199,6 +199,9 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         .read(streakProvider.notifier)
         .completeOnboarding(profile: profile, reminderTime: reminderTime);
     try {
+      if (!kIsWeb) {
+        await requestNotificationPermission();
+      }
       await scheduleReminders([reminderTime]);
     } catch (e) {
       debugPrint('scheduleReminders onboarding error: $e');

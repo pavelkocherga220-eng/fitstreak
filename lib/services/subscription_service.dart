@@ -1,17 +1,23 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../providers/streak_provider.dart';
+import 'error_reporter.dart';
+import 'storage_service.dart';
 
 enum ProPlan {
   yearly('fitstreak_pro_yearly'),
   monthly('fitstreak_pro_monthly'),
   lifetime('fitstreak_pro_lifetime');
+
+  static const int yearlyDiscountPercent = 53;
 
   final String id;
   const ProPlan(this.id);
@@ -31,8 +37,8 @@ enum ProPlan {
     switch (this) {
       case ProPlan.yearly:
         return s.t(
-          '~141 ₽/мес · 7 дней бесплатно · −53%',
-          '~\$2.92/mo · 7 days free · Save 63%',
+          '~141 ₽/мес · 7 дней бесплатно · −$yearlyDiscountPercent%',
+          '~\$2.92/mo · 7 days free · Save $yearlyDiscountPercent%',
         );
       case ProPlan.monthly:
         return s.t(
@@ -118,10 +124,87 @@ final subscriptionProvider =
 
 class SubscriptionNotifier extends Notifier<SubscriptionState> {
   static const String entitlementId = 'pro';
+  static const String cachedProKey = 'subscription_is_pro';
   static const String _androidApiKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
 
+  bool _listenerRegistered = false;
+
   @override
-  SubscriptionState build() => const SubscriptionState();
+  SubscriptionState build() => SubscriptionState(isPro: _readCachedProSync());
+
+  /// Selects the exact RevenueCat package matching [plan] without falling back
+  /// to an unrelated plan.
+  @visibleForTesting
+  static Package? selectPackageForPlan(ProPlan plan, Offering current) {
+    switch (plan) {
+      case ProPlan.yearly:
+        return current.annual;
+      case ProPlan.monthly:
+        return current.monthly;
+      case ProPlan.lifetime:
+        return current.lifetime;
+    }
+  }
+
+  /// Returns `true` when [error] represents user-initiated purchase cancellation.
+  @visibleForTesting
+  static bool isPurchaseCancelled(Object error) {
+    if (error is! PlatformException) return false;
+    try {
+      final codeIndex = int.tryParse(error.code);
+      if (codeIndex == null || codeIndex < 0) return false;
+      return PurchasesErrorHelper.getErrorCode(error) ==
+          PurchasesErrorCode.purchaseCancelledError;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _readCachedProSync() {
+    try {
+      if (Hive.isBoxOpen(StorageService.boxName)) {
+        final box = Hive.box<dynamic>(StorageService.boxName);
+        return (box.get(cachedProKey) as bool?) ?? false;
+      }
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier._readCachedProSync',
+      );
+    }
+    return false;
+  }
+
+  @visibleForTesting
+  Future<void> loadCachedProStatus() async {
+    try {
+      final box = await StorageService.open();
+      final cached = (box.get(cachedProKey) as bool?) ?? false;
+      if (cached != state.isPro) {
+        state = state.copyWith(isPro: cached);
+      }
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier.loadCachedProStatus',
+      );
+    }
+  }
+
+  Future<void> _writeCachedPro(bool isPro) async {
+    try {
+      final box = await StorageService.open();
+      await box.put(cachedProKey, isPro);
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier._writeCachedPro',
+      );
+    }
+  }
 
   void _syncProPerks(bool isPro) {
     if (!isPro) return;
@@ -130,14 +213,55 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     );
   }
 
+  bool _applyCustomerInfo(CustomerInfo info, {bool stopLoading = false}) {
+    final active = info.entitlements.active.containsKey(entitlementId);
+    state = state.copyWith(
+      isPro: active,
+      isLoading: stopLoading ? false : state.isLoading,
+    );
+    unawaited(_writeCachedPro(active));
+    _syncProPerks(active);
+    return active;
+  }
+
+  void _onCustomerInfoUpdate(CustomerInfo info) {
+    _applyCustomerInfo(info);
+  }
+
   Future<void> init() async {
-    if (kIsWeb || StoreConfig.isRuStore || _androidApiKey.isEmpty) return;
+    if (!state.isConfigured) {
+      await loadCachedProStatus();
+    }
+    if (kIsWeb || !StoreConfig.isGooglePlay || _androidApiKey.isEmpty) return;
     try {
-      await Purchases.configure(PurchasesConfiguration(_androidApiKey));
-      state = state.copyWith(isConfigured: true);
+      if (!state.isConfigured) {
+        await Purchases.configure(PurchasesConfiguration(_androidApiKey));
+        state = state.copyWith(isConfigured: true);
+      }
+      if (!_listenerRegistered) {
+        Purchases.addCustomerInfoUpdateListener(_onCustomerInfoUpdate);
+        _listenerRegistered = true;
+      }
       await Future.wait([refreshStatus(), _loadOfferings()]);
-    } catch (e) {
-      debugPrint('RevenueCat init error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'SubscriptionNotifier.init');
+    }
+  }
+
+  /// Syncs the authenticated Firebase user with RevenueCat (`logIn` when
+  /// non-empty, `logOut` when `null`). Safely no-ops if SDK is unconfigured.
+  Future<void> syncUser(String? firebaseUid) async {
+    if (kIsWeb || !state.isConfigured) return;
+    try {
+      if (firebaseUid != null && firebaseUid.isNotEmpty) {
+        final result = await Purchases.logIn(firebaseUid);
+        _applyCustomerInfo(result.customerInfo);
+      } else if (firebaseUid == null) {
+        final info = await Purchases.logOut();
+        _applyCustomerInfo(info);
+      }
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'SubscriptionNotifier.syncUser');
     }
   }
 
@@ -152,8 +276,12 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
         monthlyPrice: current.monthly?.storeProduct.priceString,
         lifetimePrice: current.lifetime?.storeProduct.priceString,
       );
-    } catch (e) {
-      debugPrint('RevenueCat offerings error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier._loadOfferings',
+      );
     }
   }
 
@@ -161,25 +289,33 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     if (!state.isConfigured || kIsWeb) return;
     try {
       final info = await Purchases.getCustomerInfo();
-      final active = info.entitlements.active.containsKey(entitlementId);
-      state = state.copyWith(isPro: active);
-      _syncProPerks(active);
-    } catch (e) {
-      debugPrint('RevenueCat refresh error: $e');
+      _applyCustomerInfo(info);
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier.refreshStatus',
+      );
     }
   }
 
   Future<bool> purchase(ProPlan plan, {bool isEn = false}) async {
     if (kIsWeb || !state.isConfigured) {
-      state = state.copyWith(
-        errorMessage: StoreConfig.isRuStore
-            ? (isEn
-                  ? 'RuStore payments will become available once billing is activated in RuStore Console.'
-                  : 'Оплата через RuStore станет доступна после активации биллинга в консоли RuStore.')
-            : (isEn
-                  ? 'Purchases are available in the ${StoreConfig.storeName} release build.'
-                  : 'Оплата доступна в релизной сборке из ${StoreConfig.storeName}.'),
-      );
+      final String msg;
+      if (StoreConfig.isRuStore) {
+        msg = isEn
+            ? 'RuStore payments will become available once billing is activated in RuStore Console.'
+            : 'Оплата через RuStore станет доступна после активации биллинга в консоли RuStore.';
+      } else if (StoreConfig.isGooglePlay) {
+        msg = isEn
+            ? 'Purchases are available in the Google Play release build.'
+            : 'Оплата доступна в релизной сборке из Google Play.';
+      } else {
+        msg = isEn
+            ? 'FitStreak Pro subscriptions are coming soon to this version.'
+            : 'Подписка FitStreak Pro скоро станет доступна в этой версии.';
+      }
+      state = state.copyWith(errorMessage: msg);
       return false;
     }
 
@@ -197,41 +333,44 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
         return false;
       }
 
-      Package? targetPackage;
-      switch (plan) {
-        case ProPlan.yearly:
-          targetPackage = current.annual;
-        case ProPlan.monthly:
-          targetPackage = current.monthly;
-        case ProPlan.lifetime:
-          targetPackage = current.lifetime;
-      }
-      targetPackage ??= current.availablePackages.isNotEmpty
-          ? current.availablePackages.first
-          : null;
+      final targetPackage = selectPackageForPlan(plan, current);
 
       if (targetPackage == null) {
         state = state.copyWith(
           isLoading: false,
           errorMessage: isEn
-              ? 'Subscription package not found in Google Play.'
-              : 'Не найден пакет подписки в Google Play.',
+              ? 'Selected subscription plan is not available in Google Play.'
+              : 'Выбранный тариф не найден в Google Play.',
         );
         return false;
       }
 
       final info = await Purchases.purchasePackage(targetPackage);
-      final active = info.entitlements.active.containsKey(entitlementId);
-      state = state.copyWith(isPro: active, isLoading: false);
-      _syncProPerks(active);
-      return active;
-    } catch (e) {
-      debugPrint('RevenueCat purchase error: $e');
+      return _applyCustomerInfo(info, stopLoading: true);
+    } on PlatformException catch (e, stack) {
+      if (isPurchaseCancelled(e)) {
+        state = state.copyWith(isLoading: false, clearError: true);
+        return false;
+      }
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier.purchase(${e.code})',
+      );
       state = state.copyWith(
         isLoading: false,
         errorMessage: isEn
-            ? 'Purchase was cancelled or did not complete.'
-            : 'Покупка отменена или не завершена.',
+            ? 'Could not complete purchase. Please try again.'
+            : 'Не удалось завершить покупку. Попробуйте ещё раз.',
+      );
+      return false;
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'SubscriptionNotifier.purchase');
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: isEn
+            ? 'Could not complete purchase. Please try again.'
+            : 'Не удалось завершить покупку. Попробуйте ещё раз.',
       );
       return false;
     }
@@ -250,12 +389,13 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final info = await Purchases.restorePurchases();
-      final active = info.entitlements.active.containsKey(entitlementId);
-      state = state.copyWith(isPro: active, isLoading: false);
-      _syncProPerks(active);
-      return active;
-    } catch (e) {
-      debugPrint('RevenueCat restore error: $e');
+      return _applyCustomerInfo(info, stopLoading: true);
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'SubscriptionNotifier.restorePurchases',
+      );
       state = state.copyWith(
         isLoading: false,
         errorMessage: isEn

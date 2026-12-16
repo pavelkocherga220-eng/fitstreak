@@ -86,7 +86,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     if (!mounted) return;
     await _rescheduleReminders();
     _showAutoClaimed();
-    _checkSmartReminder();
   }
 
   void _showAutoClaimed() {
@@ -137,25 +136,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
         await _rescheduleReminders();
         _showAutoClaimed();
       }();
-    }
-  }
-
-  void _checkSmartReminder() {
-    if (!mounted) return;
-    final state = ref.read(streakProvider);
-    final now = DateTime.now();
-    final currentMinutes = now.hour * 60 + now.minute;
-
-    for (final time in state.reminderTimes) {
-      final targetMinutes = time.hour * 60 + time.minute;
-      if (currentMinutes >= targetMinutes &&
-          !_isSameDay(state.lastCompletionDate, now)) {
-        showNotification(
-          'FitStreak',
-          'Time for a quick workout to keep your streak alive.',
-        );
-        break;
-      }
     }
   }
 

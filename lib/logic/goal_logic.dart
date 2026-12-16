@@ -384,8 +384,8 @@ GoalAdaptationSuggestion? evaluateGoalAdaptation(
     final latest = sessions
         .map((s) => s.date)
         .reduce((a, b) => a.isAfter(b) ? a : b);
-    final today = DateTime(now.year, now.month, now.day);
-    final latestDay = DateTime(latest.year, latest.month, latest.day);
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final latestDay = DateTime.utc(latest.year, latest.month, latest.day);
     final idleDays = today.difference(latestDay).inDays;
 
     final hadOlderHistory = sessions.any((s) => s.date.isBefore(curMon));

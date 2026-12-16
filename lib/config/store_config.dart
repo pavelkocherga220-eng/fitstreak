@@ -1,5 +1,5 @@
-/// Конфигурация целевого магазина приложений (Google Play или RuStore).
-/// Задаётся при сборке через --dart-define=STORE_CHANNEL=google_play|rustore.
+/// Конфигурация целевого магазина приложений.
+/// Задаётся при сборке через --dart-define=STORE_CHANNEL=google_play|rustore|appgallery|amazon|direct.
 class StoreConfig {
   StoreConfig._();
 
@@ -9,10 +9,23 @@ class StoreConfig {
   );
 
   static bool get isRuStore => channel.toLowerCase() == 'rustore';
-  static bool get isGooglePlay => !isRuStore;
+  static bool get isGooglePlay => channel.toLowerCase() == 'google_play';
 
-  static String get storeName => isRuStore ? 'RuStore' : 'Google Play';
+  static String get storeName {
+    switch (channel.toLowerCase()) {
+      case 'rustore':
+        return 'RuStore';
+      case 'appgallery':
+        return 'AppGallery';
+      case 'amazon':
+        return 'Amazon Appstore';
+      case 'direct':
+        return 'FitStreak';
+      default:
+        return 'Google Play';
+    }
+  }
 
-  /// В RuStore-сборке Google AdMob отключён (не обслуживается в РФ).
-  static bool get adsSupported => !isRuStore;
+  /// Google AdMob включён только в Google Play сборке.
+  static bool get adsSupported => isGooglePlay;
 }

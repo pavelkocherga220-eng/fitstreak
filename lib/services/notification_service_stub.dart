@@ -8,7 +8,7 @@ import '../logic/streak_logic.dart' as logic;
 
 final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
 
-Future<void> initNotifications() async {
+Future<void> initNotifications({bool requestPermission = true}) async {
   try {
     // Инициализация часовых поясов
     tz.initializeTimeZones();
@@ -27,8 +27,10 @@ Future<void> initNotifications() async {
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
 
     if (androidImplementation != null) {
-      // Запрашиваем разрешение на уведомления (Android 13+)
-      await androidImplementation.requestNotificationsPermission();
+      if (requestPermission) {
+        // Запрашиваем разрешение на уведомления (Android 13+)
+        await androidImplementation.requestNotificationsPermission();
+      }
 
       // Создаем канал для уведомлений
       const AndroidNotificationChannel channel = AndroidNotificationChannel(
@@ -42,6 +44,16 @@ Future<void> initNotifications() async {
     }
   } catch (e) {
     debugPrint('Ошибка инициализации уведомлений: $e');
+  }
+}
+
+Future<void> requestNotificationPermission() async {
+  try {
+    final androidImplementation = _localNotifications
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await androidImplementation?.requestNotificationsPermission();
+  } catch (e) {
+    debugPrint('Ошибка запроса разрешения уведомлений: $e');
   }
 }
 
@@ -66,6 +78,7 @@ void showNotification(String title, String body) async {
 Future<void> scheduleReminders(
   List<TimeOfDay> times, {
   bool skipToday = false,
+  bool isEn = false,
 }) async {
   try {
     // Отменяем старые запланированные уведомления
@@ -74,6 +87,13 @@ Future<void> scheduleReminders(
     // Используем inexactAllowWhileIdle — разрешение SCHEDULE_EXACT_ALARM не требуется
     // и не вызывает отказ на модерации Google Play для фитнес-приложений.
     const scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
+    final title = isEn ? '🔥 FitStreak' : '🔥 FitStreak';
+    final body = isEn
+        ? "Don't forget your workout! Your streak is waiting."
+        : 'Не забудь про тренировку! Твой стрик ждет.';
+    final channelDescription = isEn
+        ? 'Workout reminders'
+        : 'Напоминания о тренировках';
 
     for (int i = 0; i < times.length; i++) {
       final time = times[i];
@@ -95,14 +115,14 @@ Future<void> scheduleReminders(
 
       await _localNotifications.zonedSchedule(
         i,
-        '🔥 FitStreak',
-        'Не забудь про тренировку! Твой стрик ждет.',
+        title,
+        body,
         scheduledDate,
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             'fitstreak_channel',
             'FitStreak Reminders',
-            channelDescription: 'Напоминания о тренировках',
+            channelDescription: channelDescription,
             importance: Importance.max,
             priority: Priority.high,
           ),

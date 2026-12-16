@@ -10,6 +10,12 @@ enum DeleteAccountResult {
   failed,
 }
 
+enum _ReauthOutcome {
+  success,
+  cancelled,
+  failed,
+}
+
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
@@ -45,12 +51,25 @@ class AuthService {
   }
 
   /// Удаляет облачные данные пользователя в Firestore и сам аккаунт Firebase Auth.
-  /// При необходимости повторной авторизации запрашивает повторный вход через Google.
+  /// При необходимости повторной авторизации сначала подтверждает вход через Google,
+  /// чтобы отмена или сбой повторной авторизации не удалили данные пользователя.
   Future<DeleteAccountResult> deleteAccount() async {
     final user = _auth.currentUser;
     if (user == null) return DeleteAccountResult.failed;
 
     final uid = user.uid;
+    final isGoogleUser = user.providerData
+        .any((p) => p.providerId == GoogleAuthProvider.PROVIDER_ID);
+
+    if (isGoogleUser) {
+      final reauth = await _reauthenticateWithGoogle(user);
+      if (reauth == _ReauthOutcome.cancelled) {
+        return DeleteAccountResult.cancelled;
+      }
+      if (reauth == _ReauthOutcome.failed) {
+        return DeleteAccountResult.failed;
+      }
+    }
 
     try {
       await _deleteCloudData(uid);
@@ -59,17 +78,8 @@ class AuthService {
       return DeleteAccountResult.success;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'requires-recent-login') {
-        final reauthed = await _reauthenticateWithGoogle(user);
-        if (!reauthed) return DeleteAccountResult.cancelled;
-        try {
-          await _deleteCloudData(uid);
-          await user.delete();
-          await _safeGoogleDisconnect();
-          return DeleteAccountResult.success;
-        } catch (retryError) {
-          debugPrint('Ошибка удаления аккаунта после повторного входа: $retryError');
-          return DeleteAccountResult.failed;
-        }
+        debugPrint('FirebaseAuth requires-recent-login: ${e.message}');
+        return DeleteAccountResult.requiresRecentLogin;
       }
       debugPrint('FirebaseAuth delete error (${e.code}): ${e.message}');
       return DeleteAccountResult.failed;
@@ -93,20 +103,20 @@ class AuthService {
     }
   }
 
-  Future<bool> _reauthenticateWithGoogle(User user) async {
+  Future<_ReauthOutcome> _reauthenticateWithGoogle(User user) async {
     try {
       final googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return false;
+      if (googleUser == null) return _ReauthOutcome.cancelled;
       final googleAuth = await googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
       await user.reauthenticateWithCredential(credential);
-      return true;
+      return _ReauthOutcome.success;
     } catch (e) {
       debugPrint('Re-auth error: $e');
-      return false;
+      return _ReauthOutcome.failed;
     }
   }
 

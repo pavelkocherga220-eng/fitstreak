@@ -65,3 +65,6 @@ project.zip
 notebook_exports/
 # Android release signing secrets
 **/key.properties
+
+# Local store upload bundles
+release_uploads/

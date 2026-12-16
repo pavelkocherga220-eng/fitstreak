@@ -94,6 +94,7 @@ class StreakState {
     DateTime? lastCompletionDate,
     bool clearLastCompletionDate = false,
     DateTime? lastGapProcessedDate,
+    bool clearLastGapProcessedDate = false,
     int? todayWorkoutsCount,
     int? totalWorkoutsCompleted,
     int? totalSecondsSpent,
@@ -133,7 +134,7 @@ class StreakState {
       maxStreak: maxStreak ?? this.maxStreak,
       streakFreezes: streakFreezes ?? this.streakFreezes,
       lastCompletionDate: clearLastCompletionDate ? null : (lastCompletionDate ?? this.lastCompletionDate),
-      lastGapProcessedDate: lastGapProcessedDate ?? this.lastGapProcessedDate,
+      lastGapProcessedDate: clearLastGapProcessedDate ? null : (lastGapProcessedDate ?? this.lastGapProcessedDate),
       todayWorkoutsCount: todayWorkoutsCount ?? this.todayWorkoutsCount,
       totalWorkoutsCompleted: totalWorkoutsCompleted ?? this.totalWorkoutsCompleted,
       totalSecondsSpent: totalSecondsSpent ?? this.totalSecondsSpent,
@@ -170,6 +171,7 @@ class StreakState {
   }
 
   Map<String, dynamic> toJson() => {
+        'schema_version': 1,
         'streak_count': streakCount,
         'max_streak': maxStreak,
         'streak_freezes': streakFreezes,
@@ -209,93 +211,158 @@ class StreakState {
         'workout_type_counts': workoutTypeCounts,
       };
 
+  static List<T> _parseItems<T>(
+    dynamic raw,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    if (raw is! List) return const [];
+    final result = <T>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      try {
+        result.add(parse(Map<String, dynamic>.from(item)));
+      } catch (_) {
+        // Skip malformed item instead of failing the entire state load.
+      }
+    }
+    return result;
+  }
+
+  static int? _asInt(dynamic v) => v is num ? v.toInt() : null;
+
+  static Set<String> _parseStringSet(dynamic raw) {
+    if (raw is! List) return const {};
+    return raw.where((e) => e != null).map((e) => e.toString()).toSet();
+  }
+
   factory StreakState.fromJson(Map<String, dynamic> data) {
     // Логика миграции старых напоминаний
-    List<TimeOfDay> reminderTimes;
-    final list = (data['reminder_times'] as List?) ?? [];
-    if (list.isNotEmpty) {
-      reminderTimes = list
-          .map((e) => TimeOfDay(hour: e['hour'], minute: e['minute']))
-          .toList();
+    final parsedReminders = <TimeOfDay>[];
+    final rawReminders = data['reminder_times'];
+    if (rawReminders is List) {
+      for (final e in rawReminders) {
+        if (e is! Map) continue;
+        try {
+          final h = _asInt(e['hour']);
+          final m = _asInt(e['minute']);
+          if (h != null && m != null && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+            parsedReminders.add(TimeOfDay(hour: h, minute: m));
+          }
+        } catch (_) {}
+      }
+    }
+    final List<TimeOfDay> reminderTimes;
+    if (parsedReminders.isNotEmpty) {
+      reminderTimes = parsedReminders;
     } else {
-      final h = (data['reminder_hour'] as num?)?.toInt();
-      final m = (data['reminder_minute'] as num?)?.toInt();
-      reminderTimes = (h != null && m != null)
+      final h = _asInt(data['reminder_hour']);
+      final m = _asInt(data['reminder_minute']);
+      reminderTimes = (h != null &&
+              m != null &&
+              h >= 0 &&
+              h <= 23 &&
+              m >= 0 &&
+              m <= 59)
           ? [TimeOfDay(hour: h, minute: m)]
           : const [TimeOfDay(hour: 19, minute: 30)];
     }
 
+    final parsedCircuit =
+        _parseItems(data['custom_circuit'], CustomInterval.fromJson);
+
+    final plannedWorkouts = <int, String>{};
+    if (data['planned_workouts'] is Map) {
+      for (final entry in (data['planned_workouts'] as Map).entries) {
+        final k = int.tryParse(entry.key.toString());
+        if (k != null && entry.value != null) {
+          plannedWorkouts[k] = entry.value.toString();
+        }
+      }
+    }
+
+    final workoutTypeCounts = <String, int>{};
+    if (data['workout_type_counts'] is Map) {
+      for (final entry in (data['workout_type_counts'] as Map).entries) {
+        final v = _asInt(entry.value);
+        if (v != null && entry.key != null) {
+          workoutTypeCounts[entry.key.toString()] = v;
+        }
+      }
+    }
+
+    UserProfile userProfile = const UserProfile();
+    if (data['user_profile'] is Map) {
+      try {
+        userProfile = UserProfile.fromJson(
+          Map<String, dynamic>.from(data['user_profile'] as Map),
+        );
+      } catch (_) {}
+    }
+
+    GoalConfig goalConfig = const GoalConfig();
+    if (data['goal_config'] is Map) {
+      try {
+        goalConfig = GoalConfig.fromJson(
+          Map<String, dynamic>.from(data['goal_config'] as Map),
+        );
+      } catch (_) {}
+    }
+
     return StreakState(
-      streakCount: ((data['streak_count'] as num?)?.toInt() ?? 0).clamp(0, 10000),
-      maxStreak: ((data['max_streak'] as num?)?.toInt() ?? 0).clamp(0, 10000),
-      streakFreezes: ((data['streak_freezes'] as num?)?.toInt() ?? 1).clamp(0, 99),
+      streakCount: (_asInt(data['streak_count']) ?? 0).clamp(0, 10000),
+      maxStreak: (_asInt(data['max_streak']) ?? 0).clamp(0, 10000),
+      streakFreezes: (_asInt(data['streak_freezes']) ?? 1).clamp(0, 99),
       lastCompletionDate: data['last_completion_date'] != null
-          ? DateTime.tryParse(data['last_completion_date'])
+          ? DateTime.tryParse(data['last_completion_date'].toString())
           : null,
       lastGapProcessedDate: data['last_gap_processed_date'] != null
-          ? DateTime.tryParse(data['last_gap_processed_date'])
+          ? DateTime.tryParse(data['last_gap_processed_date'].toString())
           : null,
-      todayWorkoutsCount: ((data['today_workouts_count'] as num?)?.toInt() ?? 0).clamp(0, 100),
-      totalWorkoutsCompleted: ((data['total_workouts_completed'] as num?)?.toInt() ?? 0).clamp(0, 100000),
-      totalSecondsSpent: ((data['total_seconds_spent'] as num?)?.toInt() ?? 0).clamp(0, 100000000),
-      xp: ((data['xp'] as num?)?.toInt() ?? 0).clamp(0, 10000000),
-      crystals: ((data['crystals'] as num?)?.toInt() ?? 0).clamp(0, 1000000),
-      weeklyXp: ((data['weekly_xp'] as num?)?.toInt() ?? 0).clamp(0, 1000000),
+      todayWorkoutsCount: (_asInt(data['today_workouts_count']) ?? 0).clamp(0, 100),
+      totalWorkoutsCompleted: (_asInt(data['total_workouts_completed']) ?? 0).clamp(0, 100000),
+      totalSecondsSpent: (_asInt(data['total_seconds_spent']) ?? 0).clamp(0, 100000000),
+      xp: (_asInt(data['xp']) ?? 0).clamp(0, 10000000),
+      crystals: (_asInt(data['crystals']) ?? 0).clamp(0, 1000000),
+      weeklyXp: (_asInt(data['weekly_xp']) ?? 0).clamp(0, 1000000),
       weekStartDate: data['week_start_date'] != null
-          ? DateTime.tryParse(data['week_start_date'])
+          ? DateTime.tryParse(data['week_start_date'].toString())
           : null,
-      hasXpBoost: data['has_xp_boost'] as bool? ?? false,
+      hasXpBoost: data['has_xp_boost'] is bool ? data['has_xp_boost'] as bool : false,
       reminderTimes: reminderTimes,
-      questDate: (data['quest_date'] as String?) ?? '',
-      dailyQuests: ((data['daily_quests'] as List?) ?? [])
-          .map((e) => DailyQuest.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
-      selectedWorkoutType: (data['selected_workout_type'] as String?) ?? 'Силовая',
-      customCircuit: () {
-        final list = ((data['custom_circuit'] as List?) ?? [])
-            .map((e) => CustomInterval.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-        return list.isEmpty ? CustomInterval.defaults : list;
-      }(),
-      customLaps: ((data['custom_laps'] as num?)?.toInt() ?? 1).clamp(1, 20),
-      sessions: ((data['sessions'] as List?) ?? [])
-          .map((e) => WorkoutSession.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
-      notes: ((data['notes'] as List?) ?? [])
-          .map((e) => WorkoutNote.fromJson(Map<String, dynamic>.from(e)))
-          .toList(),
-      plannedWorkouts: ((data['planned_workouts'] as Map?) ?? {})
-          .map((k, v) => MapEntry(int.parse(k.toString()), v.toString())),
-      customWorkoutTypes: ((data['custom_workout_types'] as List?) ?? [])
-          .map((e) => e.toString())
-          .toSet(),
-      unlockedAchievements: ((data['unlocked_achievements'] as List?) ?? [])
-          .map((e) => e.toString())
-          .toSet(),
-      regularUnlocked: ((data['regular_achievements'] as List?) ?? [])
-          .map((e) => e.toString())
-          .toSet(),
-      workoutTypeCounts: ((data['workout_type_counts'] as Map?) ?? {})
-          .map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
-      userName: (data['user_name'] as String?) ?? 'Атлет',
-      avatarIndex: (data['avatar_index'] as num?)?.toInt() ?? 0,
-      activeCourseId: (data['active_course_id'] as String?) ?? 'starter_habit',
-      completedLessonIds: ((data['completed_lesson_ids'] as List?) ?? [])
-          .map((e) => e.toString())
-          .toSet(),
-      userProfile: data['user_profile'] is Map
-          ? UserProfile.fromJson(
-              Map<String, dynamic>.from(data['user_profile'] as Map),
-            )
-          : const UserProfile(),
-      leagueDivision: (data['league_division'] as String?) ?? 'bronze',
-      lostStreakCount: ((data['lost_streak_count'] as num?)?.toInt() ?? 0).clamp(0, 10000),
+      questDate: data['quest_date'] is String ? data['quest_date'] as String : '',
+      dailyQuests: _parseItems(data['daily_quests'], DailyQuest.fromJson),
+      selectedWorkoutType: data['selected_workout_type'] is String
+          ? data['selected_workout_type'] as String
+          : 'Силовая',
+      customCircuit:
+          parsedCircuit.isEmpty ? CustomInterval.defaults : parsedCircuit,
+      customLaps: (_asInt(data['custom_laps']) ?? 1).clamp(1, 20),
+      sessions: _parseItems(data['sessions'], WorkoutSession.fromJson),
+      notes: _parseItems(data['notes'], WorkoutNote.fromJson),
+      plannedWorkouts: plannedWorkouts,
+      customWorkoutTypes: _parseStringSet(data['custom_workout_types']),
+      unlockedAchievements: _parseStringSet(data['unlocked_achievements']),
+      regularUnlocked: _parseStringSet(data['regular_achievements']),
+      workoutTypeCounts: workoutTypeCounts,
+      userName: data['user_name'] is String ? data['user_name'] as String : 'Атлет',
+      avatarIndex: (_asInt(data['avatar_index']) ?? 0).clamp(0, 20),
+      activeCourseId: data['active_course_id'] is String
+          ? data['active_course_id'] as String
+          : 'starter_habit',
+      completedLessonIds: _parseStringSet(data['completed_lesson_ids']),
+      userProfile: userProfile,
+      leagueDivision: data['league_division'] is String
+          ? data['league_division'] as String
+          : 'bronze',
+      lostStreakCount: (_asInt(data['lost_streak_count']) ?? 0).clamp(0, 10000),
       streakLostAt: data['streak_lost_at'] != null
           ? DateTime.tryParse(data['streak_lost_at'].toString())
           : null,
-      adRewardsDate: (data['ad_rewards_date'] as String?) ?? '',
-      adRewardsCount: ((data['ad_rewards_count'] as num?)?.toInt() ?? 0).clamp(0, 10),
-      goalConfig: data['goal_config'] is Map ? GoalConfig.fromJson(Map<String, dynamic>.from(data['goal_config'] as Map)) : const GoalConfig(),
+      adRewardsDate: data['ad_rewards_date'] is String
+          ? data['ad_rewards_date'] as String
+          : '',
+      adRewardsCount: (_asInt(data['ad_rewards_count']) ?? 0).clamp(0, 10),
+      goalConfig: goalConfig,
     );
   }
 }

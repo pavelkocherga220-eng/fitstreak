@@ -32,13 +32,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     setState(() => _loadingAd = true);
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final streakNotifier = ref.read(streakProvider.notifier);
     try {
       final earned = await AdService.showRewardedAd();
+      // Claim reward even if user navigated away while the ad was playing.
+      final credited = earned ? await streakNotifier.claimAdReward() : false;
       if (!mounted) return;
       if (earned) {
-        final credited = await ref
-            .read(streakProvider.notifier)
-            .claimAdReward();
         if (credited) {
           messenger.showSnackBar(
             SnackBar(
