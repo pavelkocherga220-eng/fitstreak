@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +14,8 @@ import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
+import '../services/error_reporter.dart';
+import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
 import '../theme/app_theme.dart';
 import 'goals_screen.dart';
@@ -44,7 +46,8 @@ class MainShell extends ConsumerStatefulWidget {
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends ConsumerState<MainShell> {
+class _MainShellState extends ConsumerState<MainShell>
+    with WidgetsBindingObserver {
   int _tabIndex = 0;
   StreamSubscription<String>? _deepLinkSub;
   StreamSubscription<Uri?>? _homeWidgetSub;
@@ -52,7 +55,9 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _deepLinkSub = DeepLinkService.stream.listen(_handleDeepLinkPayload);
+    unawaited(_onAppStart());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = DeepLinkService.consumePending();
       if (pending != null) {
@@ -62,6 +67,74 @@ class _MainShellState extends ConsumerState<MainShell> {
       }
       unawaited(_initHomeWidget());
     });
+  }
+
+  static bool _isSameDay(DateTime? a, DateTime? b) {
+    if (a == null || b == null) return false;
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  Future<void> _onAppStart() async {
+    await ref.read(streakProvider.notifier).ready;
+    if (!mounted) return;
+    await _rescheduleReminders();
+    _showAutoClaimed();
+  }
+
+  Future<void> _onAppResumed() async {
+    await ref.read(streakProvider.notifier).reloadState();
+    if (!mounted) return;
+    await _rescheduleReminders();
+    _showAutoClaimed();
+  }
+
+  void _showAutoClaimed() {
+    if (!mounted) return;
+    final r = ref.read(streakProvider.notifier).takeAutoClaimed();
+    if (r == null) return;
+    final s = AppStrings.of(context);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          s.t(
+            'Неоткрытые сундуки засчитаны: +${r.gems}, +${r.xp} XP',
+            'Unclaimed chests collected: +${r.gems}, +${r.xp} XP',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _rescheduleReminders() async {
+    if (!mounted || kIsWeb) return;
+    final state = ref.read(streakProvider);
+    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
+    final isEn =
+        (ref.read(localeProvider)?.languageCode ??
+            PlatformDispatcher.instance.locale.languageCode) ==
+        'en';
+    try {
+      await scheduleReminders(
+        state.reminderTimes,
+        skipToday: doneToday,
+        isEn: isEn,
+        streakCount: state.streakCount,
+        enableEveningRescue: state.streakRescueNotificationsEnabled,
+      );
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(ref.read(streakProvider.notifier).flushCloud());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_onAppResumed());
+    }
   }
 
   Future<void> _initHomeWidget() async {
@@ -86,6 +159,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _deepLinkSub?.cancel();
     _homeWidgetSub?.cancel();
     super.dispose();
@@ -142,8 +216,8 @@ class _MainShellState extends ConsumerState<MainShell> {
       if (completed == true && mounted) {
         await maybeShowPostFirstWorkoutPaywall(context, ref);
       }
-    } catch (e) {
-      debugPrint('launchIntroLesson error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'MainShell._launchIntroLesson');
     }
   }
 

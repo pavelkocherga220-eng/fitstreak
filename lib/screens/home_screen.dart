@@ -15,7 +15,6 @@ import '../models/streak_state.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
-import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
@@ -35,11 +34,6 @@ part 'home_screen_sheets.dart';
 part 'home_screen_data.dart';
 part 'home_screen_helpers.dart';
 part 'home_screen_circuit.dart';
-
-bool _isSameDay(DateTime? a, DateTime? b) {
-  if (a == null || b == null) return false;
-  return a.year == b.year && a.month == b.month && a.day == b.day;
-}
 
 String _pluralRu(int count, String one, String few, String many) {
   final mod10 = count % 10;
@@ -71,8 +65,7 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
   ConsumerState<StreakHomeScreen> createState() => _StreakHomeScreenState();
 }
 
-class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
-    with WidgetsBindingObserver {
+class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
   bool _isWorkoutActive = false;
   String _workoutMode = 'Классический';
   int _intervalWorkTime = 30;
@@ -84,9 +77,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     VoiceService.instance.load();
-    _onAppStart();
     if (widget.autoStartIntroWorkout) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _startIntroTwoMinuteWorkout();
@@ -94,72 +85,10 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
     }
   }
 
-  Future<void> _onAppStart() async {
-    await ref.read(streakProvider.notifier).ready;
-    if (!mounted) return;
-    await _rescheduleReminders();
-    _showAutoClaimed();
-  }
-
-  void _showAutoClaimed() {
-    if (!mounted) return;
-    final r = ref.read(streakProvider.notifier).takeAutoClaimed();
-    if (r == null) return;
-    final s = AppStrings.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          s.t(
-            'Неоткрытые сундуки засчитаны: +${r.gems}, +${r.xp} XP',
-            'Unclaimed chests collected: +${r.gems}, +${r.xp} XP',
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _rescheduleReminders() async {
-    if (!mounted) return;
-    final state = ref.read(streakProvider);
-    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
-    final isEn =
-        (ref.read(localeProvider)?.languageCode ??
-            PlatformDispatcher.instance.locale.languageCode) ==
-        'en';
-    try {
-      await scheduleReminders(
-        state.reminderTimes,
-        skipToday: doneToday,
-        isEn: isEn,
-        streakCount: state.streakCount,
-        enableEveningRescue: state.streakRescueNotificationsEnabled,
-      );
-    } catch (e) {
-      debugPrint('scheduleReminders error: $e');
-    }
-  }
-
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     VoiceService.instance.stop();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      ref.read(streakProvider.notifier).flushCloud();
-    }
-    if (state == AppLifecycleState.resumed) {
-      () async {
-        await ref.read(streakProvider.notifier).reloadState();
-        await _rescheduleReminders();
-        _showAutoClaimed();
-      }();
-    }
   }
 
   List<IntervalPhase> _buildPhasesForMode() {

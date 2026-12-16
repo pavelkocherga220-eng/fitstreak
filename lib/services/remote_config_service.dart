@@ -2,7 +2,9 @@ import 'dart:async' show unawaited;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'error_reporter.dart';
 
 /// Типизированные параметры, управляемые удалённо через Firebase Remote Config.
 class RemoteConfigValues {
@@ -68,12 +70,16 @@ class RemoteConfigService {
       unawaited(
         rc.fetchAndActivate().then((activated) {
           if (activated) _applyConfig(rc);
-        }).catchError((Object e) {
-          debugPrint('RemoteConfig background fetch error: $e');
+        }).catchError((Object e, StackTrace stack) {
+          ErrorReporter.record(
+            e,
+            stack,
+            reason: 'RemoteConfigService.backgroundFetch',
+          );
         }),
       );
-    } catch (e) {
-      debugPrint('RemoteConfig init error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'RemoteConfigService.init');
     }
   }
 

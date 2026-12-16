@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../logic/notification_plan.dart';
 import 'deep_link_service.dart';
+import 'error_reporter.dart';
 import 'remote_config_service.dart';
 
 final FlutterLocalNotificationsPlugin _localNotifications =
@@ -18,8 +19,12 @@ Future<void> initNotifications({bool requestPermission = true}) async {
     try {
       final timezoneInfo = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
-    } catch (e) {
-      debugPrint('Timezone lookup failed, falling back to UTC: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'NotificationService.timezoneLookup',
+      );
       tz.setLocalLocation(tz.UTC);
     }
 
@@ -67,8 +72,8 @@ Future<void> initNotifications({bool requestPermission = true}) async {
       );
       await androidImplementation.createNotificationChannel(channel);
     }
-  } catch (e) {
-    debugPrint('Ошибка инициализации уведомлений: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(e, stack, reason: 'NotificationService.init');
   }
 }
 
@@ -78,8 +83,12 @@ Future<bool> requestNotificationPermission() async {
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     final granted = await androidImplementation?.requestNotificationsPermission();
     return granted ?? true;
-  } catch (e) {
-    debugPrint('Ошибка запроса разрешения уведомлений: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.requestPermission',
+    );
     return false;
   }
 }
@@ -90,8 +99,12 @@ Future<bool> areNotificationsEnabled() async {
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     final enabled = await androidImplementation?.areNotificationsEnabled();
     return enabled ?? true;
-  } catch (e) {
-    debugPrint('Ошибка проверки разрешения уведомлений: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.areNotificationsEnabled',
+    );
     return false;
   }
 }
@@ -131,8 +144,12 @@ Future<bool> sendTestNotification({bool isEn = false}) async {
       NotificationDetails(android: androidDetails),
     );
     return true;
-  } catch (e) {
-    debugPrint('Ошибка отправки тестового уведомления: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.sendTestNotification',
+    );
     return false;
   }
 }
@@ -150,8 +167,12 @@ void showNotification(String title, String body) async {
     const NotificationDetails platformDetails = NotificationDetails(android: androidDetails);
     
     await _localNotifications.show(999, title, body, platformDetails);
-  } catch (e) {
-    debugPrint('Ошибка показа уведомления: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.showNotification',
+    );
   }
 }
 
@@ -244,12 +265,16 @@ Future<void> scheduleReminders(
                 ? DateTimeComponents.time
                 : null,
       );
-      debugPrint(
+      ErrorReporter.log(
         'Запланировано уведомление #${item.id} на ${item.scheduledAt.hour}:${item.scheduledAt.minute} (rescue=${item.isRescue}, payload=${item.payload}, $scheduleMode)',
       );
     }
-  } catch (e) {
-    debugPrint('Ошибка планирования уведомлений: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.scheduleReminders',
+    );
   }
 }
 
@@ -301,15 +326,23 @@ Future<void> scheduleTrialReminder({
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
     );
-  } catch (e) {
-    debugPrint('Ошибка планирования напоминания о триале: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.scheduleTrialReminder',
+    );
   }
 }
 
 Future<void> cancelTrialReminder() async {
   try {
     await _localNotifications.cancel(kTrialReminderNotificationId);
-  } catch (e) {
-    debugPrint('Ошибка отмены напоминания о триале: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.cancelTrialReminder',
+    );
   }
 }

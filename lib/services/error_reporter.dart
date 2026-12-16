@@ -26,4 +26,17 @@ class ErrorReporter {
       // Safe no-op when Crashlytics is unavailable (e.g. unit tests / web).
     }
   }
+
+  static void log(String message) {
+    if (kDebugMode) {
+      debugPrint(message);
+    }
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        FirebaseCrashlytics.instance.log(message).catchError((Object _) {});
+      }
+    } catch (_) {
+      // Safe no-op when Crashlytics is unavailable (e.g. unit tests / web).
+    }
+  }
 }

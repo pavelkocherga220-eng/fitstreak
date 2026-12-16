@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'error_reporter.dart';
 import 'storage_service.dart';
 
 enum WorkoutMusicMode {
@@ -140,8 +141,8 @@ class MusicEnabledNotifier extends StateNotifier<bool> {
         state = saved;
         WorkoutMusicService.instance.setEnabled(saved);
       }
-    } catch (e) {
-      debugPrint('MusicEnabledNotifier load error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'MusicEnabledNotifier._load');
     }
   }
 
@@ -152,8 +153,12 @@ class MusicEnabledNotifier extends StateNotifier<bool> {
     try {
       final box = await StorageService.open();
       await box.put(_storageKey, enabled);
-    } catch (e) {
-      debugPrint('MusicEnabledNotifier save error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'MusicEnabledNotifier.setEnabled',
+      );
     }
   }
 
@@ -261,7 +266,9 @@ class WorkoutMusicService {
       final resolvedPath = await _resolveAssetForMode(mode);
       if (resolvedPath == null) {
         _isLoaded = false;
-        debugPrint('WorkoutMusicService: no music tracks found in assets/audio/music/');
+        ErrorReporter.log(
+          'WorkoutMusicService: no music tracks found in assets/audio/music/',
+        );
         return;
       }
       final player = _ensurePlayer();
@@ -271,9 +278,13 @@ class WorkoutMusicService {
       _isLoaded = true;
       await _applyVolume();
       unawaited(player.play());
-    } catch (e) {
+    } catch (e, stack) {
       _isLoaded = false;
-      debugPrint('WorkoutMusicService: asset ${mode.assetPath} not ready ($e)');
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'WorkoutMusicService.start(${mode.assetPath})',
+      );
     }
   }
 

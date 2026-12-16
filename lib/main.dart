@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show PlatformDispatcher, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -10,7 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
-import 'l10n/app_localizations.dart';
+import 'config/legal_config.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
 import 'models/user_profile.dart';
@@ -30,6 +31,7 @@ import 'widgets/exercise_visual.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(LegalConfig.loadAppVersion());
 
   // Вместо пустого серого экрана в release показываем аккуратную карточку ошибки
   ErrorWidget.builder = (FlutterErrorDetails details) {
@@ -299,8 +301,12 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       title: 'FitStreak',
       debugShowCheckedModeBanner: false,
       locale: appLocale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: const [Locale('ru'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,

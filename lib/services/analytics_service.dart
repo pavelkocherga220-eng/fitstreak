@@ -1,6 +1,8 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'error_reporter.dart';
 
 /// Безопасная обёртка над Firebase Analytics для отслеживания продуктовой воронки.
 /// В тестах и без инициализированного Firebase вызовы безопасно игнорируются.
@@ -17,8 +19,8 @@ class AnalyticsService {
         name: name,
         parameters: parameters,
       );
-    } catch (e) {
-      debugPrint('Analytics ($name) error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'AnalyticsService._log($name)');
     }
   }
 
@@ -56,8 +58,12 @@ class AnalyticsService {
           value: streakMode,
         );
       }
-    } catch (e) {
-      debugPrint('Analytics setUserProperties error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'AnalyticsService.setUserProperties',
+      );
     }
   }
 

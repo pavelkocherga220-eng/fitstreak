@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:in_app_review/in_app_review.dart';
 
+import 'error_reporter.dart';
 import 'storage_service.dart';
 
 /// Запрос оценки приложения в Google Play после 3-й завершённой тренировки.
@@ -32,8 +33,12 @@ class ReviewService {
         await review.requestReview();
         await box.put(_requestedKey, true);
       }
-    } catch (e) {
-      debugPrint('InAppReview error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'ReviewService.maybeRequestReview',
+      );
     }
   }
 }

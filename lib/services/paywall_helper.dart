@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/streak_provider.dart';
 import '../screens/paywall_screen.dart';
 import '../theme/app_theme.dart';
+import 'error_reporter.dart';
 import 'storage_service.dart';
 import 'subscription_service.dart';
 
@@ -32,8 +33,12 @@ Future<void> maybeShowPostFirstWorkoutPaywall(
 
     await box.put(_kIntroPaywallShownV1Key, true);
     await box.put(_kIntroPaywallShownLegacyKey, true);
-  } catch (e) {
-    debugPrint('maybeShowPostFirstWorkoutPaywall storage error: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'PaywallHelper.maybeShowPostFirstWorkoutPaywall',
+    );
     return;
   }
 

@@ -1,7 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+
+import 'error_reporter.dart';
 
 enum DeleteAccountResult {
   success,
@@ -35,8 +36,8 @@ class AuthService {
         idToken: googleAuth.idToken,
       );
       return await _auth.signInWithCredential(credential);
-    } catch (e) {
-      debugPrint('Ошибка входа: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'AuthService.signInWithGoogle');
       return null;
     }
   }
@@ -44,8 +45,8 @@ class AuthService {
   Future<void> signOut() async {
     try {
       await _googleSignIn.signOut();
-    } catch (e) {
-      debugPrint('Google signOut error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'AuthService.signOut');
     }
     await _auth.signOut();
   }
@@ -73,7 +74,9 @@ class AuthService {
       final lastSignIn = user.metadata.lastSignInTime;
       if (lastSignIn != null &&
           DateTime.now().difference(lastSignIn) > const Duration(minutes: 5)) {
-        debugPrint('deleteAccount aborted: requires recent login (>5m)');
+        ErrorReporter.log(
+          'deleteAccount aborted: requires recent login (>5m)',
+        );
         return DeleteAccountResult.requiresRecentLogin;
       }
     }
@@ -83,15 +86,23 @@ class AuthService {
       await user.delete();
       await _safeGoogleDisconnect();
       return DeleteAccountResult.success;
-    } on FirebaseAuthException catch (e) {
+    } on FirebaseAuthException catch (e, stack) {
       if (e.code == 'requires-recent-login') {
-        debugPrint('FirebaseAuth requires-recent-login: ${e.message}');
+        ErrorReporter.record(
+          e,
+          stack,
+          reason: 'AuthService.deleteAccount(requires-recent-login)',
+        );
         return DeleteAccountResult.requiresRecentLogin;
       }
-      debugPrint('FirebaseAuth delete error (${e.code}): ${e.message}');
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'AuthService.deleteAccount(${e.code})',
+      );
       return DeleteAccountResult.failed;
-    } catch (e) {
-      debugPrint('Ошибка удаления аккаунта: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'AuthService.deleteAccount');
       return DeleteAccountResult.failed;
     }
   }
@@ -113,8 +124,12 @@ class AuthService {
       );
       await user.reauthenticateWithCredential(credential);
       return _ReauthOutcome.success;
-    } catch (e) {
-      debugPrint('Re-auth error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'AuthService._reauthenticateWithGoogle',
+      );
       return _ReauthOutcome.failed;
     }
   }

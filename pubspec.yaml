@@ -65,6 +65,7 @@ dependencies:
   audio_session: ^0.1.25
   flutter_svg: ^2.5.1
   clock: ^1.1.3
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:
@@ -87,7 +88,6 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
-  generate: true
   uses-material-design: true
   assets:
     - assets/audio/

@@ -1,6 +1,8 @@
 import 'dart:js_interop';
 import 'package:flutter/material.dart';
 
+import 'error_reporter.dart';
+
 @JS('Notification')
 extension type JSNotification._(JSObject _) implements JSObject {
   external factory JSNotification(String title, [JSNotificationOptions options]);
@@ -19,8 +21,8 @@ Future<void> initNotifications({bool requestPermission = true}) async {
     if (JSNotification.permission == 'default') {
       await JSNotification.requestPermission().toDart;
     }
-  } catch (e) {
-    debugPrint('Ошибка при запросе разрешения: $e'); // <-- ИСПРАВЛЕНО
+  } catch (e, stack) {
+    ErrorReporter.record(e, stack, reason: 'NotificationServiceWeb.init');
   }
 }
 
@@ -31,8 +33,12 @@ Future<bool> requestNotificationPermission() async {
       await JSNotification.requestPermission().toDart;
     }
     return JSNotification.permission == 'granted';
-  } catch (e) {
-    debugPrint('Ошибка при запросе разрешения: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationServiceWeb.requestPermission',
+    );
     return false;
   }
 }
@@ -40,8 +46,12 @@ Future<bool> requestNotificationPermission() async {
 Future<bool> areNotificationsEnabled() async {
   try {
     return JSNotification.permission == 'granted';
-  } catch (e) {
-    debugPrint('Ошибка при проверке разрешения: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationServiceWeb.areNotificationsEnabled',
+    );
     return false;
   }
 }
@@ -59,8 +69,12 @@ Future<bool> sendTestNotification({bool isEn = false}) async {
         : 'Уведомления работают! Напомним вовремя, чтобы ты не потерял стрик.';
     showNotification(title, body);
     return true;
-  } catch (e) {
-    debugPrint('Ошибка при отправке тестового уведомления: $e');
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationServiceWeb.sendTestNotification',
+    );
     return false;
   }
 }
@@ -70,8 +84,12 @@ void showNotification(String title, String body) {
     if (JSNotification.permission == 'granted') {
       JSNotification(title, JSNotificationOptions(body: body));
     }
-  } catch (e) {
-    debugPrint('Ошибка при показе уведомления: $e'); // <-- ИСПРАВЛЕНО
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationServiceWeb.showNotification',
+    );
   }
 }
 Future<void> scheduleReminders(

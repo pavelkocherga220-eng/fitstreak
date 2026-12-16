@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:audio_session/audio_session.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'error_reporter.dart';
 import 'storage_service.dart';
 
 /// Голосовые подсказки во время тренировки.
@@ -37,8 +38,8 @@ class VoiceService {
     try {
       final box = await StorageService.open();
       _enabled = (box.get(_key) as bool?) ?? true;
-    } catch (e) {
-      debugPrint('voice load error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'VoiceService.load');
     }
     _loaded = true;
   }
@@ -49,8 +50,8 @@ class VoiceService {
     try {
       final box = await StorageService.open();
       await box.put(_key, value);
-    } catch (e) {
-      debugPrint('voice save error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'VoiceService.setEnabled');
     }
   }
 
@@ -63,8 +64,8 @@ class VoiceService {
       try {
         await _tts.setLanguage(_ttsLocale);
         _appliedTtsLocale = _ttsLocale;
-      } catch (e) {
-        debugPrint('tts setLanguage error: $e');
+      } catch (e, stack) {
+        ErrorReporter.record(e, stack, reason: 'VoiceService.setLanguageCode');
       }
     }
   }
@@ -89,8 +90,12 @@ class VoiceService {
         ),
       );
       _audioSession = session;
-    } catch (e) {
-      debugPrint('audio_session ducking init error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'VoiceService._configureAudioDucking',
+      );
     }
   }
 
@@ -116,8 +121,8 @@ class VoiceService {
       await _tts.setSpeechRate(0.5);
       await _tts.setVolume(1.0);
       _ready = true;
-    } catch (e) {
-      debugPrint('tts init error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'VoiceService._init');
     }
   }
 
@@ -145,8 +150,8 @@ class VoiceService {
         () => unawaited(_releaseAudioFocus()),
       );
       await _tts.speak(text);
-    } catch (e) {
-      debugPrint('tts speak error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'VoiceService.speak');
       await _releaseAudioFocus();
     }
   }
