@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -709,87 +711,70 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                 )
               else ...[
                 Center(
-                  child: InkWell(
+                  child: _StudioTimerDial(
+                    timeText: _formatPreviewTime(),
+                    subtitleText: isClassic
+                        ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
+                        : (_workoutMode == 'Свои раунды'
+                              ? s.t(
+                                  '${state.customCircuit.length} УПР. · ${state.customLaps} КРУГ.',
+                                  '${state.customCircuit.length} EX. · ${state.customLaps} LAPS',
+                                )
+                              : s.t(
+                                  '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
+                                  '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
+                                )),
+                    modeBadge: isClassic
+                        ? s.t('ТАЙМЕР', 'TIMER')
+                        : s.t('ИНТЕРВАЛЫ', 'INTERVALS'),
+                    accentColor: c.primary,
                     onTap: _startWorkout,
-                    customBorder: const CircleBorder(),
-                    child: Container(
-                      width: 204,
-                      height: 204,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.surface,
-                        border: Border.all(
-                          color: c.primary.withValues(alpha: 0.32),
-                          width: 6,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            _formatPreviewTime(),
-                            style: TextStyle(
-                              fontSize: 46,
-                              fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
-                              letterSpacing: -1.4,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            isClassic
-                                ? s.t('СВОБОДНАЯ ТРЕНИРОВКА', 'FREE WORKOUT')
-                                : (_workoutMode == 'Свои раунды'
-                                      ? s.t(
-                                          '${state.customCircuit.length} УПР. · ${state.customLaps} КРУГ.',
-                                          '${state.customCircuit.length} EX. · ${state.customLaps} LAPS',
-                                        )
-                                      : s.t(
-                                          '$_intervalRounds РАУНДОВ · $_intervalWorkTime/$_intervalRestTimeС',
-                                          '$_intervalRounds ROUNDS · $_intervalWorkTime/${_intervalRestTime}S',
-                                        )),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: c.textMuted,
-                              letterSpacing: 0.9,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
 
                 if (!isClassic) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Center(
-                    child: TextButton.icon(
-                      onPressed: _showIntervalSettingsSheet,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      icon: Icon(
-                        Icons.tune_rounded,
-                        size: 17,
-                        color: c.primary,
-                      ),
-                      label: Text(
-                        s.t('Настроить интервалы', 'Configure intervals'),
-                        style: TextStyle(
-                          color: c.primary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13.5,
+                    child: InkWell(
+                      onTap: _showIntervalSettingsSheet,
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.primary.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: c.primary.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.tune_rounded,
+                              size: 15,
+                              color: c.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              s.t('Настроить интервалы', 'Configure intervals'),
+                              style: TextStyle(
+                                color: c.primary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ],
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
 
                 // Выбор направления тренировки
                 Wrap(
@@ -799,56 +784,35 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                   children: [
                     ...notifier.workoutTypes.map((type) {
                       final selected = state.selectedWorkoutType == type;
-                      return InkWell(
-                        onTap: () => notifier.selectWorkoutType(type),
+                      return _WorkoutTypePill(
+                        label: s.workoutType(type),
+                        icon: _iconForWorkoutType(type),
+                        selected: selected,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          notifier.selectWorkoutType(type);
+                        },
                         onLongPress: state.customWorkoutTypes.contains(type)
                             ? () => _confirmRemoveCustomWorkoutType(type)
                             : null,
-                        borderRadius: BorderRadius.circular(AppRadius.badge),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.surface,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.badge,
-                            ),
-                            border: Border.all(
-                              color: selected ? c.primary : c.border,
-                              width: selected ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Text(
-                            s.workoutType(type),
-                            style: TextStyle(
-                              color: selected ? c.primary : c.textPrimary,
-                              fontSize: 13,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                        ),
                       );
                     }),
                     InkWell(
                       onTap: _showAddCustomWorkoutDialog,
-                      borderRadius: BorderRadius.circular(AppRadius.badge),
+                      borderRadius: BorderRadius.circular(999),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 10,
+                          vertical: 9,
                         ),
                         decoration: BoxDecoration(
                           color: c.surface,
-                          borderRadius: BorderRadius.circular(AppRadius.badge),
+                          borderRadius: BorderRadius.circular(999),
                           border: Border.all(color: c.border),
                         ),
                         child: Icon(
                           Icons.add_rounded,
-                          size: 18,
+                          size: 17,
                           color: c.textSecondary,
                         ),
                       ),
@@ -856,7 +820,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                   ],
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
 
                 Tactile3DButton(
                   onPressed: _startWorkout,
@@ -865,16 +829,33 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen>
                   label: s.t('Начать тренировку', 'Start Workout'),
                 ),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _launchQuickTwoMinute,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 48),
+                AppCard(
+                  onTap: _launchQuickTwoMinute,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
                   ),
-                  icon: Icon(Icons.bolt_rounded, color: c.warning, size: 18),
-                  label: Text(
-                    s.t('Быстрая 2-минутка', 'Quick 2-Min Warm-Up'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  backgroundColor: c.surface,
+                  borderColor: c.border,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.bolt_rounded, color: c.warning, size: 18),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          s.t('Быстрая 2-минутка', 'Quick 2-Min Warm-Up'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -973,6 +954,288 @@ class _SliderRow extends StatelessWidget {
           onChanged: onChanged,
         ),
       ],
+    );
+  }
+}
+
+IconData _iconForWorkoutType(String type) {
+  switch (type) {
+    case 'Силовая':
+      return Icons.fitness_center_rounded;
+    case 'Кардио':
+      return Icons.directions_run_rounded;
+    case 'Йога':
+      return Icons.self_improvement_rounded;
+    case 'Растяжка':
+      return Icons.accessibility_new_rounded;
+    default:
+      return Icons.bolt_rounded;
+  }
+}
+
+/// Премиальный студийный циферблат таймера с радиальной глубиной и прецизионным ободом.
+class _StudioTimerDial extends StatelessWidget {
+  final String timeText;
+  final String subtitleText;
+  final String modeBadge;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _StudioTimerDial({
+    required this.timeText,
+    required this.subtitleText,
+    required this.modeBadge,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+
+    return Container(
+      width: 218,
+      height: 218,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: accentColor.withValues(alpha: isDark ? 0.16 : 0.12),
+            blurRadius: 34,
+            spreadRadius: 2,
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: CustomPaint(
+            painter: _TimerDialRimPainter(
+              accentColor: accentColor,
+              trackColor: c.border,
+              tickColor: c.textMuted.withValues(alpha: isDark ? 0.35 : 0.4),
+            ),
+            child: Container(
+              margin: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.25),
+                  radius: 0.9,
+                  colors: isDark
+                      ? [
+                          c.surfaceElevated,
+                          c.surface,
+                          const Color(0xFF12151B),
+                        ]
+                      : [
+                          c.surface,
+                          c.surfaceElevated,
+                        ],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.7),
+                  width: 1,
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      modeBadge,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: accentColor,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    timeText,
+                    style: TextStyle(
+                      fontSize: 45,
+                      fontWeight: FontWeight.w800,
+                      color: c.textPrimary,
+                      letterSpacing: -1.5,
+                      height: 1.05,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    subtitleText,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: c.textMuted,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimerDialRimPainter extends CustomPainter {
+  final Color accentColor;
+  final Color trackColor;
+  final Color tickColor;
+
+  const _TimerDialRimPainter({
+    required this.accentColor,
+    required this.trackColor,
+    required this.tickColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) / 2) - 4;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // Внешний тонкий трек обода
+    final trackPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..color = trackColor;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    // Акцентная дуга прогресса
+    final arcPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: math.pi * 1.15,
+        colors: [
+          accentColor.withValues(alpha: 0.25),
+          accentColor,
+        ],
+      ).createShader(rect);
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 1.35, false, arcPaint);
+
+    // Деликатные минутные риски по окружности
+    final tickPaint = Paint()
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round
+      ..color = tickColor;
+    const totalTicks = 24;
+    for (var i = 0; i < totalTicks; i++) {
+      final angle = (i * 2 * math.pi) / totalTicks;
+      final isMajor = i % 6 == 0;
+      final outer = radius - 3;
+      final inner = outer - (isMajor ? 5.0 : 2.5);
+      final p1 = Offset(
+        center.dx + math.cos(angle) * inner,
+        center.dy + math.sin(angle) * inner,
+      );
+      final p2 = Offset(
+        center.dx + math.cos(angle) * outer,
+        center.dy + math.sin(angle) * outer,
+      );
+      canvas.drawLine(p1, p2, tickPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TimerDialRimPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.tickColor != tickColor;
+}
+
+class _WorkoutTypePill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  const _WorkoutTypePill({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected
+                ? c.primary.withValues(alpha: 0.14)
+                : c.surface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? c.primary.withValues(alpha: 0.85) : c.border,
+              width: selected ? 1.3 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected ? c.primary : c.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? c.textPrimary : c.textSecondary,
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

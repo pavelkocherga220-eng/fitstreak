@@ -10,6 +10,8 @@ class AppColors {
   static const Color success = Color(0xFF10B981); // Изумрудный
   static const Color warning = Color(0xFFF59E0B);
   static const Color danger = Color(0xFFEF4444);
+  static const Color sky = Color(0xFF38BDF8);
+  static const Color violet = Color(0xFFA78BFA);
 
   // Тёмная тема (глубокий графит)
   static const Color darkBg = Color(0xFF0F1115);
@@ -35,10 +37,14 @@ class AppRadius {
   AppRadius._();
 
   static const double card = 14.0;
+  static const double tile = 16.0;
+  static const double cardLg = 18.0;
   static const double button = 14.0;
   static const double input = 12.0;
   static const double badge = 10.0;
   static const double sheet = 20.0;
+  static const double sheetLg = 24.0;
+  static const double pill = 999.0;
 }
 
 /// Семантические цвета активной темы (доступны через `context.appColors`).
@@ -319,16 +325,24 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = context.isDarkTheme;
+    final radius = BorderRadius.circular(AppRadius.card);
     final lipColor = borderColor != null
-        ? borderColor!.withValues(alpha: isDark ? 0.35 : 0.28)
-        : (isDark ? const Color(0xFF090B0E) : const Color(0xFFD5DCE6));
+        ? Color.alphaBlend(
+            borderColor!.withValues(alpha: isDark ? 0.36 : 0.28),
+            isDark ? const Color(0xFF0A0C10) : const Color(0xFFD8E0EA),
+          )
+        : (isDark ? const Color(0xFF0A0C10) : const Color(0xFFD8E0EA));
+    final ambientShadowColor = isDark
+        ? Colors.black.withValues(alpha: 0.24)
+        : const Color(0xFF0F172A).withValues(alpha: 0.05);
 
-    final box = Container(
-      padding: padding,
+    final content = Padding(padding: padding, child: child);
+
+    return Container(
       decoration: BoxDecoration(
         color: backgroundColor ?? c.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: radius,
         border: Border.all(color: borderColor ?? c.border, width: 1),
         boxShadow: [
           BoxShadow(
@@ -336,23 +350,120 @@ class AppCard extends StatelessWidget {
             offset: const Offset(0, 2.5),
             blurRadius: 0,
           ),
+          BoxShadow(
+            color: ambientShadowColor,
+            offset: const Offset(0, 6),
+            blurRadius: 14,
+            spreadRadius: -2,
+          ),
         ],
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: child,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? content
+            : InkWell(
+                onTap: onTap,
+                splashColor: Colors.transparent,
+                highlightColor: c.primary.withValues(alpha: 0.06),
+                borderRadius: radius,
+                child: content,
+              ),
       ),
     );
+  }
+}
 
-    if (onTap == null) return box;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        splashColor: Colors.transparent,
-        highlightColor: c.primary.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: box,
+/// Bento-плитка дизайн-системы: приподнятая стеклянная поверхность в тёмной
+/// теме (с опциональным радиальным акцентом) и чистая светлая карточка днём.
+class AppBentoCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final Color? accentColor;
+  final Color? borderColor;
+  final Color? backgroundColor;
+  final VoidCallback? onTap;
+
+  const AppBentoCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.radius = AppRadius.tile,
+    this.accentColor,
+    this.borderColor,
+    this.backgroundColor,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    final br = BorderRadius.circular(radius);
+    final baseSurface =
+        backgroundColor ?? (isDark ? c.surfaceElevated : c.surface);
+    final effectiveBorder =
+        borderColor ??
+        (isDark
+            ? (accentColor != null
+                  ? accentColor!.withValues(alpha: 0.28)
+                  : Colors.white.withValues(alpha: 0.11))
+            : (accentColor != null
+                  ? accentColor!.withValues(alpha: 0.22)
+                  : c.border));
+
+    final gradient = isDark && accentColor != null
+        ? RadialGradient(
+            center: Alignment.topLeft,
+            radius: 1.35,
+            colors: [
+              Color.alphaBlend(
+                accentColor!.withValues(alpha: 0.16),
+                baseSurface,
+              ),
+              baseSurface,
+            ],
+            stops: const [0.0, 0.88],
+          )
+        : null;
+
+    final content = Padding(padding: padding, child: child);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: gradient == null ? baseSurface : null,
+        gradient: gradient,
+        borderRadius: br,
+        border: Border.all(color: effectiveBorder, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.26)
+                : const Color(0xFF0F172A).withValues(alpha: 0.05),
+            offset: const Offset(0, 4),
+            blurRadius: isDark ? 14 : 12,
+            spreadRadius: isDark ? -2 : 0,
+          ),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: br,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? content
+            : InkWell(
+                onTap: onTap,
+                splashColor: Colors.transparent,
+                highlightColor: (accentColor ?? c.primary).withValues(
+                  alpha: 0.07,
+                ),
+                borderRadius: br,
+                child: content,
+              ),
       ),
     );
   }

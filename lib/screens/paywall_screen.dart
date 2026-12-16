@@ -25,6 +25,8 @@ class PaywallScreen extends ConsumerStatefulWidget {
 }
 
 class _PaywallScreenState extends ConsumerState<PaywallScreen> {
+  static const Color _proGold = Color(0xFFF5B731);
+
   ProPlan _selectedPlan = ProPlan.yearly;
 
   @override
@@ -177,6 +179,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       backgroundColor: c.bg,
       appBar: AppBar(
         backgroundColor: c.bg,
+        toolbarHeight: 46,
         leading: IconButton(
           icon: Icon(Icons.close_rounded, color: c.textPrimary),
           onPressed: () => Navigator.pop(context, false),
@@ -197,41 +200,69 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
                 child: Container(
-                  width: 64,
-                  height: 64,
+                  width: 68,
+                  height: 68,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: c.warning.withValues(alpha: 0.14),
-                    border: Border.all(
-                      color: c.warning.withValues(alpha: 0.5),
-                      width: 1.5,
+                    gradient: RadialGradient(
+                      colors: [
+                        _proGold.withValues(alpha: 0.24),
+                        _proGold.withValues(alpha: 0.0),
+                      ],
                     ),
                   ),
-                  child: Icon(
-                    Icons.workspace_premium_rounded,
-                    size: 34,
-                    color: c.warning,
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          _proGold.withValues(alpha: 0.22),
+                          c.primary.withValues(alpha: 0.14),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: _proGold.withValues(alpha: 0.6),
+                        width: 1.4,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _proGold.withValues(alpha: 0.2),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.workspace_premium_rounded,
+                      size: 28,
+                      color: _proGold,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Text(
                 RemoteConfigService.current.paywallHeadline,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 27,
+                  fontSize: 25,
                   fontWeight: FontWeight.w800,
                   color: c.textPrimary,
                   letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 s.t(
                   'Все курсы, защита стрика и тренировки без ограничений',
@@ -240,39 +271,45 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: c.textSecondary,
-                  fontSize: 13,
-                  height: 1.35,
+                  fontSize: 12.5,
+                  height: 1.3,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
 
               // Список преимуществ
-              AppCard(
+              Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: c.border, width: 1),
                 ),
                 child: Column(
                   children: [
                     for (var i = 0; i < benefits.length; i++) ...[
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
                         child: Row(
                           children: [
                             Container(
-                              width: 36,
-                              height: 36,
+                              width: 32,
+                              height: 32,
                               decoration: BoxDecoration(
-                                color: c.primary.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(10),
+                                color: (i == 0 ? _proGold : c.primary)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(9),
                               ),
                               child: Icon(
                                 benefits[i].icon,
-                                color: c.primary,
-                                size: 19,
+                                color: i == 0 ? _proGold : c.primary,
+                                size: 17,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 11),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,16 +319,16 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                     style: TextStyle(
                                       color: c.textPrimary,
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 13.5,
+                                      fontSize: 13,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 1),
                                   Text(
                                     benefits[i].subtitle,
                                     style: TextStyle(
                                       color: c.textSecondary,
-                                      fontSize: 12,
-                                      height: 1.3,
+                                      fontSize: 11.5,
+                                      height: 1.25,
                                     ),
                                   ),
                                 ],
@@ -306,7 +343,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
               // 3 тарифа: Год (главный), Месяц, Навсегда (Lifetime)
               for (final plan in ProPlan.values)
@@ -314,17 +351,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   plan: plan,
                   priceText: sub.priceFor(plan, s),
                   selected: _selectedPlan == plan,
+                  goldAccent: _proGold,
                   onTap: () => setState(() => _selectedPlan = plan),
                 ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               Tactile3DButton(
+                height: 50,
                 onPressed: sub.isLoading ? null : _onSubscribe,
                 isLoading: sub.isLoading,
                 color: c.primary,
                 label: _ctaLabel(s),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 _billingNote(s),
                 textAlign: TextAlign.center,
@@ -380,12 +419,14 @@ class _PlanCard extends StatelessWidget {
   final ProPlan plan;
   final String priceText;
   final bool selected;
+  final Color goldAccent;
   final VoidCallback onTap;
 
   const _PlanCard({
     required this.plan,
     required this.priceText,
     required this.selected,
+    required this.goldAccent,
     required this.onTap,
   });
 
@@ -395,13 +436,14 @@ class _PlanCard extends StatelessWidget {
     final c = context.appColors;
     final tag = plan.pillTag(s);
     final isLifetime = plan == ProPlan.lifetime;
-    final tagColor = isLifetime ? c.warning : c.success;
+    // Единая иерархия: коралловый для главного плана и действия, тёплое золото для Pro/Lifetime.
+    final tagColor = isLifetime ? goldAccent : c.primary;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
         onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         borderColor: selected ? c.primary : c.border,
         backgroundColor: selected
             ? c.primary.withValues(alpha: 0.10)

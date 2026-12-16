@@ -9,7 +9,7 @@ import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/mascot_companion.dart';
+import '../widgets/tactile_button.dart';
 
 class LeagueScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -119,40 +119,21 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
         backgroundColor: c.bg,
         title: Text(s.tabLeague),
         actions: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.local_fire_department_rounded,
-                color: c.primary,
-                size: 18,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                s.streakShort(
-                  state.streakCount,
-                  isWeekly: state.isWeeklyStreak,
-                ),
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Icon(Icons.bolt_rounded, color: c.warning, size: 18),
-              const SizedBox(width: 2),
-              Text(
-                '${state.weeklyXp} XP',
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 16),
-            ],
+          _LeagueHeaderPill(
+            icon: Icons.local_fire_department_rounded,
+            color: c.primary,
+            value: s.streakShort(
+              state.streakCount,
+              isWeekly: state.isWeeklyStreak,
+            ),
           ),
+          const SizedBox(width: 8),
+          _LeagueHeaderPill(
+            icon: Icons.bolt_rounded,
+            color: c.warning,
+            value: '${state.weeklyXp} XP',
+          ),
+          const SizedBox(width: 16),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -164,33 +145,55 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
           // Карточка прогресса дивизионов
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: AppCard(
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: c.border, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: context.isDarkTheme
+                        ? const Color(0xFF090B0E)
+                        : const Color(0xFFD5DCE6),
+                    offset: const Offset(0, 2.5),
+                    blurRadius: 0,
+                  ),
+                ],
+              ),
               child: Column(
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (var i = 0; i < allDivisions.length; i++) ...[
-                        Expanded(
-                          child: _DivisionStep(
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (var i = 0; i < allDivisions.length; i++) ...[
+                          _DivisionStep(
                             division: allDivisions[i],
                             isCompleted: i < currentIndex,
                             isCurrent: i == currentIndex,
                             isNext: i == currentIndex + 1,
                           ),
-                        ),
-                        if (i < allDivisions.length - 1)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 24),
-                            child: Icon(
-                              Icons.chevron_right_rounded,
-                              size: 14,
-                              color: i < currentIndex ? c.success : c.textMuted,
+                          if (i < allDivisions.length - 1)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 4,
+                                right: 4,
+                                bottom: 32,
+                              ),
+                              child: Icon(
+                                Icons.chevron_right_rounded,
+                                size: 15,
+                                color: i < currentIndex
+                                    ? c.success
+                                    : c.textMuted,
+                              ),
                             ),
-                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 14),
                   ClipRRect(
@@ -257,25 +260,75 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
               builder: (context, authSnap) {
                 final currentUser = authSnap.data;
                 if (currentUser == null) {
+                  final isDark = context.isDarkTheme;
                   return Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                      child: AppCard(
+                      child: Container(
                         padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: isDark
+                                ? [
+                                    c.surfaceElevated.withValues(alpha: 0.92),
+                                    c.surface.withValues(alpha: 0.96),
+                                  ]
+                                : [
+                                    c.surface,
+                                    c.surfaceElevated.withValues(alpha: 0.7),
+                                  ],
+                          ),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : c.border,
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.primary.withValues(
+                                alpha: isDark ? 0.08 : 0.05,
+                              ),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
+                            ),
+                            BoxShadow(
+                              color: isDark
+                                  ? const Color(0xFF090B0E)
+                                  : const Color(0xFFD5DCE6),
+                              offset: const Offset(0, 2.5),
+                              blurRadius: 0,
+                            ),
+                          ],
+                        ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            MascotCompanion(
-                              pose: 'bear_league',
-                              size: 108,
-                              fallback: Container(
-                                width: 56,
-                                height: 56,
+                            Container(
+                              width: 72,
+                              height: 72,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: [
+                                    c.primary.withValues(alpha: 0.22),
+                                    c.primary.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                              child: Container(
+                                width: 54,
+                                height: 54,
                                 decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
                                   color: c.primary.withValues(alpha: 0.14),
-                                  shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: c.primary.withValues(alpha: 0.4),
+                                    color: c.primary.withValues(alpha: 0.45),
+                                    width: 1.2,
                                   ),
                                 ),
                                 child: Icon(
@@ -294,8 +347,9 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: c.textPrimary,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -312,26 +366,14 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                               ),
                             ),
                             const SizedBox(height: 20),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: _signingIn ? null : _signInWithGoogle,
-                                icon: _signingIn
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.login_rounded, size: 20),
-                                label: Text(
-                                  s.t(
-                                    'Войти через Google',
-                                    'Sign in with Google',
-                                  ),
-                                ),
+                            Tactile3DButton(
+                              onPressed: _signingIn ? null : _signInWithGoogle,
+                              isLoading: _signingIn,
+                              color: c.primary,
+                              icon: Icons.login_rounded,
+                              label: s.t(
+                                'Войти через Google',
+                                'Sign in with Google',
                               ),
                             ),
                           ],
@@ -388,16 +430,21 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              MascotCompanion(
-                                pose: 'bear_league',
-                                size: 112,
-                                fallback: Icon(
+                              Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  color: c.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Icon(
                                   Icons.emoji_events_outlined,
-                                  size: 46,
+                                  size: 28,
                                   color: c.textMuted,
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 14),
                               Text(
                                 s.t(
                                   'Пока нет участников.\nНачните тренироваться и станьте первым!',
@@ -433,20 +480,26 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
 
                         final isPromotion = zone == LeagueZone.promotion;
                         final isDemotion = zone == LeagueZone.demotion;
+                        final podiumColor = _podiumAccentForRank(index);
 
-                        final rankColor = isMe
-                            ? c.primary
-                            : (isPromotion
-                                  ? c.success
-                                  : (isDemotion ? c.danger : c.textSecondary));
+                        final rankColor = podiumColor ??
+                            (isMe
+                                ? c.primary
+                                : (isPromotion
+                                      ? c.success
+                                      : (isDemotion
+                                            ? c.danger
+                                            : c.textSecondary)));
 
                         final borderColor = isMe
                             ? c.primary
-                            : (isPromotion
-                                  ? c.success.withValues(alpha: 0.35)
-                                  : (isDemotion
-                                        ? c.danger.withValues(alpha: 0.35)
-                                        : c.border));
+                            : (podiumColor != null
+                                  ? podiumColor.withValues(alpha: 0.45)
+                                  : (isPromotion
+                                        ? c.success.withValues(alpha: 0.4)
+                                        : (isDemotion
+                                              ? c.danger.withValues(alpha: 0.35)
+                                              : c.border)));
 
                         return Column(
                           children: [
@@ -470,80 +523,134 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                               ),
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: AppCard(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 11,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: isMe
+                                      ? c.primary.withValues(alpha: 0.09)
+                                      : (podiumColor != null
+                                            ? podiumColor.withValues(
+                                                alpha: 0.05,
+                                              )
+                                            : c.surface),
+                                  borderRadius: BorderRadius.circular(15),
+                                  border: Border.all(
+                                    color: borderColor,
+                                    width: isMe ? 1.4 : 1,
+                                  ),
                                 ),
-                                borderColor: borderColor,
-                                backgroundColor: isMe
-                                    ? c.primary.withValues(alpha: 0.08)
-                                    : c.surface,
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 26,
-                                      child: Text(
-                                        '${index + 1}',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: rankColor,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 15,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: IntrinsicHeight(
+                                    child: Row(
+                                      children: [
+                                        if (isPromotion)
+                                          Container(
+                                            width: 3.5,
+                                            color: c.success,
+                                          )
+                                        else if (isDemotion)
+                                          Container(
+                                            width: 3.5,
+                                            color: c.danger,
+                                          ),
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 13,
+                                              vertical: 11,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                _RankBadge(
+                                                  rank: index + 1,
+                                                  podiumColor: podiumColor,
+                                                  fallbackColor: rankColor,
+                                                ),
+                                                const SizedBox(width: 10),
+                                                Container(
+                                                  width: 34,
+                                                  height: 34,
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                    color: isMe
+                                                        ? c.primary
+                                                        : (podiumColor != null
+                                                              ? podiumColor
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.16,
+                                                                    )
+                                                              : c.surfaceElevated),
+                                                    shape: BoxShape.circle,
+                                                    border: podiumColor != null
+                                                        ? Border.all(
+                                                            color: podiumColor
+                                                                .withValues(
+                                                                  alpha: 0.45,
+                                                                ),
+                                                          )
+                                                        : null,
+                                                  ),
+                                                  child: Text(
+                                                    _initials(name),
+                                                    style: TextStyle(
+                                                      color: isMe
+                                                          ? Colors.white
+                                                          : (podiumColor ??
+                                                                c.textPrimary),
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Text(
+                                                    isMe
+                                                        ? s.t(
+                                                            '$name (вы)',
+                                                            '$name (You)',
+                                                          )
+                                                        : name,
+                                                    style: TextStyle(
+                                                      color: c.textPrimary,
+                                                      fontWeight: isMe ||
+                                                              podiumColor !=
+                                                                  null
+                                                          ? FontWeight.w700
+                                                          : FontWeight.w500,
+                                                      fontSize: 15,
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  '$xp XP',
+                                                  style: TextStyle(
+                                                    color: isMe
+                                                        ? c.primary
+                                                        : (podiumColor ??
+                                                              (isPromotion
+                                                                    ? c.success
+                                                                    : c.textSecondary)),
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 14,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 10),
-                                    Container(
-                                      width: 34,
-                                      height: 34,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: isMe
-                                            ? c.primary
-                                            : c.surfaceElevated,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Text(
-                                        _initials(name),
-                                        style: TextStyle(
-                                          color: isMe
-                                              ? Colors.white
-                                              : c.textPrimary,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        isMe
-                                            ? s.t('$name (вы)', '$name (You)')
-                                            : name,
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontWeight: isMe
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                          fontSize: 15,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '$xp XP',
-                                      style: TextStyle(
-                                        color: isMe
-                                            ? c.primary
-                                            : c.textSecondary,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -557,6 +664,107 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+Color? _podiumAccentForRank(int index) {
+  switch (index) {
+    case 0:
+      return const Color(0xFFF5B731); // Золото
+    case 1:
+      return const Color(0xFFCBD5E1); // Серебро
+    case 2:
+      return const Color(0xFFD97736); // Бронза
+    default:
+      return null;
+  }
+}
+
+class _LeagueHeaderPill extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String value;
+
+  const _LeagueHeaderPill({
+    required this.icon,
+    required this.color,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 15),
+          const SizedBox(width: 5),
+          Text(
+            value,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RankBadge extends StatelessWidget {
+  final int rank;
+  final Color? podiumColor;
+  final Color fallbackColor;
+
+  const _RankBadge({
+    required this.rank,
+    required this.podiumColor,
+    required this.fallbackColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (podiumColor != null) {
+      return Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: podiumColor!.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: podiumColor!.withValues(alpha: 0.45)),
+        ),
+        child: Text(
+          '$rank',
+          style: TextStyle(
+            color: podiumColor,
+            fontWeight: FontWeight.w800,
+            fontSize: 13.5,
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      width: 28,
+      child: Text(
+        '$rank',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: fallbackColor,
+          fontWeight: FontWeight.w700,
+          fontSize: 14.5,
+        ),
       ),
     );
   }
@@ -582,94 +790,94 @@ class _DivisionStep extends StatelessWidget {
 
     final badgeColor = isCurrent
         ? division.color
-        : (isCompleted ? division.color.withValues(alpha: 0.75) : c.textMuted);
+        : (isCompleted ? division.color.withValues(alpha: 0.8) : c.textMuted);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (isCurrent)
-          Container(
-            margin: const EdgeInsets.only(bottom: 5),
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: c.primary,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              s.t('ВЫ', 'YOU'),
-              maxLines: 1,
-              softWrap: false,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.6,
-              ),
-            ),
-          )
-        else
-          const SizedBox(height: 19),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 64),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isCurrent)
             Container(
-              width: isCurrent ? 40 : 34,
-              height: isCurrent ? 40 : 34,
+              margin: const EdgeInsets.only(bottom: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: isCurrent
-                    ? division.color.withValues(alpha: 0.16)
-                    : c.surfaceElevated,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(
-                  color: isCurrent ? c.primary : c.border,
-                  width: isCurrent ? 1.5 : 1,
+                color: c.primary,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                s.t('ВЫ', 'YOU'),
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
                 ),
               ),
-              child: Icon(
-                Icons.shield_rounded,
-                size: isCurrent ? 20 : 17,
-                color: badgeColor,
-              ),
-            ),
-            if (isCompleted)
-              Positioned(
-                right: -3,
-                bottom: -3,
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: c.success,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    size: 9,
-                    color: Colors.white,
+            )
+          else
+            const SizedBox(height: 19),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: isCurrent ? 42 : 36,
+                height: isCurrent ? 42 : 36,
+                decoration: BoxDecoration(
+                  color: isCurrent
+                      ? division.color.withValues(alpha: 0.16)
+                      : c.surfaceElevated,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isCurrent ? c.primary : c.border,
+                    width: isCurrent ? 1.5 : 1,
                   ),
                 ),
-              )
-            else if (!isCurrent)
-              Positioned(
-                right: -3,
-                bottom: -3,
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: c.border),
-                  ),
-                  child: Icon(Icons.lock_rounded, size: 8, color: c.textMuted),
+                child: Icon(
+                  Icons.shield_rounded,
+                  size: isCurrent ? 21 : 18,
+                  color: badgeColor,
                 ),
               ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
+              if (isCompleted)
+                Positioned(
+                  right: -3,
+                  bottom: -3,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: c.success,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_rounded,
+                      size: 9,
+                      color: Colors.white,
+                    ),
+                  ),
+                )
+              else if (!isCurrent)
+                Positioned(
+                  right: -3,
+                  bottom: -3,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Icon(Icons.lock_rounded, size: 8, color: c.textMuted),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
             division.localizedShortTitle(s),
             maxLines: 1,
             softWrap: false,
@@ -679,11 +887,8 @@ class _DivisionStep extends StatelessWidget {
               fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
-        ),
-        const SizedBox(height: 1),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
+          const SizedBox(height: 2),
+          Text(
             isCurrent
                 ? s.t('Здесь', 'Here')
                 : (isCompleted
@@ -693,12 +898,12 @@ class _DivisionStep extends StatelessWidget {
             softWrap: false,
             style: TextStyle(
               color: isCurrent ? c.primary : c.textMuted,
-              fontSize: 9.5,
+              fontSize: 10.5,
               fontWeight: FontWeight.w600,
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -723,19 +928,28 @@ class _ZoneBanner extends StatelessWidget {
           Expanded(child: Divider(color: color.withValues(alpha: 0.3))),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 16, color: color),
-                Text(
-                  text,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: color.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 15, color: color),
+                  const SizedBox(width: 2),
+                  Text(
+                    text,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           Expanded(child: Divider(color: color.withValues(alpha: 0.3))),

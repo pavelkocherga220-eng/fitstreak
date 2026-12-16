@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/store_config.dart';
@@ -9,6 +10,7 @@ import '../services/ad_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/tactile_button.dart';
 
 class ShopScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -92,6 +94,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final adsLeft = notifier.remainingAdRewardsToday;
     final rc = RemoteConfigService.current;
 
+    const iceSky = Color(0xFF38BDF8);
+
     return Scaffold(
       backgroundColor: c.bg,
       appBar: AppBar(
@@ -101,26 +105,26 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           Center(
             child: Container(
               margin: const EdgeInsets.only(right: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(AppRadius.badge),
-                border: Border.all(color: c.border),
+                color: iceSky.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: iceSky.withValues(alpha: 0.35)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(
                     Icons.diamond_rounded,
-                    color: Color(0xFF38BDF8),
-                    size: 16,
+                    color: iceSky,
+                    size: 15,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   Text(
                     '${state.crystals}',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 14,
+                      fontSize: 13.5,
                       color: c.textPrimary,
                     ),
                   ),
@@ -137,6 +141,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
+          _FreezeInventoryHeroCard(
+            freezesCount: state.streakFreezes,
+            isWeekly: state.isWeeklyStreak,
+          ),
+          const SizedBox(height: 14),
           if (canRepair) ...[
             _ShopItemCard(
               title: s.repairStreakTitle(
@@ -204,28 +213,44 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           ),
           if (!isPro && rc.rewardedAdsEnabled && StoreConfig.adsSupported) ...[
             const SizedBox(height: 12),
-            AppCard(
-              padding: const EdgeInsets.all(16),
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: c.border, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: context.isDarkTheme
+                        ? const Color(0xFF090B0E)
+                        : const Color(0xFFD5DCE6),
+                    offset: const Offset(0, 2.5),
+                    blurRadius: 0,
+                  ),
+                ],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Container(
-                        width: 44,
-                        height: 44,
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF38BDF8)
-                              .withValues(alpha: 0.14),
+                          color: iceSky.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: iceSky.withValues(alpha: 0.28),
+                          ),
                         ),
                         child: const Icon(
                           Icons.play_circle_outline_rounded,
-                          color: Color(0xFF38BDF8),
-                          size: 24,
+                          color: iceSky,
+                          size: 20,
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,35 +280,161 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: (adsLeft <= 0 || _loadingAd)
-                          ? null
-                          : _watchAdForCrystals,
-                      child: _loadingAd
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              adsLeft > 0
-                                  ? s.t(
-                                      'Смотреть (+${logic.rewardedAdCrystals})',
-                                      'Watch (+${logic.rewardedAdCrystals})',
-                                    )
-                                  : s.t(
-                                      'Лимит на сегодня исчерпан',
-                                      'Daily limit reached',
-                                    ),
-                            ),
-                    ),
+                  Tactile3DButton(
+                    height: 44,
+                    lipHeight: 3,
+                    borderRadius: 12,
+                    color: adsLeft > 0 ? iceSky : c.surfaceElevated,
+                    foregroundColor: adsLeft > 0
+                        ? const Color(0xFF09131C)
+                        : c.textMuted,
+                    isLoading: _loadingAd,
+                    onPressed: (adsLeft <= 0 || _loadingAd)
+                        ? null
+                        : _watchAdForCrystals,
+                    icon: Icons.play_arrow_rounded,
+                    label: adsLeft > 0
+                        ? s.t(
+                            'Смотреть (+${logic.rewardedAdCrystals})',
+                            'Watch (+${logic.rewardedAdCrystals})',
+                          )
+                        : s.t(
+                            'Лимит на сегодня исчерпан',
+                            'Daily limit reached',
+                          ),
                   ),
                 ],
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FreezeInventoryHeroCard extends StatelessWidget {
+  final int freezesCount;
+  final bool isWeekly;
+
+  const _FreezeInventoryHeroCard({
+    required this.freezesCount,
+    required this.isWeekly,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    const iceSky = Color(0xFF38BDF8);
+    final hasStock = freezesCount > 0;
+
+    final statusText = hasStock
+        ? (isWeekly
+              ? s.t(
+                  'Защита активна · сработает при пропуске недели',
+                  'Shield ready · auto-protects a missed week',
+                )
+              : s.t(
+                  'Защита активна · сработает при пропуске дня',
+                  'Shield ready · auto-protects a missed day',
+                ))
+        : s.t(
+            'Нет в запасе · купите ниже для защиты серии',
+            'Empty stock · grab one below to stay protected',
+          );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            iceSky.withValues(alpha: isDark ? 0.14 : 0.12),
+            c.surface,
+          ],
+        ),
+        border: Border.all(
+          color: iceSky.withValues(alpha: hasStock ? 0.42 : 0.24),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: iceSky.withValues(alpha: hasStock ? 0.16 : 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: iceSky.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: iceSky.withValues(alpha: 0.35),
+              ),
+            ),
+            child: const Icon(
+              Icons.ac_unit_rounded,
+              color: iceSky,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t('Заморозки в запасе', 'Streak Freezes'),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: hasStock
+                  ? iceSky.withValues(alpha: 0.18)
+                  : c.surfaceElevated,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: hasStock ? iceSky.withValues(alpha: 0.45) : c.border,
+              ),
+            ),
+            child: Text(
+              '×$freezesCount',
+              style: TextStyle(
+                color: hasStock ? iceSky : c.textMuted,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -314,18 +465,32 @@ class _ShopItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return AppCard(
+    final isDark = context.isDarkTheme;
+    return Container(
       padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.border, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? const Color(0xFF090B0E) : const Color(0xFFD5DCE6),
+            offset: const Offset(0, 2.5),
+            blurRadius: 0,
+          ),
+        ],
+      ),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: iconColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: iconColor.withValues(alpha: 0.28)),
             ),
-            child: Icon(icon, color: iconColor, size: 24),
+            child: Icon(icon, color: iconColor, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -353,38 +518,132 @@ class _ShopItemCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          ElevatedButton(
-            onPressed: isBought ? null : onBuy,
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(74, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              backgroundColor: isBought ? c.surfaceElevated : c.primary,
-              foregroundColor: isBought ? c.textMuted : Colors.white,
-            ),
-            child: isBought
-                ? Text(
-                    boughtLabel ?? 'OK',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.diamond_rounded, size: 13),
-                      const SizedBox(width: 4),
-                      Text(
-                        priceLabel,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+          _TactilePriceButton(
+            priceLabel: priceLabel,
+            isBought: isBought,
+            boughtLabel: boughtLabel,
+            onPressed: onBuy,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TactilePriceButton extends StatefulWidget {
+  final String priceLabel;
+  final bool isBought;
+  final String? boughtLabel;
+  final VoidCallback onPressed;
+
+  const _TactilePriceButton({
+    required this.priceLabel,
+    required this.isBought,
+    this.boughtLabel,
+    required this.onPressed,
+  });
+
+  @override
+  State<_TactilePriceButton> createState() => _TactilePriceButtonState();
+}
+
+class _TactilePriceButtonState extends State<_TactilePriceButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final enabled = !widget.isBought;
+    final faceColor = enabled ? c.primary : c.surfaceElevated;
+    final lipColor = enabled
+        ? Tactile3DButton.darkenLip(c.primary)
+        : c.border;
+    final fgColor = enabled ? Colors.white : c.textMuted;
+    const lip = 3.0;
+    const height = 38.0;
+    final isDown = _pressed && enabled;
+
+    final content = widget.isBought
+        ? Text(
+            widget.boughtLabel ?? 'OK',
+            style: TextStyle(
+              color: fgColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.diamond_rounded,
+                size: 13,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                widget.priceLabel,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          );
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: enabled
+            ? (_) {
+                HapticFeedback.lightImpact();
+                setState(() => _pressed = true);
+              }
+            : null,
+        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+        onTap: enabled ? widget.onPressed : null,
+        child: SizedBox(
+          height: height + lip,
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 70),
+            curve: Curves.easeOut,
+            padding: EdgeInsets.only(
+              top: isDown ? lip : 0,
+              bottom: isDown ? 0 : lip,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 78, minHeight: height),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: faceColor,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: enabled
+                        ? Colors.white.withValues(alpha: 0.16)
+                        : c.border,
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    if (!isDown)
+                      BoxShadow(
+                        color: lipColor,
+                        offset: const Offset(0, lip),
+                        blurRadius: 0,
+                      ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(widthFactor: 1, child: content),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

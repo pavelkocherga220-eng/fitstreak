@@ -213,10 +213,17 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
   }
 
+  void _selectTab(int index) {
+    if (_tabIndex == index) return;
+    HapticFeedback.selectionClick();
+    setState(() => _tabIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final isDark = context.isDarkTheme;
     final state = ref.watch(streakProvider);
     final hasGoalsBadge = goal_logic.hasPendingGoalsBadge(
       state,
@@ -230,7 +237,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           PathScreen(
             primaryColor: AppColors.primary,
             secondaryColor: AppColors.success,
-            onOpenGoals: () => setState(() => _tabIndex = 2),
+            onOpenGoals: () => _selectTab(2),
           ),
           StreakHomeScreen(
             currentTheme: widget.currentTheme,
@@ -256,6 +263,15 @@ class _MainShellState extends ConsumerState<MainShell> {
         decoration: BoxDecoration(
           color: c.surface,
           border: Border(top: BorderSide(color: c.border, width: 1)),
+          boxShadow: [
+            BoxShadow(
+              color: isDark
+                  ? Colors.black.withValues(alpha: 0.28)
+                  : const Color(0xFF0F172A).withValues(alpha: 0.05),
+              blurRadius: 16,
+              offset: const Offset(0, -4),
+            ),
+          ],
         ),
         child: SafeArea(
           top: false,
@@ -268,14 +284,14 @@ class _MainShellState extends ConsumerState<MainShell> {
                   activeIcon: Icons.local_fire_department_rounded,
                   label: s.tabPath,
                   selected: _tabIndex == 0,
-                  onTap: () => setState(() => _tabIndex = 0),
+                  onTap: () => _selectTab(0),
                 ),
                 _NavTabItem(
                   icon: Icons.timer_outlined,
                   activeIcon: Icons.timer_rounded,
                   label: s.tabTimer,
                   selected: _tabIndex == 1,
-                  onTap: () => setState(() => _tabIndex = 1),
+                  onTap: () => _selectTab(1),
                 ),
                 _NavTabItem(
                   icon: Icons.flag_outlined,
@@ -283,21 +299,21 @@ class _MainShellState extends ConsumerState<MainShell> {
                   label: s.tabGoals,
                   selected: _tabIndex == 2,
                   showBadge: hasGoalsBadge,
-                  onTap: () => setState(() => _tabIndex = 2),
+                  onTap: () => _selectTab(2),
                 ),
                 _NavTabItem(
                   icon: Icons.emoji_events_outlined,
                   activeIcon: Icons.emoji_events_rounded,
                   label: s.tabLeague,
                   selected: _tabIndex == 3,
-                  onTap: () => setState(() => _tabIndex = 3),
+                  onTap: () => _selectTab(3),
                 ),
                 _NavTabItem(
                   icon: Icons.person_outline_rounded,
                   activeIcon: Icons.person_rounded,
                   label: s.tabProfile,
                   selected: _tabIndex == 4,
-                  onTap: () => setState(() => _tabIndex = 4),
+                  onTap: () => _selectTab(4),
                 ),
               ],
             ),
@@ -338,33 +354,44 @@ class _NavTabItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(selected ? activeIcon : icon, size: 23, color: color),
-                if (showBadge)
-                  Positioned(
-                    right: -3,
-                    top: -2,
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: c.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.surface, width: 1.2),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                color: selected
+                    ? c.primary.withValues(alpha: 0.14)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(selected ? activeIcon : icon, size: 22, color: color),
+                  if (showBadge)
+                    Positioned(
+                      right: -3,
+                      top: -2,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: c.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.surface, width: 1.2),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 color: color,
               ),

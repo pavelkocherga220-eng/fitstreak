@@ -4,6 +4,8 @@ import '../l10n/app_strings.dart';
 import '../models/user_profile.dart';
 import '../services/analytics_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/mascot_companion.dart';
+import '../widgets/tactile_button.dart';
 
 /// 4-шаговый онбординг для новичков: цель, уровень, режим стрика и напоминание.
 class OnboardingScreen extends StatefulWidget {
@@ -157,18 +159,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 5,
-                        backgroundColor: c.surfaceElevated,
-                        valueColor: AlwaysStoppedAnimation<Color>(c.primary),
-                      ),
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: _SlimProgressBar(progress: progress, c: c),
                   ),
                 ],
               ),
@@ -195,14 +189,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_step < _totalSteps - 1)
-                    ElevatedButton(
+                    Tactile3DButton(
                       onPressed: _nextStep,
-                      child: Text(s.t('Продолжить', 'Continue')),
+                      color: c.primary,
+                      label: s.t('Продолжить', 'Continue'),
                     )
                   else ...[
-                    ElevatedButton(
+                    Tactile3DButton(
                       onPressed: () => _finish(startIntroWorkout: false),
-                      child: Text(s.t('Начать мой план', 'Start My Plan')),
+                      color: c.primary,
+                      label: s.t('Начать мой план', 'Start My Plan'),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
@@ -274,24 +270,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            s.t('Какая у вас главная цель?', 'What is your main goal?'),
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            s.t(
+          _StepHeaderGuidance(
+            title: s.t('Какая у вас главная цель?', 'What is your main goal?'),
+            subtitle: s.t(
               'Подберём комфортный стартовый курс под вас',
               'We will match a comfortable starter course for you',
             ),
-            style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
           for (final g in goals)
             _OnboardingOptionCard(
               title: g.title,
@@ -344,24 +330,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            s.t('Ваш стартовый уровень', 'Your starting level'),
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            s.t(
+          _StepHeaderGuidance(
+            title: s.t('Ваш стартовый уровень', 'Your starting level'),
+            subtitle: s.t(
               'Нагрузку и сложность упражнений можно менять в любой момент',
               'You can adjust intensity anytime',
             ),
-            style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 22),
           for (final lv in levels)
             _OnboardingOptionCard(
               title: lv.title,
@@ -387,22 +363,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            s.t('Как считать ваш стрик?', 'How should we track your streak?'),
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-              letterSpacing: -0.4,
+          _StepHeaderGuidance(
+            title: s.t(
+              'Как считать ваш стрик?',
+              'How should we track your streak?',
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            s.t(
+            subtitle: s.t(
               'Режим можно поменять в любой момент на вкладке «Цели»',
               'You can switch modes anytime in the Goals tab',
             ),
-            style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 22),
 
@@ -454,20 +423,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           customBorder: const CircleBorder(),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 160),
-                            width: 42,
-                            height: 42,
+                            width: 40,
+                            height: 40,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: _weeklyWorkoutsTarget == n
-                                  ? c.success
+                                  ? c.primary
                                   : c.surfaceElevated,
                               border: Border.all(
                                 color: _weeklyWorkoutsTarget == n
-                                    ? c.success
+                                    ? c.primary
                                     : c.border,
                                 width: _weeklyWorkoutsTarget == n ? 2 : 1,
                               ),
+                              boxShadow: _weeklyWorkoutsTarget == n
+                                  ? [
+                                      BoxShadow(
+                                        color: c.primary.withValues(alpha: 0.30),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ]
+                                  : null,
                             ),
                             child: Text(
                               '$n',
@@ -488,7 +466,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(Icons.info_outline_rounded,
-                          size: 16, color: c.success),
+                          size: 16, color: c.primary),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -621,24 +599,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            s.t('Напоминание о тренировке', 'Workout reminder'),
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              color: c.textPrimary,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            s.t(
+          _StepHeaderGuidance(
+            title: s.t('Напоминание о тренировке', 'Workout reminder'),
+            subtitle: s.t(
               'Мягкий сигнал в удобное время поможет не пропустить занятие',
               'A gentle cue at your best time keeps you on track',
             ),
-            style: TextStyle(color: c.textSecondary, fontSize: 14),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: Column(
@@ -723,6 +691,136 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
+class _SlimProgressBar extends StatelessWidget {
+  final double progress;
+  final AppThemeColors c;
+
+  const _SlimProgressBar({required this.progress, required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDarkTheme;
+    return Container(
+      height: 5,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : c.surfaceElevated,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final targetWidth =
+              (constraints.maxWidth * progress.clamp(0.0, 1.0));
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: targetWidth,
+              height: 5,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                gradient: LinearGradient(
+                  colors: [
+                    Color.lerp(c.primary, Colors.white, 0.16) ?? c.primary,
+                    c.primary,
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.primary.withValues(alpha: isDark ? 0.38 : 0.22),
+                    blurRadius: 8,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StepHeaderGuidance extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const _StepHeaderGuidance({required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final isDark = context.isDarkTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 25,
+            fontWeight: FontWeight.w800,
+            color: c.textPrimary,
+            letterSpacing: -0.5,
+            height: 1.18,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.surfaceElevated,
+                border: Border.all(
+                  color: c.primary.withValues(alpha: 0.50),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.primary.withValues(alpha: isDark ? 0.22 : 0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: MascotCompanion(
+                  pose: 'bear_icon',
+                  size: 34,
+                  animate: false,
+                  fit: BoxFit.cover,
+                  fallback: Icon(
+                    Icons.pets_rounded,
+                    size: 16,
+                    color: c.primary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                subtitle,
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 13.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _OnboardingOptionCard extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -741,41 +839,177 @@ class _OnboardingOptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        borderColor: selected ? c.primary : c.border,
-        backgroundColor: selected
-            ? c.primary.withValues(alpha: 0.08)
-            : c.surface,
-        child: Row(
-          children: [
-            Icon(icon, size: 22, color: selected ? c.primary : c.textSecondary),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(color: c.textSecondary, fontSize: 12),
-                  ),
+    final isDark = context.isDarkTheme;
+
+    final BoxDecoration decoration;
+    if (isDark) {
+      decoration = BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: selected
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  c.primary.withValues(alpha: 0.16),
+                  c.surface.withValues(alpha: 0.94),
+                ],
+              )
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: 0.03),
+                  c.surface,
                 ],
               ),
+        border: Border.all(
+          color: selected
+              ? c.primary.withValues(alpha: 0.80)
+              : Colors.white.withValues(alpha: 0.09),
+          width: selected ? 1.5 : 1,
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: c.primary.withValues(alpha: 0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
+      );
+    } else {
+      decoration = BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: selected
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  c.primary.withValues(alpha: 0.08),
+                  c.surface,
+                ],
+              )
+            : null,
+        color: selected ? null : c.surface,
+        border: Border.all(
+          color: selected ? c.primary : c.border,
+          width: selected ? 1.5 : 1,
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: c.primary.withValues(alpha: 0.14),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+                const BoxShadow(
+                  color: Color(0x0D0F172A),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x0A0F172A),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          splashColor: Colors.transparent,
+          highlightColor: c.primary.withValues(alpha: 0.06),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+            decoration: decoration,
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    color: selected
+                        ? c.primary.withValues(alpha: isDark ? 0.22 : 0.12)
+                        : c.surfaceElevated,
+                    border: Border.all(
+                      color: selected
+                          ? c.primary.withValues(alpha: 0.35)
+                          : c.border,
+                    ),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: selected ? c.primary : c.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12.5,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? c.primary : Colors.transparent,
+                    border: Border.all(
+                      color: selected ? c.primary : c.border,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: selected
+                      ? const Icon(
+                          Icons.check_rounded,
+                          color: Colors.white,
+                          size: 14,
+                        )
+                      : null,
+                ),
+              ],
             ),
-            if (selected) Icon(Icons.check_rounded, color: c.primary, size: 20),
-          ],
+          ),
         ),
       ),
     );
