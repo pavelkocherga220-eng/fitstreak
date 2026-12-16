@@ -131,12 +131,27 @@ class BackendService {
     required int seconds,
     required String type,
     String? lessonId,
+    int? tzOffsetMinutes,
   }) =>
       _call('completeWorkout', {
         'seconds': seconds,
         'type': type,
         'lessonId': ?lessonId,
+        'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
       });
+
+  static Future<JsonMap?> verifyRuStorePurchase({
+    required String productId,
+    required String purchaseToken,
+  }) =>
+      _call(
+        'verifyRuStorePurchase',
+        {
+          'productId': productId,
+          'purchaseToken': purchaseToken,
+        },
+        enqueueOnError: true,
+      );
 
   static Future<JsonMap?> claimQuestChest({
     required String questId,

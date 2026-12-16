@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show PlatformDispatcher, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
@@ -139,6 +142,7 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   bool _onboardingCompleted = false;
   bool _autoStartIntro = false;
   bool _prefsLoaded = false;
+  StreamSubscription<User?>? _authSub;
 
   // Обратная совместимость для экранов, которые переводятся на AppTheme пошагово.
   static const List<AppThemeData> _legacyThemes = [
@@ -160,7 +164,26 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   void initState() {
     super.initState();
     _loadAppPrefs();
-    Future.microtask(() => ref.read(subscriptionProvider.notifier).init());
+    Future.microtask(() async {
+      final subNotifier = ref.read(subscriptionProvider.notifier);
+      await subNotifier.init();
+      if (!kIsWeb && Firebase.apps.isNotEmpty) {
+        await subNotifier.syncUser(FirebaseAuth.instance.currentUser?.uid);
+      }
+    });
+    if (!kIsWeb && Firebase.apps.isNotEmpty) {
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+        unawaited(
+          ref.read(subscriptionProvider.notifier).syncUser(user?.uid),
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadAppPrefs() async {

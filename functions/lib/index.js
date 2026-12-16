@@ -1,67 +1,52 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.grantProFreezes = exports.claimAdReward = exports.repairStreak = exports.purchaseShopItem = exports.claimGoalReward = exports.claimQuestChest = exports.completeWorkout = exports.revenueCatWebhook = exports.processWeeklyLeagues = void 0;
+exports.verifyRuStorePurchase = exports.grantProFreezes = exports.claimAdReward = exports.repairStreak = exports.purchaseShopItem = exports.claimGoalReward = exports.claimQuestChest = exports.completeWorkout = exports.revenueCatWebhook = exports.processWeeklyLeagues = void 0;
 const admin = require("firebase-admin");
 const https_1 = require("firebase-functions/v2/https");
+const logic_1 = require("./logic");
 admin.initializeApp();
 var leagues_1 = require("./leagues");
 Object.defineProperty(exports, "processWeeklyLeagues", { enumerable: true, get: function () { return leagues_1.processWeeklyLeagues; } });
 var revenuecat_1 = require("./revenuecat");
 Object.defineProperty(exports, "revenueCatWebhook", { enumerable: true, get: function () { return revenuecat_1.revenueCatWebhook; } });
 const db = admin.firestore();
-const MAX_WORKOUT_SECONDS = 3 * 60 * 60;
-const MAX_XP_PER_DAY = 3000;
-const STREAK_REPAIR_COST = 200;
-const REWARDED_AD_CRYSTALS = 25;
-const MAX_REWARDED_ADS_PER_DAY = 2;
-const SHOP_PRICES = {
-    freeze: 100,
-    xp_boost: 150,
-};
-const DAILY_MILESTONES = {
-    7: { xp: 100, crystals: 20 },
-    14: { xp: 200, crystals: 50 },
-    30: { xp: 500, crystals: 150 },
-    60: { xp: 1000, crystals: 300 },
-};
-function utcDateKey(date) {
-    return `${date.getUTCFullYear()}-${date.getUTCMonth() + 1}-${date.getUTCDate()}`;
+const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
+function sanitizeOpId(rawOpId) {
+    if (typeof rawOpId !== "string")
+        return null;
+    const cleaned = rawOpId.trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100);
+    return cleaned.length > 0 ? cleaned : null;
 }
-function utcMonthKey(date) {
-    const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
-    return `${date.getUTCFullYear()}-${mm}`;
-}
-function weekStartDate(now) {
-    const day = now.getUTCDay(); // 0 = Sun, 1 = Mon ...
-    const diffToMonday = day === 0 ? 6 : day - 1;
-    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - diffToMonday));
-}
-function weekStartIso(now) {
-    return weekStartDate(now).toISOString();
-}
-function utcWeekKey(now) {
-    const mon = weekStartDate(now);
-    const mm = String(mon.getUTCMonth() + 1).padStart(2, "0");
-    const dd = String(mon.getUTCDate()).padStart(2, "0");
-    return `${mon.getUTCFullYear()}-${mm}-${dd}`;
-}
-function rollChestGems(rarity) {
-    switch (rarity) {
-        case "legendary":
-            return 200 + Math.floor(Math.random() * 101);
-        case "epic":
-            return 80 + Math.floor(Math.random() * 41);
-        case "rare":
-            return 30 + Math.floor(Math.random() * 21);
-        case "common":
-        default:
-            return 10 + Math.floor(Math.random() * 11);
-    }
+async function runIdempotentTx(uid, fnName, rawOpId, body) {
+    const opId = sanitizeOpId(rawOpId);
+    const opRef = opId
+        ? db.collection("users").doc(uid).collection("processed_ops").doc(`${fnName}_${opId}`)
+        : null;
+    return db.runTransaction(async (tx) => {
+        if (opRef) {
+            const existingOp = await tx.get(opRef);
+            if (existingOp.exists) {
+                const cached = existingOp.data()?.result;
+                if (cached && typeof cached === "object") {
+                    return cached;
+                }
+            }
+        }
+        const result = await body(tx);
+        if (opRef) {
+            tx.set(opRef, {
+                fn: fnName,
+                result,
+                created_at: admin.firestore.FieldValue.serverTimestamp(),
+            });
+        }
+        return result;
+    });
 }
 /**
- * Серверное завершение тренировки (поддержка daily и weekly стриков + античит).
+ * Серверное завершение тренировки (часовые пояса, заморозки, daily/weekly стрики, идемпотентный opId).
  */
-exports.completeWorkout = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.completeWorkout = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
@@ -71,63 +56,46 @@ exports.completeWorkout = (0, https_1.onCall)({ enforceAppCheck: false }, async 
     const lessonId = request.data?.lessonId
         ? String(request.data.lessonId).slice(0, 60)
         : null;
+    const tzOffsetMinutes = (0, logic_1.clampTzOffsetMinutes)(request.data?.tzOffsetMinutes);
     if (!Number.isFinite(rawSeconds) || rawSeconds < 10) {
         throw new https_1.HttpsError("invalid-argument", "Тренировка слишком короткая.");
     }
-    const seconds = Math.min(Math.floor(rawSeconds), MAX_WORKOUT_SECONDS);
     const now = new Date();
-    const todayKey = utcDateKey(now);
-    const currentWeekIso = weekStartIso(now);
-    const currentWeekKey = utcWeekKey(now);
+    const todayKey = (0, logic_1.localDateKeyWithOffset)(now, tzOffsetMinutes);
+    const monthKey = (0, logic_1.localMonthKey)(now, tzOffsetMinutes);
     const userRef = db.collection("users").doc(uid);
     const lbRef = db.collection("leaderboard").doc(uid);
-    return db.runTransaction(async (tx) => {
+    return runIdempotentTx(uid, "completeWorkout", request.data?.opId, async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? snap.data() : {};
-        const prevXp = Number(data.xp ?? 0);
-        const prevStreak = Number(data.streak_count ?? 0);
-        const prevMaxStreak = Number(data.max_streak ?? 0);
-        const prevTotalWorkouts = Number(data.total_workouts_completed ?? 0);
-        const prevTotalSeconds = Number(data.total_seconds_spent ?? 0);
-        const prevHasBoost = Boolean(data.has_xp_boost ?? false);
-        const prevLastDate = data.last_completion_date
-            ? new Date(String(data.last_completion_date))
-            : null;
-        // Античит: дневной лимит XP
-        const dailyXpDate = String(data._daily_xp_date ?? "");
-        const dailyXpEarned = dailyXpDate === todayKey ? Number(data._daily_xp_earned ?? 0) : 0;
-        let earnedXp = 10 + Math.floor(seconds / 60) * 10;
-        if (prevHasBoost) {
-            earnedXp *= 2;
-        }
-        const allowedXp = Math.max(0, Math.min(earnedXp, MAX_XP_PER_DAY - dailyXpEarned));
-        // Сброс недельного XP при смене недели
-        const savedWeekIso = String(data.week_start_date ?? "");
-        const baseWeeklyXp = savedWeekIso && savedWeekIso >= currentWeekIso ? Number(data.weekly_xp ?? 0) : 0;
-        // Подсчёт тренировок текущей недели и выбор режима стрика (daily vs weekly)
-        const goalCfg = (data.goal_config && typeof data.goal_config === "object")
-            ? data.goal_config
-            : {};
-        const isWeeklyMode = String(goalCfg.streak_mode ?? "daily") === "weekly";
-        const weeklyTarget = Math.min(Math.max(Number(goalCfg.weekly_workouts_target ?? 4), 2), 7);
-        const savedWeekKey = String(data._weekly_workouts_key ?? "");
-        const prevWeekCount = savedWeekKey === currentWeekKey
-            ? Number(data._weekly_workouts_count ?? 0)
-            : 0;
-        const nextWeekCount = prevWeekCount + 1;
-        let newStreak = prevStreak;
-        if (isWeeklyMode) {
-            if (prevWeekCount < weeklyTarget && nextWeekCount >= weeklyTarget) {
-                newStreak = prevStreak + 1;
-            }
-        }
-        else {
-            const wasCompletedToday = prevLastDate !== null && utcDateKey(prevLastDate) === todayKey;
-            newStreak = wasCompletedToday ? prevStreak : prevStreak + 1;
-        }
-        const newMaxStreak = Math.max(prevMaxStreak, newStreak);
-        const newXp = prevXp + allowedXp;
-        const newWeeklyXp = baseWeeklyXp + allowedXp;
+        const goalCfg = data.goal_config && typeof data.goal_config === "object" ? data.goal_config : {};
+        const computed = (0, logic_1.computeWorkoutUpdate)({
+            now,
+            rawSeconds,
+            tzOffsetMinutes,
+            prevXp: Number(data.xp ?? 0),
+            prevWeeklyXp: Number(data.weekly_xp ?? 0),
+            savedWeekIso: String(data.week_start_date ?? ""),
+            prevStreak: Number(data.streak_count ?? 0),
+            prevMaxStreak: Number(data.max_streak ?? 0),
+            prevFreezes: Number(data.streak_freezes ?? 1),
+            prevLostStreak: Number(data.lost_streak_count ?? 0),
+            prevStreakLostAt: data.streak_lost_at ? String(data.streak_lost_at) : null,
+            prevHasBoost: Boolean(data.has_xp_boost ?? false),
+            prevLastCompletionDate: data.last_completion_date
+                ? String(data.last_completion_date)
+                : null,
+            dailyXpDate: String(data._daily_xp_date ?? ""),
+            dailyXpEarned: Number(data._daily_xp_earned ?? 0),
+            isWeeklyMode: String(goalCfg.streak_mode ?? "daily") === "weekly",
+            weeklyTarget: Number(goalCfg.weekly_workouts_target ?? 4),
+            savedWeekKey: String(data._weekly_workouts_key ?? ""),
+            prevWeekCount: Number(data._weekly_workouts_count ?? 0),
+        });
+        const prevDailyDate = String(data._daily_workouts_date ?? "");
+        const nextDailyWorkouts = prevDailyDate === todayKey ? Number(data._daily_workouts_count ?? 0) + 1 : 1;
+        const prevMonthKey = String(data._monthly_workouts_key ?? "");
+        const nextMonthlyWorkouts = prevMonthKey === monthKey ? Number(data._monthly_workouts_count ?? 0) + 1 : 1;
         const completedLessons = Array.isArray(data.completed_lesson_ids)
             ? [...data.completed_lesson_ids]
             : [];
@@ -138,37 +106,44 @@ exports.completeWorkout = (0, https_1.onCall)({ enforceAppCheck: false }, async 
         const avatarIndex = Number(data.avatar_index ?? 0);
         const division = String(data.league_division ?? "bronze");
         tx.set(userRef, {
-            xp: newXp,
-            weekly_xp: newWeeklyXp,
-            week_start_date: currentWeekIso,
-            streak_count: newStreak,
-            max_streak: newMaxStreak,
+            xp: computed.xp,
+            weekly_xp: computed.weeklyXp,
+            week_start_date: computed.weekStartIso,
+            streak_count: computed.streakCount,
+            max_streak: computed.maxStreak,
+            streak_freezes: computed.streakFreezes,
+            lost_streak_count: computed.lostStreakCount,
+            streak_lost_at: computed.streakLostAt,
             last_completion_date: now.toISOString(),
-            total_workouts_completed: prevTotalWorkouts + 1,
-            total_seconds_spent: prevTotalSeconds + seconds,
+            total_workouts_completed: Number(data.total_workouts_completed ?? 0) + 1,
+            total_seconds_spent: Number(data.total_seconds_spent ?? 0) + computed.seconds,
             has_xp_boost: false,
             completed_lesson_ids: completedLessons,
-            _daily_xp_date: todayKey,
-            _daily_xp_earned: dailyXpEarned + allowedXp,
-            _weekly_workouts_key: currentWeekKey,
-            _weekly_workouts_count: nextWeekCount,
+            _daily_xp_date: computed.dailyXpDate,
+            _daily_xp_earned: computed.dailyXpEarned,
+            _daily_workouts_date: todayKey,
+            _daily_workouts_count: nextDailyWorkouts,
+            _weekly_workouts_key: computed.weekKey,
+            _weekly_workouts_count: computed.nextWeekCount,
+            _monthly_workouts_key: monthKey,
+            _monthly_workouts_count: nextMonthlyWorkouts,
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
         tx.set(lbRef, {
             user_name: userName,
-            xp: newXp,
-            weekly_xp: newWeeklyXp,
+            xp: computed.xp,
+            weekly_xp: computed.weeklyXp,
             avatar_index: avatarIndex,
             division,
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
         return {
-            earnedXp: allowedXp,
-            xp: newXp,
-            weeklyXp: newWeeklyXp,
-            streakCount: newStreak,
-            maxStreak: newMaxStreak,
-            boostApplied: prevHasBoost,
+            earnedXp: computed.earnedXp,
+            xp: computed.xp,
+            weeklyXp: computed.weeklyXp,
+            streakCount: computed.streakCount,
+            maxStreak: computed.maxStreak,
+            boostApplied: computed.boostApplied,
             workoutType: type,
         };
     });
@@ -176,41 +151,47 @@ exports.completeWorkout = (0, https_1.onCall)({ enforceAppCheck: false }, async 
 /**
  * Серверное открытие сундука за выполненный ежедневный квест.
  */
-exports.claimQuestChest = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.claimQuestChest = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
     }
     const questId = String(request.data?.questId ?? "");
     const rarity = String(request.data?.rarity ?? "common");
-    const xpReward = Math.min(Math.max(Number(request.data?.xpReward ?? 50), 0), 200);
-    if (!questId) {
-        throw new https_1.HttpsError("invalid-argument", "Не указан questId.");
-    }
+    const tzOffsetMinutes = (0, logic_1.clampTzOffsetMinutes)(request.data?.tzOffsetMinutes);
     const userRef = db.collection("users").doc(uid);
     const lbRef = db.collection("leaderboard").doc(uid);
-    const todayKey = utcDateKey(new Date());
-    return db.runTransaction(async (tx) => {
+    const todayKey = (0, logic_1.localDateKeyWithOffset)(new Date(), tzOffsetMinutes);
+    return runIdempotentTx(uid, "claimQuestChest", request.data?.opId, async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? snap.data() : {};
         const claimedDate = String(data._claimed_quests_date ?? "");
         const claimedIds = claimedDate === todayKey && Array.isArray(data._claimed_quest_ids)
-            ? [...data._claimed_quest_ids]
+            ? data._claimed_quest_ids.map(String)
             : [];
-        if (claimedIds.includes(questId) || claimedIds.length >= 3) {
-            throw new https_1.HttpsError("already-exists", "Награда за этот квест уже получена.");
+        const dailyWorkoutsCount = String(data._daily_workouts_date ?? "") === todayKey
+            ? Number(data._daily_workouts_count ?? 0)
+            : 0;
+        const check = (0, logic_1.validateQuestClaim)({
+            questId,
+            rarity,
+            claimedIdsToday: claimedIds,
+            dailyWorkoutsCount,
+            rngValue: Math.random(),
+        });
+        if (!check.ok) {
+            throw new https_1.HttpsError(check.code, check.message);
         }
-        const gems = rollChestGems(rarity);
-        const newCrystals = Number(data.crystals ?? 0) + gems;
-        const newXp = Number(data.xp ?? 0) + xpReward;
-        const newWeeklyXp = Number(data.weekly_xp ?? 0) + xpReward;
-        claimedIds.push(questId);
+        const newCrystals = Number(data.crystals ?? 0) + check.gems;
+        const newXp = Number(data.xp ?? 0) + check.xpReward;
+        const newWeeklyXp = Number(data.weekly_xp ?? 0) + check.xpReward;
+        const nextClaimedIds = [...claimedIds, questId];
         tx.set(userRef, {
             crystals: newCrystals,
             xp: newXp,
             weekly_xp: newWeeklyXp,
             _claimed_quests_date: todayKey,
-            _claimed_quest_ids: claimedIds,
+            _claimed_quest_ids: nextClaimedIds,
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
         tx.set(lbRef, {
@@ -218,67 +199,57 @@ exports.claimQuestChest = (0, https_1.onCall)({ enforceAppCheck: false }, async 
             weekly_xp: newWeeklyXp,
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-        return { gems, xp: newXp, weeklyXp: newWeeklyXp, crystals: newCrystals };
+        return { gems: check.gems, xp: newXp, weeklyXp: newWeeklyXp, crystals: newCrystals };
     });
 });
 /**
  * Серверная выдача награды за цель недели, цель месяца или веху ежедневного стрика.
  */
-exports.claimGoalReward = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.claimGoalReward = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
     }
     const kind = String(request.data?.kind ?? "");
-    const rawKey = String(request.data?.key ?? "").slice(0, 40);
+    const rawKey = String(request.data?.key ?? "");
     const milestoneDays = Number(request.data?.milestoneDays ?? 0);
-    if (!rawKey) {
-        throw new https_1.HttpsError("invalid-argument", "Не указан ключ награды.");
-    }
-    let rewardXp = 0;
-    let rewardCrystals = 0;
-    if (kind === "weekly") {
-        rewardXp = 150;
-        rewardCrystals = 35;
-    }
-    else if (kind === "monthly") {
-        rewardXp = 500;
-        rewardCrystals = 100;
-    }
-    else if (kind === "daily_milestone") {
-        const m = DAILY_MILESTONES[milestoneDays];
-        if (!m) {
-            throw new https_1.HttpsError("invalid-argument", "Неизвестная веха стрика.");
-        }
-        rewardXp = m.xp;
-        rewardCrystals = m.crystals;
-    }
-    else {
-        throw new https_1.HttpsError("invalid-argument", "Неизвестный тип цели.");
-    }
-    const claimToken = `${kind}:${rawKey}`;
+    const tzOffsetMinutes = (0, logic_1.clampTzOffsetMinutes)(request.data?.tzOffsetMinutes);
+    const now = new Date();
+    const expectedWeekKey = (0, logic_1.localWeekKey)(now, tzOffsetMinutes);
+    const expectedMonthKey = (0, logic_1.localMonthKey)(now, tzOffsetMinutes);
     const userRef = db.collection("users").doc(uid);
     const lbRef = db.collection("leaderboard").doc(uid);
-    return db.runTransaction(async (tx) => {
+    return runIdempotentTx(uid, "claimGoalReward", request.data?.opId, async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? snap.data() : {};
         const claimedKeys = Array.isArray(data._claimed_goal_keys)
-            ? [...data._claimed_goal_keys]
+            ? data._claimed_goal_keys.map(String)
             : [];
-        if (claimedKeys.includes(claimToken)) {
-            throw new https_1.HttpsError("already-exists", "Награда за эту цель уже получена.");
+        const goalCfg = data.goal_config && typeof data.goal_config === "object" ? data.goal_config : {};
+        const weeklyCount = String(data._weekly_workouts_key ?? "") === expectedWeekKey
+            ? Number(data._weekly_workouts_count ?? 0)
+            : 0;
+        const monthlyCount = String(data._monthly_workouts_key ?? "") === expectedMonthKey
+            ? Number(data._monthly_workouts_count ?? 0)
+            : 0;
+        const check = (0, logic_1.validateGoalClaim)({
+            kind,
+            rawKey,
+            milestoneDays,
+            claimedKeys,
+            streakCount: Number(data.streak_count ?? 0),
+            weeklyWorkoutsCount: weeklyCount,
+            weeklyTarget: Number(goalCfg.weekly_workouts_target ?? 4),
+            monthlyWorkoutsCount: monthlyCount,
+            monthlyTarget: Number(goalCfg.monthly_workouts_target ?? 16),
+        });
+        if (!check.ok) {
+            throw new https_1.HttpsError(check.code, check.message);
         }
-        if (kind === "daily_milestone") {
-            const currentStreak = Number(data.streak_count ?? 0);
-            if (currentStreak < milestoneDays) {
-                throw new https_1.HttpsError("failed-precondition", "Веха стрика ещё не достигнута.");
-            }
-        }
-        claimedKeys.push(claimToken);
-        const trimmedKeys = claimedKeys.slice(-100);
-        const newXp = Number(data.xp ?? 0) + rewardXp;
-        const newWeeklyXp = Number(data.weekly_xp ?? 0) + rewardXp;
-        const newCrystals = Number(data.crystals ?? 0) + rewardCrystals;
+        const trimmedKeys = [...claimedKeys, check.claimToken].slice(-100);
+        const newXp = Number(data.xp ?? 0) + check.rewardXp;
+        const newWeeklyXp = Number(data.weekly_xp ?? 0) + check.rewardXp;
+        const newCrystals = Number(data.crystals ?? 0) + check.rewardCrystals;
         tx.set(userRef, {
             xp: newXp,
             weekly_xp: newWeeklyXp,
@@ -295,26 +266,26 @@ exports.claimGoalReward = (0, https_1.onCall)({ enforceAppCheck: false }, async 
             xp: newXp,
             weeklyXp: newWeeklyXp,
             crystals: newCrystals,
-            rewardXp,
-            rewardCrystals,
+            rewardXp: check.rewardXp,
+            rewardCrystals: check.rewardCrystals,
         };
     });
 });
 /**
  * Серверная покупка предмета в магазине в транзакции.
  */
-exports.purchaseShopItem = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.purchaseShopItem = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
     }
     const itemId = String(request.data?.itemId ?? "");
-    const price = SHOP_PRICES[itemId];
+    const price = logic_1.SHOP_PRICES[itemId];
     if (!price) {
         throw new https_1.HttpsError("invalid-argument", "Неизвестный товар.");
     }
     const userRef = db.collection("users").doc(uid);
-    return db.runTransaction(async (tx) => {
+    return runIdempotentTx(uid, "purchaseShopItem", request.data?.opId, async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? snap.data() : {};
         const crystals = Number(data.crystals ?? 0);
@@ -345,81 +316,82 @@ exports.purchaseShopItem = (0, https_1.onCall)({ enforceAppCheck: false }, async
     });
 });
 /**
- * Серверное восстановление сгоревшего стрика за кристаллы (окно 48 часов).
+ * Серверное восстановление сгоревшего стрика за кристаллы (строго по серверному lost_streak_count в окне 48 ч).
  */
-exports.repairStreak = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.repairStreak = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
     }
-    const requestedLost = Math.min(Math.max(Math.floor(Number(request.data?.lostStreak ?? 0)), 0), 10000);
     const userRef = db.collection("users").doc(uid);
-    return db.runTransaction(async (tx) => {
+    return runIdempotentTx(uid, "repairStreak", request.data?.opId, async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? snap.data() : {};
-        const crystals = Number(data.crystals ?? 0);
-        const maxStreak = Number(data.max_streak ?? 0);
-        const serverLost = Number(data.lost_streak_count ?? 0);
-        const restored = serverLost > 0
-            ? serverLost
-            : Math.min(requestedLost, Math.max(maxStreak, requestedLost));
-        if (restored <= 0) {
-            throw new https_1.HttpsError("failed-precondition", "Нет сгоревшего стрика.");
+        const check = (0, logic_1.resolveRepairStreak)({
+            serverLostStreak: Number(data.lost_streak_count ?? 0),
+            streakLostAtIso: data.streak_lost_at ? String(data.streak_lost_at) : null,
+            now: new Date(),
+            crystals: Number(data.crystals ?? 0),
+            currentStreak: Number(data.streak_count ?? 0),
+            maxStreak: Number(data.max_streak ?? 0),
+        });
+        if (!check.ok) {
+            throw new https_1.HttpsError(check.code, check.message);
         }
-        if (crystals < STREAK_REPAIR_COST) {
-            throw new https_1.HttpsError("failed-precondition", "Недостаточно кристаллов.");
-        }
-        const newCrystals = crystals - STREAK_REPAIR_COST;
-        const newStreak = Math.max(Number(data.streak_count ?? 0), restored);
-        const newMax = Math.max(maxStreak, newStreak);
         tx.set(userRef, {
-            crystals: newCrystals,
-            streak_count: newStreak,
-            max_streak: newMax,
+            crystals: check.newCrystals,
+            streak_count: check.restoredStreak,
+            max_streak: check.newMaxStreak,
             lost_streak_count: 0,
             streak_lost_at: null,
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-        return { success: true, crystals: newCrystals, streakCount: newStreak };
+        return { success: true, crystals: check.newCrystals, streakCount: check.restoredStreak };
     });
 });
 /**
  * Серверное начисление кристаллов за добровольный просмотр Rewarded-видео (до 2 раз/день).
  */
-exports.claimAdReward = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.claimAdReward = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
     }
-    const todayKey = utcDateKey(new Date());
+    const tzOffsetMinutes = (0, logic_1.clampTzOffsetMinutes)(request.data?.tzOffsetMinutes);
+    const todayKey = (0, logic_1.localDateKeyWithOffset)(new Date(), tzOffsetMinutes);
     const userRef = db.collection("users").doc(uid);
-    return db.runTransaction(async (tx) => {
+    return runIdempotentTx(uid, "claimAdReward", request.data?.opId, async (tx) => {
         const snap = await tx.get(userRef);
         const data = snap.exists ? snap.data() : {};
         const lastDate = String(data._ad_rewards_date ?? "");
         const used = lastDate === todayKey ? Number(data._ad_rewards_count ?? 0) : 0;
-        if (used >= MAX_REWARDED_ADS_PER_DAY) {
+        if (used >= logic_1.MAX_REWARDED_ADS_PER_DAY) {
             throw new https_1.HttpsError("resource-exhausted", "Дневной лимит наград исчерпан.");
         }
-        const newCrystals = Number(data.crystals ?? 0) + REWARDED_AD_CRYSTALS;
+        const newCrystals = Number(data.crystals ?? 0) + logic_1.REWARDED_AD_CRYSTALS;
         tx.set(userRef, {
             crystals: newCrystals,
             _ad_rewards_date: todayKey,
             _ad_rewards_count: used + 1,
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-        return { success: true, crystals: newCrystals, remainingToday: MAX_REWARDED_ADS_PER_DAY - (used + 1) };
+        return {
+            success: true,
+            crystals: newCrystals,
+            remainingToday: logic_1.MAX_REWARDED_ADS_PER_DAY - (used + 1),
+        };
     });
 });
 /**
  * Ежемесячное начисление +2 заморозок для активных подписчиков FitStreak Pro.
  */
-exports.grantProFreezes = (0, https_1.onCall)({ enforceAppCheck: false }, async (request) => {
+exports.grantProFreezes = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid) {
         throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
     }
-    const currentMonth = utcMonthKey(new Date());
+    const tzOffsetMinutes = (0, logic_1.clampTzOffsetMinutes)(request.data?.tzOffsetMinutes);
+    const currentMonth = (0, logic_1.localMonthKey)(new Date(), tzOffsetMinutes);
     const userRef = db.collection("users").doc(uid);
     return db.runTransaction(async (tx) => {
         const snap = await tx.get(userRef);
@@ -438,5 +410,48 @@ exports.grantProFreezes = (0, https_1.onCall)({ enforceAppCheck: false }, async 
         }, { merge: true });
         return { granted: true, streakFreezes: nextFreezes };
     });
+});
+/**
+ * Серверная валидация подписки/покупки RuStore через RuStore Public API (при активации Blaze).
+ * Fail-closed при отсутствии настроенного ключа RUSTORE_API_KEY.
+ */
+exports.verifyRuStorePurchase = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) {
+        throw new https_1.HttpsError("unauthenticated", "Требуется авторизация.");
+    }
+    const productId = String(request.data?.productId ?? "").trim();
+    const purchaseToken = String(request.data?.purchaseToken ?? "").trim();
+    if (!productId || !purchaseToken) {
+        throw new https_1.HttpsError("invalid-argument", "Не переданы productId или purchaseToken.");
+    }
+    const publicToken = (process.env.RUSTORE_API_KEY ?? "").trim();
+    if (!publicToken) {
+        throw new https_1.HttpsError("failed-precondition", "Серверная проверка RuStore ещё не активирована (RUSTORE_API_KEY).");
+    }
+    const packageName = "com.fitstreak.app";
+    const isLifetime = productId === "fitstreak_pro_lifetime";
+    const url = isLifetime
+        ? `https://public-api.rustore.ru/public/payment/app/${packageName}/product/${encodeURIComponent(productId)}/purchase/${encodeURIComponent(purchaseToken)}`
+        : `https://public-api.rustore.ru/public/v4/subscription/${packageName}/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`;
+    const response = await fetch(url, {
+        method: "GET",
+        headers: { "Public-Token": publicToken },
+    });
+    if (!response.ok) {
+        throw new https_1.HttpsError("permission-denied", "Чек RuStore не прошёл проверку.");
+    }
+    const body = (await response.json());
+    const active = Boolean(body?.purchaseState === "CONFIRMED" || body?.paymentState === 1 || body?.active === true);
+    if (!active) {
+        return { isPro: false };
+    }
+    await db.collection("users").doc(uid).set({
+        is_pro: true,
+        pro_source: "rustore",
+        pro_product_id: productId,
+        pro_updated_at: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return { isPro: true };
 });
 //# sourceMappingURL=index.js.map

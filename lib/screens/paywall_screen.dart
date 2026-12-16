@@ -346,42 +346,48 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               const SizedBox(height: 12),
 
               // Value Anchor Banner перед карточками тарифов
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: _proGold.withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(13),
-                  border: Border.all(
-                    color: _proGold.withValues(alpha: 0.44),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.local_offer_rounded,
-                      color: _proGold,
-                      size: 18,
+              Builder(
+                builder: (context) {
+                  final monthlyEq = sub.formattedMonthlyEquivalent(s) ??
+                      s.t('~141 ₽/мес', '~\$2.92/mo');
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 9,
                     ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        s.t(
-                          '~141 ₽/мес по годовому плану — в 15× дешевле абонемента в зал',
-                          '~\$2.92/mo on Annual — cheaper than a single gym day pass',
-                        ),
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          height: 1.25,
-                        ),
+                    decoration: BoxDecoration(
+                      color: _proGold.withValues(alpha: 0.11),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(
+                        color: _proGold.withValues(alpha: 0.44),
                       ),
                     ),
-                  ],
-                ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_offer_rounded,
+                          color: _proGold,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            s.t(
+                              '$monthlyEq по годовому плану — в 15× дешевле абонемента в зал',
+                              '$monthlyEq on Annual — cheaper than a single gym day pass',
+                            ),
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 10),
 
@@ -390,6 +396,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 _PlanCard(
                   plan: plan,
                   priceText: sub.priceFor(plan, s),
+                  badgeText: plan.localizedBadge(
+                    s,
+                    monthlyEquivalent: sub.formattedMonthlyEquivalent(s),
+                    discountPercent: sub.computedYearlyDiscountPercent,
+                  ),
                   selected: _selectedPlan == plan,
                   goldAccent: _proGold,
                   onTap: () => setState(() => _selectedPlan = plan),
@@ -458,6 +469,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 class _PlanCard extends StatelessWidget {
   final ProPlan plan;
   final String priceText;
+  final String badgeText;
   final bool selected;
   final Color goldAccent;
   final VoidCallback onTap;
@@ -465,6 +477,7 @@ class _PlanCard extends StatelessWidget {
   const _PlanCard({
     required this.plan,
     required this.priceText,
+    required this.badgeText,
     required this.selected,
     required this.goldAccent,
     required this.onTap,
@@ -545,7 +558,7 @@ class _PlanCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    plan.localizedBadge(s),
+                    badgeText,
                     style: TextStyle(
                       color: selected ? c.primary : c.textSecondary,
                       fontSize: 11.5,

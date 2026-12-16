@@ -8,6 +8,7 @@ import '../l10n/app_strings.dart';
 import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 import '../services/auth_service.dart';
+import '../services/error_reporter.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
 
@@ -386,12 +387,17 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                 return StreamBuilder<QuerySnapshot>(
                   stream: FirebaseFirestore.instance
                       .collection('leaderboard')
+                      .where('division', isEqualTo: state.leagueDivision)
                       .orderBy('weekly_xp', descending: true)
                       .limit(30)
                       .snapshots(),
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
-                      debugPrint('League stream error: ${snapshot.error}');
+                      ErrorReporter.record(
+                        snapshot.error ?? 'Unknown leaderboard error',
+                        snapshot.stackTrace,
+                        reason: 'LeagueScreen.leaderboardStream',
+                      );
                       return Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
@@ -427,47 +433,79 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                       return Padding(
                         padding: const EdgeInsets.all(24),
                         child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 58,
-                                height: 58,
-                                decoration: BoxDecoration(
-                                  color: c.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: c.border),
+                          child: Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: c.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: c.border),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 58,
+                                  height: 58,
+                                  decoration: BoxDecoration(
+                                    color: division.color.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: division.color.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.emoji_events_rounded,
+                                    size: 28,
+                                    color: division.color,
+                                  ),
                                 ),
-                                child: Icon(
-                                  Icons.emoji_events_outlined,
-                                  size: 28,
-                                  color: c.textMuted,
+                                const SizedBox(height: 14),
+                                Text(
+                                  s.t(
+                                    'Сезон дивизиона открыт',
+                                    'Division season is open',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                s.t(
-                                  'Пока нет участников.\nНачните тренироваться и станьте первым!',
-                                  'No participants yet.\nStart training to take the first spot!',
+                                const SizedBox(height: 6),
+                                Text(
+                                  s.t(
+                                    'В ${division.localizedTitle(s)} пока нет участников на этой неделе.\nЗавершите тренировку сегодня и возглавьте таблицу!',
+                                    'No contenders in ${division.localizedTitle(s)} yet this week.\nFinish a workout today to claim #1!',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 13.5,
+                                    height: 1.4,
+                                  ),
                                 ),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       );
                     }
 
                     final users = snapshot.data!.docs;
+                    final isColdStartRoom = users.length < 5;
 
                     return ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      itemCount: users.length,
-                      itemBuilder: (context, index) {
+                      itemCount: users.length + (isColdStartRoom ? 1 : 0),
+                      itemBuilder: (context, rawIndex) {
+                        if (isColdStartRoom && rawIndex == 0) {
+                          return _ColdStartDivisionBanner(
+                            division: division,
+                            participantCount: users.length,
+                          );
+                        }
+                        final index = isColdStartRoom ? rawIndex - 1 : rawIndex;
                         final data =
                             users[index].data() as Map<String, dynamic>;
                         final isMe = users[index].id == currentUser.uid;
@@ -900,6 +938,51 @@ class _DivisionStep extends StatelessWidget {
               color: isCurrent ? c.primary : c.textMuted,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ColdStartDivisionBanner extends StatelessWidget {
+  final LeagueDivision division;
+  final int participantCount;
+
+  const _ColdStartDivisionBanner({
+    required this.division,
+    required this.participantCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: division.color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: division.color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.auto_awesome_rounded, color: division.color, size: 19),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              s.t(
+                'Сезон открыт ($participantCount в комнате). Набирайте XP, чтобы закрепиться в топ-${LeagueDivision.promotionCount} до конца недели!',
+                'Season open ($participantCount in room). Earn XP to lock in Top ${LeagueDivision.promotionCount} before week end!',
+              ),
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+              ),
             ),
           ),
         ],

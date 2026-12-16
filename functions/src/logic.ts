@@ -1,0 +1,468 @@
+import * as crypto from "node:crypto";
+
+export const MAX_WORKOUT_SECONDS = 3 * 60 * 60;
+export const MAX_XP_PER_DAY = 3000;
+export const STREAK_REPAIR_COST = 200;
+export const STREAK_REPAIR_WINDOW_MS = 48 * 60 * 60 * 1000;
+export const REWARDED_AD_CRYSTALS = 25;
+export const MAX_REWARDED_ADS_PER_DAY = 2;
+
+export const SHOP_PRICES: Record<string, number> = {
+  freeze: 100,
+  xp_boost: 150,
+};
+
+export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {
+  7: { xp: 100, crystals: 20 },
+  14: { xp: 200, crystals: 50 },
+  30: { xp: 500, crystals: 150 },
+  60: { xp: 1000, crystals: 300 },
+};
+
+export const QUEST_REWARDS: Record<string, { xp: number; gemsMin: number; gemsMax: number }> = {
+  common: { xp: 50, gemsMin: 10, gemsMax: 20 },
+  rare: { xp: 75, gemsMin: 30, gemsMax: 50 },
+  epic: { xp: 100, gemsMin: 80, gemsMax: 120 },
+  legendary: { xp: 150, gemsMin: 200, gemsMax: 300 },
+};
+
+export const DIVISIONS = ["bronze", "silver", "gold", "sapphire", "diamond"] as const;
+export const ROOM_SIZE = 30;
+export const PROMOTE_COUNT = 5;
+export const DEMOTE_COUNT = 5;
+export const TOP_REWARDS = [150, 100, 50];
+
+/**
+ * Постоянно-временная проверка Bearer-токена вебхука (fail-closed при пустом секрете).
+ */
+export function verifyWebhookBearer(
+  authHeader: string | undefined,
+  expectedSecret: string | undefined
+): { ok: boolean; status: 200 | 401 | 500 } {
+  const secret = (expectedSecret ?? "").trim();
+  if (!secret) {
+    return { ok: false, status: 500 };
+  }
+  const actual = authHeader ?? "";
+  const expected = `Bearer ${secret}`;
+  const actualHash = crypto.createHash("sha256").update(actual).digest();
+  const expectedHash = crypto.createHash("sha256").update(expected).digest();
+  if (!crypto.timingSafeEqual(actualHash, expectedHash)) {
+    return { ok: false, status: 401 };
+  }
+  return { ok: true, status: 200 };
+}
+
+const RC_ACTIVE_EVENTS = new Set([
+  "INITIAL_PURCHASE",
+  "RENEWAL",
+  "UNCANCELLATION",
+  "NON_RENEWING_PURCHASE",
+  "PRODUCT_CHANGE",
+]);
+const RC_INACTIVE_EVENTS = new Set(["EXPIRATION", "REFUND"]);
+
+export interface RevenueCatEventLike {
+  id?: string;
+  type?: string;
+  app_user_id?: string;
+  entitlement_ids?: string[];
+  entitlement_id?: string;
+  transferred_to?: string[];
+  transferred_from?: string[];
+}
+
+/**
+ * Определяет изменение права `pro` по событию RevenueCat.
+ * Возвращает `null`, если событие не меняет доступ (например, `CANCELLATION` до конца оплаченного периода).
+ */
+export function resolveRevenueCatProChange(
+  event: RevenueCatEventLike | undefined
+): boolean | null {
+  if (!event || !event.type) return null;
+  const entitlements = Array.isArray(event.entitlement_ids)
+    ? event.entitlement_ids.map(String)
+    : event.entitlement_id
+      ? [String(event.entitlement_id)]
+      : [];
+
+  if (entitlements.length > 0 && !entitlements.includes("pro")) {
+    return null;
+  }
+
+  if (RC_ACTIVE_EVENTS.has(event.type)) return true;
+  if (RC_INACTIVE_EVENTS.has(event.type)) return false;
+  return null;
+}
+
+export function clampTzOffsetMinutes(rawOffset: unknown): number {
+  const num = Number(rawOffset ?? 0);
+  if (!Number.isFinite(num)) return 0;
+  return Math.max(-720, Math.min(840, Math.round(num)));
+}
+
+/**
+ * Календарный ключ YYYY-MM-DD в локальном времени пользователя по смещению в минутах от UTC.
+ */
+export function localDateKeyWithOffset(now: Date, tzOffsetMinutes: number): string {
+  const clamped = clampTzOffsetMinutes(tzOffsetMinutes);
+  const shifted = new Date(now.getTime() + clamped * 60_000);
+  const yyyy = shifted.getUTCFullYear();
+  const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function parseDateKeyToUtcMidnightMs(key: string): number | null {
+  const parts = key.split("-");
+  if (parts.length !== 3) return null;
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) {
+    return null;
+  }
+  return Date.UTC(y, m - 1, d);
+}
+
+/**
+ * Разница в календарных днях (toKey - fromKey), устойчивая к переходу летнего времени.
+ */
+export function calendarDayDiff(fromKey: string, toKey: string): number {
+  const fromMs = parseDateKeyToUtcMidnightMs(fromKey);
+  const toMs = parseDateKeyToUtcMidnightMs(toKey);
+  if (fromMs === null || toMs === null) return 0;
+  return Math.round((toMs - fromMs) / 86_400_000);
+}
+
+export function localWeekStartDate(now: Date, tzOffsetMinutes: number): Date {
+  const clamped = clampTzOffsetMinutes(tzOffsetMinutes);
+  const shifted = new Date(now.getTime() + clamped * 60_000);
+  const day = shifted.getUTCDay();
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  return new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate() - diffToMonday)
+  );
+}
+
+export function localWeekKey(now: Date, tzOffsetMinutes: number): string {
+  const mon = localWeekStartDate(now, tzOffsetMinutes);
+  const mm = String(mon.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(mon.getUTCDate()).padStart(2, "0");
+  return `${mon.getUTCFullYear()}-${mm}-${dd}`;
+}
+
+export function localMonthKey(now: Date, tzOffsetMinutes: number): string {
+  const clamped = clampTzOffsetMinutes(tzOffsetMinutes);
+  const shifted = new Date(now.getTime() + clamped * 60_000);
+  const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  return `${shifted.getUTCFullYear()}-${mm}`;
+}
+
+export interface WorkoutUpdateInput {
+  now: Date;
+  rawSeconds: number;
+  tzOffsetMinutes: number;
+  prevXp: number;
+  prevWeeklyXp: number;
+  savedWeekIso: string;
+  prevStreak: number;
+  prevMaxStreak: number;
+  prevFreezes: number;
+  prevLostStreak: number;
+  prevStreakLostAt: string | null;
+  prevHasBoost: boolean;
+  prevLastCompletionDate: string | null;
+  dailyXpDate: string;
+  dailyXpEarned: number;
+  isWeeklyMode: boolean;
+  weeklyTarget: number;
+  savedWeekKey: string;
+  prevWeekCount: number;
+}
+
+export interface WorkoutUpdateResult {
+  seconds: number;
+  earnedXp: number;
+  xp: number;
+  weeklyXp: number;
+  weekStartIso: string;
+  weekKey: string;
+  nextWeekCount: number;
+  streakCount: number;
+  maxStreak: number;
+  streakFreezes: number;
+  lostStreakCount: number;
+  streakLostAt: string | null;
+  dailyXpDate: string;
+  dailyXpEarned: number;
+  boostApplied: boolean;
+}
+
+export function computeWorkoutUpdate(input: WorkoutUpdateInput): WorkoutUpdateResult {
+  const seconds = Math.min(Math.floor(input.rawSeconds), MAX_WORKOUT_SECONDS);
+  const todayKey = localDateKeyWithOffset(input.now, input.tzOffsetMinutes);
+  const currentWeekStart = localWeekStartDate(input.now, input.tzOffsetMinutes);
+  const currentWeekIso = currentWeekStart.toISOString();
+  const currentWeekKey = localWeekKey(input.now, input.tzOffsetMinutes);
+
+  const dailyXpSoFar = input.dailyXpDate === todayKey ? input.dailyXpEarned : 0;
+  let earnedXp = 10 + Math.floor(seconds / 60) * 10;
+  if (input.prevHasBoost) {
+    earnedXp *= 2;
+  }
+  const allowedXp = Math.max(0, Math.min(earnedXp, MAX_XP_PER_DAY - dailyXpSoFar));
+
+  const baseWeeklyXp =
+    input.savedWeekIso && input.savedWeekIso >= currentWeekIso ? input.prevWeeklyXp : 0;
+
+  const normalizedWeeklyTarget = Math.min(Math.max(Math.floor(input.weeklyTarget || 4), 2), 7);
+  const prevWeekCount = input.savedWeekKey === currentWeekKey ? input.prevWeekCount : 0;
+  const nextWeekCount = prevWeekCount + 1;
+
+  let newStreak = input.prevStreak;
+  let newFreezes = input.prevFreezes;
+  let lostStreakCount = input.prevLostStreak;
+  let streakLostAt = input.prevStreakLostAt;
+
+  if (input.isWeeklyMode) {
+    if (prevWeekCount < normalizedWeeklyTarget && nextWeekCount >= normalizedWeeklyTarget) {
+      newStreak = input.prevStreak + 1;
+      lostStreakCount = 0;
+      streakLostAt = null;
+    }
+  } else {
+    const prevDate = input.prevLastCompletionDate
+      ? new Date(input.prevLastCompletionDate)
+      : null;
+    if (!prevDate || Number.isNaN(prevDate.getTime())) {
+      newStreak = Math.max(1, input.prevStreak + 1);
+      lostStreakCount = 0;
+      streakLostAt = null;
+    } else {
+      const prevKey = localDateKeyWithOffset(prevDate, input.tzOffsetMinutes);
+      const diff = calendarDayDiff(prevKey, todayKey);
+      if (diff <= 0) {
+        newStreak = Math.max(input.prevStreak, 1);
+      } else if (diff === 1) {
+        newStreak = input.prevStreak + 1;
+        lostStreakCount = 0;
+        streakLostAt = null;
+      } else {
+        const missedDays = diff - 1;
+        if (input.prevFreezes >= missedDays && input.prevStreak > 0) {
+          newFreezes = input.prevFreezes - missedDays;
+          newStreak = input.prevStreak + 1;
+          lostStreakCount = 0;
+          streakLostAt = null;
+        } else {
+          if (input.prevStreak > 0) {
+            lostStreakCount = input.prevStreak;
+            streakLostAt = input.now.toISOString();
+          }
+          newStreak = 1;
+        }
+      }
+    }
+  }
+
+  const newMaxStreak = Math.max(input.prevMaxStreak, newStreak);
+  return {
+    seconds,
+    earnedXp: allowedXp,
+    xp: input.prevXp + allowedXp,
+    weeklyXp: baseWeeklyXp + allowedXp,
+    weekStartIso: currentWeekIso,
+    weekKey: currentWeekKey,
+    nextWeekCount,
+    streakCount: newStreak,
+    maxStreak: newMaxStreak,
+    streakFreezes: newFreezes,
+    lostStreakCount,
+    streakLostAt,
+    dailyXpDate: todayKey,
+    dailyXpEarned: dailyXpSoFar + allowedXp,
+    boostApplied: input.prevHasBoost,
+  };
+}
+
+export function resolveRepairStreak(params: {
+  serverLostStreak: number;
+  streakLostAtIso: string | null;
+  now: Date;
+  crystals: number;
+  currentStreak: number;
+  maxStreak: number;
+  repairCost?: number;
+}):
+  | { ok: true; restoredStreak: number; newCrystals: number; newMaxStreak: number }
+  | { ok: false; code: "failed-precondition"; message: string } {
+  const cost = params.repairCost ?? STREAK_REPAIR_COST;
+  const restored = Math.floor(params.serverLostStreak);
+  if (!Number.isFinite(restored) || restored <= 0) {
+    return { ok: false, code: "failed-precondition", message: "Нет сгоревшего стрика." };
+  }
+  if (!params.streakLostAtIso) {
+    return { ok: false, code: "failed-precondition", message: "Окно восстановления истекло." };
+  }
+  const lostAt = new Date(params.streakLostAtIso);
+  if (
+    Number.isNaN(lostAt.getTime()) ||
+    params.now.getTime() - lostAt.getTime() > STREAK_REPAIR_WINDOW_MS
+  ) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Восстановление возможно только в течение 48 часов.",
+    };
+  }
+  if (params.crystals < cost) {
+    return { ok: false, code: "failed-precondition", message: "Недостаточно кристаллов." };
+  }
+  const restoredStreak = Math.max(params.currentStreak, restored);
+  return {
+    ok: true,
+    restoredStreak,
+    newCrystals: params.crystals - cost,
+    newMaxStreak: Math.max(params.maxStreak, restoredStreak),
+  };
+}
+
+export function validateQuestClaim(params: {
+  questId: string;
+  rarity: string;
+  claimedIdsToday: string[];
+  dailyWorkoutsCount: number;
+  rngValue: number;
+}):
+  | { ok: true; gems: number; xpReward: number }
+  | { ok: false; code: "already-exists" | "invalid-argument" | "failed-precondition"; message: string } {
+  if (!params.questId.trim()) {
+    return { ok: false, code: "invalid-argument", message: "Не указан questId." };
+  }
+  if (params.claimedIdsToday.includes(params.questId) || params.claimedIdsToday.length >= 3) {
+    return { ok: false, code: "already-exists", message: "Награда за этот квест уже получена." };
+  }
+  const tier = QUEST_REWARDS[params.rarity] ?? QUEST_REWARDS.common;
+  if (params.dailyWorkoutsCount < 1) {
+    return { ok: false, code: "failed-precondition", message: "Сначала завершите тренировку сегодня." };
+  }
+  const boundedRng = Math.min(0.999999, Math.max(0, params.rngValue));
+  const gems = tier.gemsMin + Math.floor(boundedRng * (tier.gemsMax - tier.gemsMin + 1));
+  return { ok: true, gems, xpReward: tier.xp };
+}
+
+export function validateGoalClaim(params: {
+  kind: string;
+  rawKey: string;
+  milestoneDays: number;
+  claimedKeys: string[];
+  streakCount: number;
+  weeklyWorkoutsCount: number;
+  weeklyTarget: number;
+  monthlyWorkoutsCount: number;
+  monthlyTarget: number;
+}):
+  | { ok: true; claimToken: string; rewardXp: number; rewardCrystals: number }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  const rawKey = params.rawKey.trim().slice(0, 40);
+  if (!rawKey) {
+    return { ok: false, code: "invalid-argument", message: "Не указан ключ награды." };
+  }
+
+  let rewardXp = 0;
+  let rewardCrystals = 0;
+  if (params.kind === "weekly") {
+    if (params.weeklyWorkoutsCount < Math.max(1, params.weeklyTarget)) {
+      return { ok: false, code: "failed-precondition", message: "Цель недели ещё не выполнена." };
+    }
+    rewardXp = 150;
+    rewardCrystals = 35;
+  } else if (params.kind === "monthly") {
+    if (params.monthlyWorkoutsCount < Math.max(1, params.monthlyTarget)) {
+      return { ok: false, code: "failed-precondition", message: "Цель месяца ещё не выполнена." };
+    }
+    rewardXp = 500;
+    rewardCrystals = 100;
+  } else if (params.kind === "daily_milestone") {
+    const m = DAILY_MILESTONES[params.milestoneDays];
+    if (!m) {
+      return { ok: false, code: "invalid-argument", message: "Неизвестная веха стрика." };
+    }
+    if (params.streakCount < params.milestoneDays) {
+      return { ok: false, code: "failed-precondition", message: "Веха стрика ещё не достигнута." };
+    }
+    rewardXp = m.xp;
+    rewardCrystals = m.crystals;
+  } else {
+    return { ok: false, code: "invalid-argument", message: "Неизвестный тип цели." };
+  }
+
+  const claimToken = `${params.kind}:${rawKey}`;
+  if (params.claimedKeys.includes(claimToken)) {
+    return { ok: false, code: "already-exists", message: "Награда за эту цель уже получена." };
+  }
+
+  return { ok: true, claimToken, rewardXp, rewardCrystals };
+}
+
+export interface LeagueMemberInput {
+  uid: string;
+  weeklyXp: number;
+}
+
+export interface LeagueMemberTransition {
+  uid: string;
+  rank: number;
+  weeklyXp: number;
+  previousDivision: string;
+  newDivision: string;
+  outcome: "promoted" | "demoted" | "stayed";
+  rewardCrystals: number;
+}
+
+export function computeLeagueTransitions(
+  divisionIndex: number,
+  members: LeagueMemberInput[]
+): LeagueMemberTransition[] {
+  const division = DIVISIONS[divisionIndex];
+  if (!division || members.length === 0) return [];
+  const out: LeagueMemberTransition[] = [];
+
+  for (let start = 0; start < members.length; start += ROOM_SIZE) {
+    const room = members.slice(start, start + ROOM_SIZE);
+    room.forEach((member, idx) => {
+      let nextDivision: string = division;
+      let outcome: "promoted" | "demoted" | "stayed" = "stayed";
+      if (idx < PROMOTE_COUNT && member.weeklyXp > 0 && divisionIndex < DIVISIONS.length - 1) {
+        nextDivision = DIVISIONS[divisionIndex + 1];
+        outcome = "promoted";
+      } else if (
+        room.length >= 10 &&
+        idx >= room.length - DEMOTE_COUNT &&
+        divisionIndex > 0
+      ) {
+        nextDivision = DIVISIONS[divisionIndex - 1];
+        outcome = "demoted";
+      }
+      const rewardCrystals =
+        idx < TOP_REWARDS.length && member.weeklyXp > 0 ? TOP_REWARDS[idx] : 0;
+
+      out.push({
+        uid: member.uid,
+        rank: idx + 1,
+        weeklyXp: member.weeklyXp,
+        previousDivision: division,
+        newDivision: nextDivision,
+        outcome,
+        rewardCrystals,
+      });
+    });
+  }
+
+  return out;
+}

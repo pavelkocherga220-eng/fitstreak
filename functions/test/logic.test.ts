@@ -1,0 +1,240 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  calendarDayDiff,
+  computeLeagueTransitions,
+  computeWorkoutUpdate,
+  localDateKeyWithOffset,
+  MAX_XP_PER_DAY,
+  resolveRepairStreak,
+  resolveRevenueCatProChange,
+  validateGoalClaim,
+  validateQuestClaim,
+  verifyWebhookBearer,
+} from "../src/logic";
+
+test("verifyWebhookBearer is fail-closed when secret is missing", () => {
+  assert.deepEqual(verifyWebhookBearer("Bearer anything", undefined), {
+    ok: false,
+    status: 500,
+  });
+  assert.deepEqual(verifyWebhookBearer("Bearer anything", "   "), {
+    ok: false,
+    status: 500,
+  });
+});
+
+test("verifyWebhookBearer validates exact Bearer token", () => {
+  assert.deepEqual(verifyWebhookBearer("Bearer wrong", "topsecret"), {
+    ok: false,
+    status: 401,
+  });
+  assert.deepEqual(verifyWebhookBearer(undefined, "topsecret"), {
+    ok: false,
+    status: 401,
+  });
+  assert.deepEqual(verifyWebhookBearer("Bearer topsecret", "topsecret"), {
+    ok: true,
+    status: 200,
+  });
+});
+
+test("resolveRevenueCatProChange respects pro entitlement and keeps access until expiration", () => {
+  assert.equal(
+    resolveRevenueCatProChange({ type: "INITIAL_PURCHASE", entitlement_ids: ["pro"] }),
+    true
+  );
+  assert.equal(
+    resolveRevenueCatProChange({ type: "INITIAL_PURCHASE", entitlement_ids: ["other"] }),
+    null
+  );
+  assert.equal(
+    resolveRevenueCatProChange({ type: "CANCELLATION", entitlement_ids: ["pro"] }),
+    null
+  );
+  assert.equal(
+    resolveRevenueCatProChange({ type: "EXPIRATION", entitlement_ids: ["pro"] }),
+    false
+  );
+  assert.equal(
+    resolveRevenueCatProChange({ type: "REFUND", entitlement_id: "pro" }),
+    false
+  );
+});
+
+test("localDateKeyWithOffset handles UTC+3 midnight boundaries accurately", () => {
+  // 2026-12-10 21:30 UTC == 2026-12-11 00:30 MSK (+180)
+  const dateUtc = new Date("2026-12-10T21:30:00.000Z");
+  assert.equal(localDateKeyWithOffset(dateUtc, 0), "2026-12-10");
+  assert.equal(localDateKeyWithOffset(dateUtc, 180), "2026-12-11");
+  assert.equal(calendarDayDiff("2026-12-10", "2026-12-11"), 1);
+  assert.equal(calendarDayDiff("2026-12-10", "2026-12-13"), 3);
+});
+
+test("computeWorkoutUpdate enforces daily XP cap, freezes, and streak loss", () => {
+  // Same-day repeat keeps streak invariant
+  const resSameDay = computeWorkoutUpdate({
+    now: new Date("2026-12-11T10:00:00.000Z"),
+    rawSeconds: 600,
+    tzOffsetMinutes: 180,
+    prevXp: 100,
+    prevWeeklyXp: 100,
+    savedWeekIso: "2026-12-07T00:00:00.000Z",
+    prevStreak: 5,
+    prevMaxStreak: 5,
+    prevFreezes: 1,
+    prevLostStreak: 0,
+    prevStreakLostAt: null,
+    prevHasBoost: false,
+    prevLastCompletionDate: "2026-12-11T05:00:00.000Z",
+    dailyXpDate: "2026-12-11",
+    dailyXpEarned: MAX_XP_PER_DAY - 20,
+    isWeeklyMode: false,
+    weeklyTarget: 4,
+    savedWeekKey: "2026-12-07",
+    prevWeekCount: 1,
+  });
+  assert.equal(resSameDay.earnedXp, 20);
+  assert.equal(resSameDay.streakCount, 5);
+
+  // Missed 1 day with 1 freeze consumes freeze and increments streak
+  const resFreeze = computeWorkoutUpdate({
+    now: new Date("2026-12-12T10:00:00.000Z"),
+    rawSeconds: 120,
+    tzOffsetMinutes: 0,
+    prevXp: 100,
+    prevWeeklyXp: 100,
+    savedWeekIso: "2026-12-07T00:00:00.000Z",
+    prevStreak: 5,
+    prevMaxStreak: 5,
+    prevFreezes: 1,
+    prevLostStreak: 0,
+    prevStreakLostAt: null,
+    prevHasBoost: true,
+    prevLastCompletionDate: "2026-12-10T10:00:00.000Z",
+    dailyXpDate: "2026-12-10",
+    dailyXpEarned: 50,
+    isWeeklyMode: false,
+    weeklyTarget: 4,
+    savedWeekKey: "2026-12-07",
+    prevWeekCount: 1,
+  });
+  assert.equal(resFreeze.earnedXp, 60); // (10 + 2*10) * 2
+  assert.equal(resFreeze.streakCount, 6);
+  assert.equal(resFreeze.streakFreezes, 0);
+
+  // Missed 2 days with 0 freezes resets streak and records lostStreakCount
+  const resLost = computeWorkoutUpdate({
+    now: new Date("2026-12-13T10:00:00.000Z"),
+    rawSeconds: 120,
+    tzOffsetMinutes: 0,
+    prevXp: 100,
+    prevWeeklyXp: 100,
+    savedWeekIso: "2026-12-07T00:00:00.000Z",
+    prevStreak: 12,
+    prevMaxStreak: 12,
+    prevFreezes: 0,
+    prevLostStreak: 0,
+    prevStreakLostAt: null,
+    prevHasBoost: false,
+    prevLastCompletionDate: "2026-12-10T10:00:00.000Z",
+    dailyXpDate: "2026-12-10",
+    dailyXpEarned: 50,
+    isWeeklyMode: false,
+    weeklyTarget: 4,
+    savedWeekKey: "2026-12-07",
+    prevWeekCount: 1,
+  });
+  assert.equal(resLost.streakCount, 1);
+  assert.equal(resLost.lostStreakCount, 12);
+  assert.equal(resLost.streakLostAt, "2026-12-13T10:00:00.000Z");
+});
+
+test("resolveRepairStreak blocks forged streaks and expired 48h windows", () => {
+  const now = new Date("2026-12-15T12:00:00.000Z");
+
+  const noServerLost = resolveRepairStreak({
+    serverLostStreak: 0,
+    streakLostAtIso: "2026-12-15T10:00:00.000Z",
+    now,
+    crystals: 500,
+    currentStreak: 1,
+    maxStreak: 20,
+  });
+  assert.equal(noServerLost.ok, false);
+
+  const expired = resolveRepairStreak({
+    serverLostStreak: 15,
+    streakLostAtIso: "2026-12-12T10:00:00.000Z",
+    now,
+    crystals: 500,
+    currentStreak: 1,
+    maxStreak: 15,
+  });
+  assert.equal(expired.ok, false);
+
+  const valid = resolveRepairStreak({
+    serverLostStreak: 15,
+    streakLostAtIso: "2026-12-14T15:00:00.000Z",
+    now,
+    crystals: 350,
+    currentStreak: 1,
+    maxStreak: 15,
+  });
+  assert.deepEqual(valid, {
+    ok: true,
+    restoredStreak: 15,
+    newCrystals: 150,
+    newMaxStreak: 15,
+  });
+});
+
+test("validateQuestClaim & validateGoalClaim reject unachieved claims", () => {
+  const questDenied = validateQuestClaim({
+    questId: "q1",
+    rarity: "legendary",
+    claimedIdsToday: [],
+    dailyWorkoutsCount: 0,
+    rngValue: 0.5,
+  });
+  assert.equal(questDenied.ok, false);
+
+  const questOk = validateQuestClaim({
+    questId: "q1",
+    rarity: "epic",
+    claimedIdsToday: [],
+    dailyWorkoutsCount: 1,
+    rngValue: 0.5,
+  });
+  assert.equal(questOk.ok, true);
+
+  const goalDenied = validateGoalClaim({
+    kind: "weekly",
+    rawKey: "2026-W50",
+    milestoneDays: 0,
+    claimedKeys: [],
+    streakCount: 1,
+    weeklyWorkoutsCount: 2,
+    weeklyTarget: 4,
+    monthlyWorkoutsCount: 2,
+    monthlyTarget: 16,
+  });
+  assert.equal(goalDenied.ok, false);
+});
+
+test("computeLeagueTransitions promotes top-5 and demotes bottom-5 cleanly", () => {
+  const members = Array.from({ length: 12 }, (_, idx) => ({
+    uid: `u${idx + 1}`,
+    weeklyXp: idx === 11 ? 0 : 1200 - idx * 50,
+  }));
+
+  const transitions = computeLeagueTransitions(1, members); // silver
+  assert.equal(transitions[0].outcome, "promoted");
+  assert.equal(transitions[0].newDivision, "gold");
+  assert.equal(transitions[0].rewardCrystals, 150);
+  assert.equal(transitions[2].rewardCrystals, 50);
+  assert.equal(transitions[4].outcome, "promoted");
+  assert.equal(transitions[5].outcome, "stayed");
+  assert.equal(transitions[7].outcome, "demoted");
+  assert.equal(transitions[7].newDivision, "bronze");
+});

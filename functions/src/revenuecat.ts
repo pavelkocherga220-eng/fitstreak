@@ -1,19 +1,15 @@
 import * as admin from "firebase-admin";
 import { onRequest } from "firebase-functions/v2/https";
-
-const ACTIVE_EVENTS = new Set([
-  "INITIAL_PURCHASE",
-  "RENEWAL",
-  "UNCANCELLATION",
-  "NON_RENEWING_PURCHASE",
-]);
-
-const INACTIVE_EVENTS = new Set(["EXPIRATION", "REFUND"]);
+import {
+  resolveRevenueCatProChange,
+  RevenueCatEventLike,
+  verifyWebhookBearer,
+} from "./logic";
 
 /**
  * Webhook RevenueCat → Firestore.
- * В настройках RevenueCat укажите заголовок Authorization: Bearer <REVENUECAT_WEBHOOK_SECRET>
- * и задайте переменную окружения REVENUECAT_WEBHOOK_SECRET в Firebase Functions.
+ * Fail-closed: без заданного REVENUECAT_WEBHOOK_SECRET отклоняет запросы (500).
+ * Поддерживает идемпотентность по event.id и перенос подписки (TRANSFER).
  */
 export const revenueCatWebhook = onRequest(async (req, res) => {
   if (req.method !== "POST") {
@@ -21,34 +17,88 @@ export const revenueCatWebhook = onRequest(async (req, res) => {
     return;
   }
 
-  const secret = process.env.REVENUECAT_WEBHOOK_SECRET;
-  const authHeader = req.headers.authorization ?? "";
-  if (secret && authHeader !== `Bearer ${secret}`) {
-    res.status(401).send("Unauthorized");
+  const authCheck = verifyWebhookBearer(
+    req.headers.authorization,
+    process.env.REVENUECAT_WEBHOOK_SECRET
+  );
+  if (!authCheck.ok) {
+    res
+      .status(authCheck.status)
+      .send(authCheck.status === 500 ? "Webhook secret not configured" : "Unauthorized");
     return;
   }
 
-  const event = req.body?.event;
-  const appUserId = String(event?.app_user_id ?? "");
+  const event = req.body?.event as RevenueCatEventLike | undefined;
   const eventType = String(event?.type ?? "");
+  const eventId = event?.id ? String(event.id).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120) : "";
 
-  if (!appUserId || !eventType) {
+  if (!event || !eventType) {
     res.status(400).send("Invalid payload");
     return;
   }
 
-  let isPro: boolean | null = null;
-  if (ACTIVE_EVENTS.has(eventType)) {
-    isPro = true;
-  } else if (INACTIVE_EVENTS.has(eventType)) {
-    isPro = false;
+  const db = admin.firestore();
+
+  // Идемпотентность по ID события RevenueCat
+  if (eventId) {
+    const dedupRef = db.collection("_webhook_events").doc(`rc_${eventId}`);
+    const alreadyProcessed = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(dedupRef);
+      if (snap.exists) return true;
+      tx.set(dedupRef, {
+        type: eventType,
+        processed_at: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return false;
+    });
+    if (alreadyProcessed) {
+      res.status(200).json({ ok: true, duplicate: true });
+      return;
+    }
   }
 
+  // Обработка переноса покупки между аккаунтами
+  if (eventType === "TRANSFER") {
+    const batch = db.batch();
+    const fromIds = Array.isArray(event.transferred_from) ? event.transferred_from : [];
+    const toIds = Array.isArray(event.transferred_to) ? event.transferred_to : [];
+    for (const uid of fromIds) {
+      if (!uid) continue;
+      batch.set(
+        db.collection("users").doc(String(uid)),
+        { is_pro: false, pro_updated_at: admin.firestore.FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+    }
+    for (const uid of toIds) {
+      if (!uid) continue;
+      batch.set(
+        db.collection("users").doc(String(uid)),
+        {
+          is_pro: true,
+          pro_source: "revenuecat",
+          pro_updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+    res.status(200).json({ ok: true, transferred: true });
+    return;
+  }
+
+  const appUserId = String(event.app_user_id ?? "");
+  if (!appUserId) {
+    res.status(400).send("Missing app_user_id");
+    return;
+  }
+
+  const isPro = resolveRevenueCatProChange(event);
   if (isPro !== null) {
-    const db = admin.firestore();
     await db.collection("users").doc(appUserId).set(
       {
         is_pro: isPro,
+        pro_source: "revenuecat",
         pro_updated_at: admin.firestore.FieldValue.serverTimestamp(),
       },
       { merge: true }

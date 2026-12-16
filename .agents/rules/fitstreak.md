@@ -21,3 +21,9 @@ trigger: always_on
 - Delegate focused implementation edits and unit/widget test writing to `flash` subagents (`flutter-fixer`); verify diffs and run final `flutter analyze` + `flutter test` before reporting done.
 - Keep responses concise and senior-level: exact file paths, line ranges, and test results.
 - Always run `flutter analyze` and `flutter test` after changes; never commit `coverage/` or build artifacts.
+
+## Build & Test Speed Rules
+- Never run Gradle builds (`gradlew`, `flutter build`) in parallel with `flutter analyze` or `flutter test` — run them sequentially to avoid CPU, disk, and RAM contention.
+- Always use a consistent `JAVA_HOME` (`C:\Program Files\Android\Android Studio\jbr`) for Gradle invocations so a single warm Gradle Daemon is reused.
+- During iterative fixes, run targeted tests (`flutter test --no-pub test/<target>_test.dart`); run full `flutter analyze`, full `flutter test`, and flavor APK/AAB builds once at the end of a stage.
+- Keep `org.gradle.daemon=true`, `org.gradle.parallel=true`, and `org.gradle.caching=true` in `android/gradle.properties` (do NOT enable `org.gradle.configuration-cache` due to Flutter plugin compatibility).

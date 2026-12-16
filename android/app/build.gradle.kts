@@ -33,6 +33,8 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["admobAppId"] = (project.findProperty("ADMOB_APP_ID") as String?) ?: System.getenv("ADMOB_APP_ID") ?: "ca-app-pub-3940256099942544~3347511713"
+        manifestPlaceholders["rustoreConsoleAppId"] = (project.findProperty("RUSTORE_CONSOLE_APP_ID") as String?) ?: System.getenv("RUSTORE_CONSOLE_APP_ID") ?: ""
+        manifestPlaceholders["rustorePayScheme"] = "fitstreakpay"
     }
 
     // Создаём signingConfig для release только если keystore есть
@@ -88,4 +90,5 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    "rustoreImplementation"("ru.rustore.sdk:pay:11.2.0")
 }

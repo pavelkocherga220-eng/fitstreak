@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <meta-data
+            android:name="console_app_id_value"
+            android:value="${rustoreConsoleAppId}" />
+        <meta-data
+            android:name="sdk_pay_scheme_value"
+            android:value="${rustorePayScheme}" />
+
+        <activity
+            android:name=".MainActivity"
+            tools:node="merge">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${rustorePayScheme}" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
