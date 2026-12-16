@@ -134,6 +134,11 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       ..reset();
   }
 
+  bool _isAnimatedRaster(String path) {
+    final lower = path.toLowerCase();
+    return lower.endsWith('.gif') || lower.endsWith('_anim.webp');
+  }
+
   void _syncPlayback() {
     final start = _startAsset;
     if (start == null) {
@@ -167,7 +172,7 @@ class _ExerciseVisualState extends State<ExerciseVisual>
 
     _lottieController.stop();
     _morphController.stop();
-    final isGif = start.toLowerCase().endsWith('.gif');
+    final isGif = _isAnimatedRaster(start);
     if (widget.isAnimating && !isGif) {
       _breatheController.repeat(reverse: true);
     } else {
@@ -199,7 +204,16 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       return;
     }
 
-    // 3. Одиночная иллюстрация (статика / растяжка)
+    // 3. Анимированный WebP или одиночная иллюстрация (статика / растяжка)
+    final animWebpPath = 'assets/exercises/${id}_anim.webp';
+    if (assets.contains(animWebpPath)) {
+      _startAsset = animWebpPath;
+      _peakAsset = null;
+      _isLottie = false;
+      _syncPlayback();
+      return;
+    }
+
     for (final ext in const ['webp', 'gif', 'png', 'jpg', 'jpeg']) {
       final singlePath = 'assets/exercises/$id.$ext';
       if (assets.contains(singlePath)) {
@@ -243,6 +257,18 @@ class _ExerciseVisualState extends State<ExerciseVisual>
       setState(() {
         _startAsset = startPath;
         _peakAsset = peakPath;
+        _isLottie = false;
+      });
+      _syncPlayback();
+      return;
+    }
+
+    final animWebpPath = 'assets/exercises/${id}_anim.webp';
+    if (await hasAsset(animWebpPath)) {
+      if (!mounted || widget.exerciseId != id) return;
+      setState(() {
+        _startAsset = animWebpPath;
+        _peakAsset = null;
         _isLottie = false;
       });
       _syncPlayback();
@@ -428,7 +454,7 @@ class _ExerciseVisualState extends State<ExerciseVisual>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final peak = _peakAsset;
     final decodeWidth = widget.circular ? 520 : 360;
-    final isGif = start.toLowerCase().endsWith('.gif');
+    final isGif = _isAnimatedRaster(start);
     final softenRepDb = widget.circular && isDark && !isGif && !_isLottie;
 
     final rawContent = _buildVisualContent(

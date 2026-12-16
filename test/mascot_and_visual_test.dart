@@ -50,13 +50,13 @@ void main() {
     expect(find.byKey(const Key('fb_icon')), findsOneWidget);
   });
 
-  testWidgets('ExerciseVisual применяет антибликовый ColorFiltered к RepDB в тёмной теме и не трогает GIF', (
+  testWidgets('ExerciseVisual применяет антибликовый ColorFiltered к RepDB в тёмной теме и не трогает анимированный WebP', (
     tester,
   ) async {
     ExerciseVisual.setCachedAssetsForTest({
       'assets/exercises/plank_start.webp',
       'assets/exercises/plank_peak.webp',
-      'assets/exercises/prone_y_raises.gif',
+      'assets/exercises/prone_y_raises_anim.webp',
     });
 
     await tester.pumpWidget(
@@ -86,7 +86,7 @@ void main() {
     );
     await tester.pump();
 
-    // Ровно 1 ColorFiltered (только на RepDB webp, а не на тёмном GIF)
+    // Ровно 1 ColorFiltered (только на RepDB webp, а не на тёмном анимированном WebP)
     expect(find.byType(ColorFiltered), findsOneWidget);
   });
 }
