@@ -13,6 +13,7 @@ import '../logic/quest_logic.dart' as quest_logic;
 import '../logic/streak_logic.dart' as logic;
 import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
+import '../models/cosmetic_item.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
@@ -108,6 +109,13 @@ class StreakNotifier extends Notifier<StreakState> {
       return false;
     }
     return true;
+  }
+
+  bool _guardSyncWriteAllowed() {
+    if (_loadStarted && !_ready.isCompleted) {
+      return false;
+    }
+    return _guardWriteAllowed();
   }
 
   void _setLoadFailed(bool value) {
@@ -489,7 +497,13 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void processGapIfNeeded() {
-    unawaited(_processGapIfNeeded());
+    unawaited(_processGapIfNeededChecked());
+  }
+
+  Future<void> _processGapIfNeededChecked() async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    await _processGapIfNeeded();
   }
 
   Future<void> _processGapIfNeeded({
@@ -565,7 +579,13 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void generateDailyQuests({bool syncCloud = true}) {
-    unawaited(_generateDailyQuests(syncCloud: syncCloud));
+    unawaited(_generateDailyQuestsChecked(syncCloud: syncCloud));
+  }
+
+  Future<void> _generateDailyQuestsChecked({bool syncCloud = true}) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    await _generateDailyQuests(syncCloud: syncCloud);
   }
 
   Future<void> _generateDailyQuests({
@@ -607,6 +627,7 @@ class StreakNotifier extends Notifier<StreakState> {
     bool skippedAnyStep = false,
     bool persist = true,
   }) {
+    if (!_guardSyncWriteAllowed()) return;
     final result = quest_logic.evaluateDailyQuests(
       quests: state.dailyQuests,
       sessions: state.sessions,
@@ -899,37 +920,113 @@ class StreakNotifier extends Notifier<StreakState> {
         return true;
       }
 
+      final cosmetic = cosmeticById(itemId);
+      if (cosmetic != null) {
+        if (state.ownedCosmetics.contains(cosmetic.id) ||
+            state.crystals < cosmetic.price) {
+          return false;
+        }
+        final nextOwned = [...state.ownedCosmetics, cosmetic.id];
+        state = state.copyWith(
+          crystals: state.crystals - cosmetic.price,
+          ownedCosmetics: nextOwned,
+          equippedFrameId: cosmetic.slot == CosmeticSlot.frame
+              ? cosmetic.id
+              : state.equippedFrameId,
+          equippedBadgeId: cosmetic.slot == CosmeticSlot.badge
+              ? cosmetic.id
+              : state.equippedBadgeId,
+        );
+        await saveAll();
+        unawaited(BackendService.purchaseShopItem(itemId: itemId));
+        return true;
+      }
+
       return false;
     } finally {
       _buyingItem = false;
     }
   }
 
+  /// Надевает или снимает купленный косметический предмет профиля.
+  void equipCosmetic(String itemId) {
+    if (!_guardSyncWriteAllowed()) return;
+    final cosmetic = cosmeticById(itemId);
+    if (cosmetic == null || !state.ownedCosmetics.contains(cosmetic.id)) return;
+    if (cosmetic.slot == CosmeticSlot.frame) {
+      final already = state.equippedFrameId == cosmetic.id;
+      state = state.copyWith(
+        equippedFrameId: already ? null : cosmetic.id,
+        clearEquippedFrameId: already,
+      );
+    } else {
+      final already = state.equippedBadgeId == cosmetic.id;
+      state = state.copyWith(
+        equippedBadgeId: already ? null : cosmetic.id,
+        clearEquippedBadgeId: already,
+      );
+    }
+    saveAll();
+  }
+
   bool get canRepairStreak => logic.canRepairStreak(
     lostStreak: state.lostStreakCount,
     lostAt: state.streakLostAt,
-    now: DateTime.now(),
+    now: clock.now(),
   );
 
-  /// Восстанавливает сгоревший стрик за кристаллы (в течение 48 часов).
-  Future<bool> repairStreak() async {
+  /// Доступна ли 1 бесплатная починка стрика в этом месяце для активного FitStreak Pro.
+  /// При Спящем биллинге (`BILLING_ENABLED=false`) всегда возвращает `false`.
+  bool hasFreeProRepairAvailable({DateTime? now}) {
+    final isRealPro =
+        ref.read(storeConfigProvider).billingEnabled &&
+        ref.read(subscriptionProvider).isPro;
+    if (!isRealPro) return false;
+    return state.lastFreeRepairMonth != goal_logic.monthKey(now ?? clock.now());
+  }
+
+  /// Восстанавливает сгоревший стрик в течение 48 часов:
+  /// - 1 раз в месяц бесплатно для реального FitStreak Pro (`billingEnabled && isPro`);
+  /// - иначе за кристаллы (`RemoteConfigService.current.streakRepairCost`).
+  Future<bool> repairStreak({DateTime? now}) async {
     if (_repairingStreak) return false;
     _repairingStreak = true;
     try {
       await _awaitReadyIfLoading();
       if (!_guardWriteAllowed()) return false;
+      final effectiveNow = now ?? clock.now();
+      final repairable = logic.canRepairStreak(
+        lostStreak: state.lostStreakCount,
+        lostAt: state.streakLostAt,
+        now: effectiveNow,
+      );
+      if (!repairable) return false;
+
+      final useFreeProRepair = hasFreeProRepairAvailable(now: effectiveNow);
       final cost = RemoteConfigService.current.streakRepairCost;
-      if (!canRepairStreak || state.crystals < cost) return false;
-      final now = DateTime.now();
-      final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
+      if (!useFreeProRepair && state.crystals < cost) return false;
+
+      final yesterday = DateTime(
+        effectiveNow.year,
+        effectiveNow.month,
+        effectiveNow.day - 1,
+        12,
+      );
       final restoredStreak = state.lostStreakCount;
       state = state.copyWith(
-        crystals: state.crystals - cost,
+        crystals: useFreeProRepair ? state.crystals : state.crystals - cost,
         streakCount: restoredStreak,
         lostStreakCount: 0,
         clearStreakLostAt: true,
+        lastFreeRepairMonth: useFreeProRepair
+            ? goal_logic.monthKey(effectiveNow)
+            : state.lastFreeRepairMonth,
         lastCompletionDate: yesterday,
-        lastGapProcessedDate: DateTime.utc(now.year, now.month, now.day),
+        lastGapProcessedDate: DateTime.utc(
+          effectiveNow.year,
+          effectiveNow.month,
+          effectiveNow.day,
+        ),
       );
       await saveAll();
       unawaited(BackendService.repairStreak(lostStreak: restoredStreak));
@@ -1003,11 +1100,12 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
-  /// Начисляет +25 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
+  /// Начисляет +10 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
   Future<bool> claimAdReward() async {
     if (_claimingAdReward) return false;
     _claimingAdReward = true;
     try {
+      if (!ref.read(storeConfigProvider).adsSupported) return false;
       await _awaitReadyIfLoading();
       if (!_guardWriteAllowed()) return false;
       if (remainingAdRewardsToday <= 0) return false;
@@ -1038,35 +1136,147 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void setReminderTimes(List<TimeOfDay> times) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(reminderTimes: times);
     saveAll();
   }
 
   void setStreakRescueEnabled(bool enabled) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(streakRescueNotificationsEnabled: enabled);
     saveAll(cloud: false);
   }
 
   void setCustomCircuit(List<CustomInterval> circuit, int laps) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     if (circuit.isEmpty) return;
+    final clampedLaps = laps.clamp(1, 20);
+    final immutableCircuit = List<CustomInterval>.unmodifiable(circuit);
+    final presets = state.effectiveCircuitPresets;
+    final activeId = state.activeCircuitPreset.id;
+    final updatedPresets = presets
+        .map(
+          (p) => p.id == activeId
+              ? p.copyWith(exercises: immutableCircuit, laps: clampedLaps)
+              : p,
+        )
+        .toList();
     state = state.copyWith(
-      customCircuit: List.unmodifiable(circuit),
-      customLaps: laps.clamp(1, 20),
+      customCircuit: immutableCircuit,
+      customLaps: clampedLaps,
+      circuitPresets: state.circuitPresets.isNotEmpty ? updatedPresets : state.circuitPresets,
+      activeCircuitPresetId:
+          state.circuitPresets.isNotEmpty ? activeId : state.activeCircuitPresetId,
     );
     saveAll();
   }
 
+  bool selectCircuitPreset(String presetId) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final presets = state.effectiveCircuitPresets;
+    final target = presets.where((p) => p.id == presetId).firstOrNull;
+    if (target == null) return false;
+    state = state.copyWith(
+      activeCircuitPresetId: target.id,
+      circuitPresets: presets,
+      customCircuit: List<CustomInterval>.unmodifiable(target.exercises),
+      customLaps: target.laps.clamp(1, 20),
+    );
+    saveAll();
+    return true;
+  }
+
+  bool createCircuitPreset({
+    required String name,
+    List<CustomInterval>? exercises,
+    int laps = 1,
+  }) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    final presets = state.effectiveCircuitPresets;
+    final hasProAccess = ref.read(hasProAccessProvider);
+    final maxPresets = hasProAccess
+        ? CustomCircuitPreset.maxProPresets
+        : CustomCircuitPreset.maxFreePresets;
+    if (presets.length >= maxPresets) return false;
+
+    final safeName = trimmed.length > CustomCircuitPreset.maxNameLength
+        ? trimmed.substring(0, CustomCircuitPreset.maxNameLength)
+        : trimmed;
+    final safeExercises = (exercises == null || exercises.isEmpty)
+        ? CustomInterval.defaults
+        : List<CustomInterval>.unmodifiable(exercises);
+    final safeLaps = laps.clamp(1, 20);
+    final newId = 'preset_${clock.now().microsecondsSinceEpoch}_${presets.length}';
+    final created = CustomCircuitPreset(
+      id: newId,
+      name: safeName,
+      exercises: safeExercises,
+      laps: safeLaps,
+    );
+    state = state.copyWith(
+      circuitPresets: [...presets, created],
+      activeCircuitPresetId: newId,
+      customCircuit: safeExercises,
+      customLaps: safeLaps,
+    );
+    saveAll();
+    return true;
+  }
+
+  bool renameCircuitPreset(String presetId, String name) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    final safeName = trimmed.length > CustomCircuitPreset.maxNameLength
+        ? trimmed.substring(0, CustomCircuitPreset.maxNameLength)
+        : trimmed;
+    final presets = state.effectiveCircuitPresets;
+    final exists = presets.any((p) => p.id == presetId);
+    if (!exists) return false;
+    final updated = presets
+        .map((p) => p.id == presetId ? p.copyWith(name: safeName) : p)
+        .toList();
+    state = state.copyWith(
+      circuitPresets: updated,
+      activeCircuitPresetId: state.activeCircuitPreset.id,
+    );
+    saveAll();
+    return true;
+  }
+
+  bool deleteCircuitPreset(String presetId) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final presets = state.effectiveCircuitPresets;
+    if (presets.length <= 1) return false;
+    final nextPresets = presets.where((p) => p.id != presetId).toList();
+    if (nextPresets.length == presets.length) return false;
+    final activeId = state.activeCircuitPreset.id;
+    final nextActive = activeId == presetId
+        ? nextPresets.first
+        : nextPresets.firstWhere(
+            (p) => p.id == activeId,
+            orElse: () => nextPresets.first,
+          );
+    state = state.copyWith(
+      circuitPresets: nextPresets,
+      activeCircuitPresetId: nextActive.id,
+      customCircuit: List<CustomInterval>.unmodifiable(nextActive.exercises),
+      customLaps: nextActive.laps.clamp(1, 20),
+    );
+    saveAll();
+    return true;
+  }
+
   void selectWorkoutType(String type) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(selectedWorkoutType: type);
     saveAll(cloud: false);
   }
 
   void planWorkout(int dayIndex, String? type) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     final newMap = Map<int, String>.from(state.plannedWorkouts);
     if (type == null) {
       newMap.remove(dayIndex);
@@ -1078,7 +1288,7 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void addCustomWorkoutType(String type) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     if (type.isEmpty || workoutTypes.contains(type)) return;
     final newSet = Set<String>.from(state.customWorkoutTypes)..add(type);
     final counts = Map<String, int>.from(state.workoutTypeCounts)..[type] = 0;
@@ -1091,7 +1301,7 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void removeCustomWorkoutType(String type) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     if (!state.customWorkoutTypes.contains(type)) return;
     final newSet = Set<String>.from(state.customWorkoutTypes)..remove(type);
     final counts = Map<String, int>.from(state.workoutTypeCounts);
@@ -1110,27 +1320,27 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void updateUserName(String name) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     if (name.trim().isEmpty) return;
     state = state.copyWith(userName: name.trim());
     saveAll();
   }
 
   void updateAvatar(int index) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(avatarIndex: index);
     saveAll();
   }
 
   void setActiveCourse(String courseId) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     if (courseId.isEmpty || state.activeCourseId == courseId) return;
     state = state.copyWith(activeCourseId: courseId);
     saveAll();
   }
 
   void markLessonCompleted(String lessonId) {
-    if (!_guardWriteAllowed()) return;
+    if (!_guardSyncWriteAllowed()) return;
     if (lessonId.isEmpty || state.completedLessonIds.contains(lessonId)) return;
     state = state.copyWith(
       completedLessonIds: {...state.completedLessonIds, lessonId},

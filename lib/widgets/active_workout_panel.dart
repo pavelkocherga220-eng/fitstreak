@@ -10,6 +10,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../l10n/app_strings.dart';
 import '../logic/workout_timer_controller.dart';
 import '../models/custom_interval.dart';
+import '../services/error_reporter.dart';
 import '../services/voice_service.dart';
 import '../services/workout_music_service.dart';
 import '../sound/sound_player.dart';
@@ -118,8 +119,12 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
     try {
       WakelockPlus.enable();
-    } catch (e) {
-      debugPrint('wakelock enable error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'ActiveWorkoutPanel.wakelockEnable',
+      );
     }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());

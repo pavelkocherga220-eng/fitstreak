@@ -69,17 +69,6 @@ class SubscriptionState {
   /// Есть ли хотя бы одна реальная оферта стора.
   bool get hasAnyOfferings => ProPlan.values.any(hasOfferingsFor);
 
-  String priceFor(ProPlan plan, AppStrings s) {
-    switch (plan) {
-      case ProPlan.yearly:
-        return yearlyPrice ?? s.t('1 690 ₽ / год', '\$34.99 / yr');
-      case ProPlan.monthly:
-        return monthlyPrice ?? s.t('299 ₽ / мес', '\$7.99 / mo');
-      case ProPlan.lifetime:
-        return lifetimePrice ?? s.t('3 490 ₽', '\$69.99');
-    }
-  }
-
   /// Вычисленный процент выгоды годового тарифа относительно 12 помесячных платежей.
   int get computedYearlyDiscountPercent {
     final yearly = yearlyAmount;

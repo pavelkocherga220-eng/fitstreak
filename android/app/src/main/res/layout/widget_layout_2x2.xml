@@ -45,20 +45,36 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <TextView
+        <LinearLayout
             android:id="@+id/widget_freeze_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_pill_freeze"
-            android:paddingStart="7dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
             android:paddingTop="3dp"
             android:paddingEnd="7dp"
             android:paddingBottom="3dp"
-            android:text="❄ 0"
-            android:textColor="@color/widget_freeze"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="11dp"
+                android:layout_height="11dp"
+                android:layout_marginEnd="3dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_widget_freeze" />
+
+            <TextView
+                android:id="@+id/widget_freeze_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="0"
+                android:textColor="@color/widget_freeze"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Center: 3D Mascot Companion pose (256x256 RGBA WebP) -->

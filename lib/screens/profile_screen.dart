@@ -10,11 +10,13 @@ import '../providers/app_info_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/ad_service.dart';
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart';
 import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
+import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_navigator.dart';
@@ -112,15 +114,33 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Future<void> _safeRescheduleReminders({
+    required bool isEn,
+    List<TimeOfDay>? overrideTimes,
+    bool? overrideRescue,
+  }) async {
+    try {
+      await _rescheduleProfileReminders(
+        isEn: isEn,
+        overrideTimes: overrideTimes,
+        overrideRescue: overrideRescue,
+      );
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'ProfileScreen.rescheduleReminders',
+      );
+    }
+  }
+
   Future<void> _requestNotificationPermissions() async {
     final isEn = AppStrings.of(context).isEn;
     final granted = await requestNotificationPermission();
     if (!mounted) return;
     setState(() => _notificationsEnabled = granted);
     if (granted) {
-      try {
-        await _rescheduleProfileReminders(isEn: isEn);
-      } catch (_) {}
+      await _safeRescheduleReminders(isEn: isEn);
     }
   }
 
@@ -222,9 +242,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         onForgotPassword: (email) => authService.sendPasswordResetEmail(email),
       );
       if (!mounted || result == null || !result.isSuccess) return;
-      try {
-        await _rescheduleProfileReminders(isEn: s.isEn);
-      } catch (_) {}
+      await _safeRescheduleReminders(isEn: s.isEn);
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
@@ -277,9 +295,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
       await ref.read(streakProvider.notifier).loadFromCloud();
       if (!mounted) return;
-      try {
-        await _rescheduleProfileReminders(isEn: s.isEn);
-      } catch (_) {}
+      await _safeRescheduleReminders(isEn: s.isEn);
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
@@ -301,9 +317,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     try {
       await ref.read(authServiceProvider).signOut();
       if (!mounted) return;
-      try {
-        await _rescheduleProfileReminders(isEn: s.isEn);
-      } catch (_) {}
+      await _safeRescheduleReminders(isEn: s.isEn);
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
@@ -644,6 +658,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               levelProgress: notifier.levelProgress,
               isPro: isPro,
               showProBadge: billingEnabled,
+              equippedFrameId: state.equippedFrameId,
+              equippedBadgeId: state.equippedBadgeId,
               division: division,
               s: s,
               onTapAvatar: _showAvatarSelector,
@@ -979,12 +995,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ref
                           .read(streakProvider.notifier)
                           .setReminderTimes(newTimes);
-                      try {
-                        await _rescheduleProfileReminders(
-                          isEn: isEn,
-                          overrideTimes: newTimes,
-                        );
-                      } catch (_) {}
+                      await _safeRescheduleReminders(
+                        isEn: isEn,
+                        overrideTimes: newTimes,
+                      );
                     },
                     child: Padding(
                       padding: const EdgeInsets.all(7),
@@ -1102,10 +1116,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ref
                                           .read(streakProvider.notifier)
                                           .setReminderTimes(newTimes);
-                                      _rescheduleProfileReminders(
+                                      _safeRescheduleReminders(
                                         isEn: s.isEn,
                                         overrideTimes: newTimes,
-                                      ).catchError((_) {});
+                                      );
                                     },
                                     borderRadius: BorderRadius.circular(12),
                                     child: SizedBox(
@@ -1143,12 +1157,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   onChanged: (val) async {
                     final isEn = s.isEn;
                     ref.read(streakProvider.notifier).setStreakRescueEnabled(val);
-                    try {
-                      await _rescheduleProfileReminders(
-                        isEn: isEn,
-                        overrideRescue: val,
-                      );
-                    } catch (_) {}
+                    await _safeRescheduleReminders(
+                      isEn: isEn,
+                      overrideRescue: val,
+                    );
                   },
                 ),
               ),

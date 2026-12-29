@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/cosmetic_item.dart';
 import '../services/avatar_service.dart';
 import '../theme/app_theme.dart';
 
@@ -48,6 +49,7 @@ class UserAvatar extends ConsumerWidget {
   final bool showPresetEmblem;
   final bool useTwoCharInitials;
   final double borderWidth;
+  final String? frameId;
 
   const UserAvatar({
     super.key,
@@ -64,6 +66,7 @@ class UserAvatar extends ConsumerWidget {
     this.showPresetEmblem = false,
     this.useTwoCharInitials = true,
     this.borderWidth = 1.2,
+    this.frameId,
   });
 
   static String initialsFor(String name, {bool twoChars = true}) {
@@ -135,7 +138,7 @@ class UserAvatar extends ConsumerWidget {
       );
     }
 
-    return Container(
+    final avatarCircle = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
@@ -164,6 +167,25 @@ class UserAvatar extends ConsumerWidget {
               ),
             )
           : fallbackContent(),
+    );
+
+    final frame = cosmeticById(frameId);
+    if (frame == null || frame.slot != CosmeticSlot.frame) {
+      return avatarCircle;
+    }
+    return Container(
+      width: size + 6,
+      height: size + 6,
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: frame.gradientColors,
+        ),
+      ),
+      child: avatarCircle,
     );
   }
 }

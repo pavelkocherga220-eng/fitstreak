@@ -13,6 +13,8 @@ class _HeroAthleteCard extends StatelessWidget {
   final double levelProgress;
   final bool isPro;
   final bool showProBadge;
+  final String? equippedFrameId;
+  final String? equippedBadgeId;
   final LeagueDivision division;
   final AppStrings s;
   final VoidCallback onTapAvatar;
@@ -32,6 +34,8 @@ class _HeroAthleteCard extends StatelessWidget {
     required this.levelProgress,
     required this.isPro,
     this.showProBadge = true,
+    this.equippedFrameId,
+    this.equippedBadgeId,
     required this.division,
     required this.s,
     required this.onTapAvatar,
@@ -83,6 +87,7 @@ class _HeroAthleteCard extends StatelessWidget {
                   avatarUpdatedAt: avatarUpdatedAt,
                   level: level,
                   progress: clampedProgress,
+                  frameId: equippedFrameId,
                   onTap: onTapAvatar,
                 ),
                 const SizedBox(width: 16),
@@ -138,6 +143,9 @@ class _HeroAthleteCard extends StatelessWidget {
                           if (showProBadge)
                             _ProPill(isPro: isPro, s: s, onTap: onTapPro),
                           _LeaguePill(division: division, s: s),
+                          if (cosmeticById(equippedBadgeId) case final badge?
+                              when badge.slot == CosmeticSlot.badge)
+                            _CosmeticBadgePill(badge: badge, s: s),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -243,6 +251,7 @@ class _XpAvatarRing extends StatelessWidget {
   final DateTime? avatarUpdatedAt;
   final int level;
   final double progress;
+  final String? frameId;
   final VoidCallback onTap;
 
   const _XpAvatarRing({
@@ -254,6 +263,7 @@ class _XpAvatarRing extends StatelessWidget {
     this.avatarUpdatedAt,
     required this.level,
     required this.progress,
+    this.frameId,
     required this.onTap,
   });
 
@@ -305,6 +315,7 @@ class _XpAvatarRing extends StatelessWidget {
                     showPresetEmblem: true,
                     useTwoCharInitials: true,
                     borderWidth: 1.5,
+                    frameId: frameId,
                     size: 64,
                   ),
                 ),
@@ -459,6 +470,51 @@ class _ProPill extends StatelessWidget {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _CosmeticBadgePill extends StatelessWidget {
+  final CosmeticItem badge;
+  final AppStrings s;
+
+  const _CosmeticBadgePill({required this.badge, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = badge.gradientColors.first;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: badge.gradientColors),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.25),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(badge.icon, size: 12, color: const Color(0xFF1F1600)),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              s.t('Стальная воля', 'Iron Will'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF1F1600),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

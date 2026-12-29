@@ -51,21 +51,10 @@ class StorageService {
     'intro_paywall_shown_v1',
     'intro_paywall_shown',
     'in_app_review_requested',
+    'review_soft_prompt_pending',
     'ugc_hidden_photo_uids',
     'ugc_hidden_name_uids',
     migrationDoneKey,
-  };
-
-  /// Sensitive user progress and sync data stored in encrypted `fitstreak_secure`.
-  static const Set<String> secureKeys = {
-    'fitstreak_data',
-    'fitstreak_data_backup',
-    'fitstreak_data_prev_owner',
-    'owner_uid',
-    'pro_freezes_granted_month',
-    'pending_sync_ops',
-    'recent_workout_efforts',
-    'user_avatar_record',
   };
 
   final SecureKeyStore _keyStore;
@@ -147,10 +136,6 @@ class StorageService {
         }
         return HiveAesCipher(generated);
       } catch (e, stack) {
-        if (e is StorageKeyException &&
-            e.message.startsWith('Encryption key missing')) {
-          rethrow;
-        }
         lastError = e;
         lastStack = stack;
         if (attempt < _maxKeyRetries && _retryDelay > Duration.zero) {

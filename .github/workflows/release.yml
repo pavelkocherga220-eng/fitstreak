@@ -93,7 +93,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BUILD_GOOGLE_PLAY: ${{ inputs.build_google_play }}
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
-          REVENUECAT_ANDROID_KEY: ${{ secrets.REVENUECAT_ANDROID_KEY }}
         run: |
           if [ -z "$ADMOB_APP_ID" ]; then
             echo "Skipping googlePlayRelease: ADMOB_APP_ID secret not set."
