@@ -98,6 +98,9 @@ flutter:
     - assets/covers/
     - assets/victory/
     - assets/mascot/
+    - assets/badges/
+    - assets/icons/
+    - assets/icons/skins/
   fonts:
     - family: Onest
       fonts:
