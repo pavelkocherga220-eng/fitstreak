@@ -50,6 +50,7 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   int _tabIndex = 0;
+  final ValueNotifier<int> _pauseWorkoutSignal = ValueNotifier<int>(0);
   StreamSubscription<String>? _deepLinkSub;
   StreamSubscription<Uri?>? _homeWidgetSub;
 
@@ -188,6 +189,7 @@ class _MainShellState extends ConsumerState<MainShell>
     WidgetsBinding.instance.removeObserver(this);
     _deepLinkSub?.cancel();
     _homeWidgetSub?.cancel();
+    _pauseWorkoutSignal.dispose();
     super.dispose();
   }
 
@@ -375,6 +377,9 @@ class _MainShellState extends ConsumerState<MainShell>
 
   void _selectTab(int index) {
     if (_tabIndex == index) return;
+    if (_tabIndex == 1) {
+      _pauseWorkoutSignal.value++;
+    }
     HapticFeedback.selectionClick();
     setState(() => _tabIndex = index);
   }
@@ -430,6 +435,7 @@ class _MainShellState extends ConsumerState<MainShell>
             themes: widget.themes,
             selectedThemeIndex: widget.selectedThemeIndex,
             onThemeChanged: widget.onThemeChanged,
+            pauseSignal: _pauseWorkoutSignal,
           ),
           const GoalsScreen(showBackButton: false),
           const LeagueScreen(

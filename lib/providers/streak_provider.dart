@@ -19,6 +19,7 @@ import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/user_profile.dart';
 import '../models/workout_effort.dart';
+import '../models/workout_note.dart';
 import '../models/workout_session.dart';
 import '../services/analytics_service.dart';
 import '../services/avatar_service.dart';
@@ -730,6 +731,51 @@ class StreakNotifier extends Notifier<StreakState> {
     } finally {
       _finishing = false;
     }
+  }
+
+  /// Идемпотентно добавляет или обновляет заметку к уже сохранённой тренировке.
+  Future<void> updateSessionNote(String sessionId, String note) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return;
+    final idx = state.sessions.indexWhere((s) => s.id == sessionId);
+    if (idx == -1) return;
+    final target = state.sessions[idx];
+    if (target.note == trimmed) return;
+
+    final updatedSession = WorkoutSession(
+      id: target.id,
+      date: target.date,
+      type: target.type,
+      durationSeconds: target.durationSeconds,
+      title: target.title,
+      lessonId: target.lessonId,
+      courseId: target.courseId,
+      xpEarned: target.xpEarned,
+      laps: target.laps,
+      exerciseIds: target.exerciseIds,
+      note: trimmed,
+    );
+    final nextSessions = [...state.sessions]..[idx] = updatedSession;
+
+    final noteIdx = state.notes.indexWhere(
+      (n) => n.date == target.date && n.type == target.type,
+    );
+    final nextNote = WorkoutNote(
+      type: target.type,
+      text: trimmed,
+      date: target.date,
+    );
+    final nextNotes = [...state.notes];
+    if (noteIdx >= 0) {
+      nextNotes[noteIdx] = nextNote;
+    } else {
+      nextNotes.insert(0, nextNote);
+    }
+
+    state = state.copyWith(sessions: nextSessions, notes: nextNotes);
+    await saveAll();
   }
 
   /// Удаляет ошибочную запись тренировки из истории и пересчитывает статистику.

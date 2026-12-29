@@ -15,6 +15,7 @@ import '../models/workout_effort.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
+import '../services/error_reporter.dart';
 import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
@@ -419,6 +420,7 @@ class VictoryScreenBody extends ConsumerStatefulWidget {
   final String? proUpsellCourseTitle;
   final int? proUpsellRemainingDays;
   final VoidCallback? onOpenProUpsell;
+  final Future<void> Function(String note)? onSaveNote;
   final void Function(String note, WorkoutEffort effort) onDone;
 
   const VictoryScreenBody({
@@ -439,6 +441,7 @@ class VictoryScreenBody extends ConsumerStatefulWidget {
     this.proUpsellCourseTitle,
     this.proUpsellRemainingDays,
     this.onOpenProUpsell,
+    this.onSaveNote,
     required this.onDone,
   });
 
@@ -451,6 +454,7 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
   WorkoutEffort _effort = WorkoutEffort.justRight;
   String _note = '';
   bool _sharing = false;
+  bool _isFinishing = false;
   bool _suggestEasierPace = false;
   bool _suggestHarderPace = false;
   String? _bgPath;
@@ -619,10 +623,22 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
   }
 
   Future<void> _finish() async {
+    if (_isFinishing) return;
+    _isFinishing = true;
     HapticFeedback.lightImpact();
-    await ref.read(streakProvider.notifier).recordWorkoutEffort(_effort);
-    if (!mounted) return;
-    widget.onDone(_note.trim(), _effort);
+    try {
+      await ref.read(streakProvider.notifier).recordWorkoutEffort(_effort);
+      final trimmedNote = _note.trim();
+      if (widget.onSaveNote != null && trimmedNote.isNotEmpty) {
+        await widget.onSaveNote!(trimmedNote);
+      }
+      if (!mounted) return;
+      widget.onDone(trimmedNote, _effort);
+    } catch (e, stack) {
+      _isFinishing = false;
+      ErrorReporter.record(e, stack, reason: 'VictoryScreenBody._finish');
+      rethrow;
+    }
   }
 
   @override
@@ -633,14 +649,21 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
     final showHardHint = _effort == WorkoutEffort.hard && _suggestEasierPace;
     final showEasyHint = _effort == WorkoutEffort.easy && _suggestHarderPace;
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        unawaited(_finish());
+      },
+      child: Scaffold(
         backgroundColor: c.bg,
-        leading: IconButton(
-          icon: Icon(Icons.close_rounded, color: c.textSecondary),
-          onPressed: _finish,
-        ),
+        appBar: AppBar(
+          backgroundColor: c.bg,
+          leading: IconButton(
+            tooltip: s.t('Закрыть', 'Close'),
+            icon: Icon(Icons.close_rounded, color: c.textSecondary),
+            onPressed: _finish,
+          ),
         title: Text(
           s.t('Итоги', 'Summary'),
           style: TextStyle(
@@ -951,6 +974,7 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
           ),
         ),
       ),
+    ),
     );
   }
 }

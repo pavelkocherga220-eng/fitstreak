@@ -11,9 +11,10 @@ extension _HomeCircuit on _StreakHomeScreenState {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final circuit = st.customCircuit;
+    final clampedLaps = st.customLaps.clamp(1, 20);
     final total = IntervalPhase.build(
       circuit,
-      st.customLaps,
+      clampedLaps,
     ).fold<int>(0, (sum, p) => sum + p.seconds);
 
     String localizeDefaultName(String raw) {
@@ -72,7 +73,7 @@ extension _HomeCircuit on _StreakHomeScreenState {
                       onPressed: () {
                         final copy = List<CustomInterval>.from(circuit)
                           ..removeAt(i);
-                        notifier.setCustomCircuit(copy, st.customLaps);
+                        notifier.setCustomCircuit(copy, clampedLaps);
                         refresh();
                       },
                     )
@@ -91,6 +92,8 @@ extension _HomeCircuit on _StreakHomeScreenState {
                 ref,
                 trigger: PaywallTrigger.customCircuitLimit,
               );
+              if (!mounted) return;
+              refresh();
               return;
             }
             final last = circuit.last;
@@ -105,12 +108,13 @@ extension _HomeCircuit on _StreakHomeScreenState {
                   restSeconds: last.restSeconds,
                 ),
               );
-            notifier.setCustomCircuit(copy, st.customLaps);
+            notifier.setCustomCircuit(copy, clampedLaps);
             refresh();
+            if (!mounted) return;
             await _editExerciseDialog(
               copy,
               copy.length - 1,
-              st.customLaps,
+              clampedLaps,
               notifier,
               refresh,
             );
@@ -120,17 +124,17 @@ extension _HomeCircuit on _StreakHomeScreenState {
         ),
       const SizedBox(height: 12),
       Text(
-        s.t('Кругов: ${st.customLaps}', 'Laps: ${st.customLaps}'),
+        s.t('Кругов: $clampedLaps', 'Laps: $clampedLaps'),
         style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600),
       ),
       Slider(
-        value: st.customLaps.clamp(1, 20).toDouble(),
+        value: clampedLaps.toDouble(),
         min: 1,
         max: 20,
         divisions: 19,
         activeColor: c.success,
         onChanged: (v) {
-          notifier.setCustomCircuit(circuit, v.toInt());
+          notifier.setCustomCircuit(circuit, v.round().clamp(1, 20));
           refresh();
         },
       ),
@@ -153,11 +157,11 @@ extension _HomeCircuit on _StreakHomeScreenState {
       builder: (_) =>
           _EditExerciseDialog(roundNumber: index + 1, initial: circuit[index]),
     );
-
+    if (!mounted) return;
     if (updated != null) {
       final copy = List<CustomInterval>.from(circuit);
       copy[index] = updated;
-      notifier.setCustomCircuit(copy, laps);
+      notifier.setCustomCircuit(copy, laps.clamp(1, 20));
       refresh();
     }
   }

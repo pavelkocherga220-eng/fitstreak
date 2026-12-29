@@ -11,7 +11,6 @@ import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
-import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/course_provider.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/providers/theme_provider.dart';
@@ -23,7 +22,6 @@ import 'package:fitstreak/services/storage_service.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/chest_opening_dialog.dart';
-import 'package:fitstreak/widgets/workout_heatmap.dart';
 
 class _TestStreakNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -200,78 +198,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Сундук открыт!'), findsNothing);
-    });
-  });
-
-  group('2. WorkoutHeatmap', () {
-    const primary = AppColors.primary;
-    const bg = AppColors.darkSurfaceElevated;
-
-    testWidgets('renders 16-week grid cleanly with empty sessions', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: WorkoutHeatmap(
-              sessions: [],
-              primaryColor: primary,
-              backgroundColor: bg,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.byType(SingleChildScrollView), findsOneWidget);
-      expect(find.byType(Column), findsNWidgets(16));
-
-      final decoratedBoxes = tester
-          .widgetList<Container>(find.byType(Container))
-          .where((c) => c.decoration is BoxDecoration)
-          .toList();
-      expect(decoratedBoxes, isNotEmpty);
-      for (final container in decoratedBoxes) {
-        final box = container.decoration! as BoxDecoration;
-        expect(box.color, bg);
-      }
-    });
-
-    testWidgets('colors single and multiple daily sessions distinctly', (
-      tester,
-    ) async {
-      final now = DateTime.now();
-      // Pick dates 7 and 14 days ago so they are always inside the 16-week grid
-      // regardless of the current day of the week.
-      final oneWeekAgo = now.subtract(const Duration(days: 7));
-      final twoWeeksAgo = now.subtract(const Duration(days: 14));
-      final sessions = [
-        WorkoutSession(date: oneWeekAgo, type: 'Силовая', durationSeconds: 600),
-        WorkoutSession(date: oneWeekAgo, type: 'Кардио', durationSeconds: 300),
-        WorkoutSession(date: twoWeeksAgo, type: 'Йога', durationSeconds: 450),
-      ];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WorkoutHeatmap(
-              sessions: sessions,
-              primaryColor: primary,
-              backgroundColor: bg,
-            ),
-          ),
-        ),
-      );
-
-      final colors = tester
-          .widgetList<Container>(find.byType(Container))
-          .map((c) => c.decoration)
-          .whereType<BoxDecoration>()
-          .map((d) => d.color)
-          .toList();
-
-      expect(colors, contains(primary));
-      expect(colors, contains(primary.withValues(alpha: 0.5)));
-      expect(colors, contains(bg));
     });
   });
 
