@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/logic/notification_plan.dart';
 import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
@@ -70,6 +71,9 @@ Widget _wrapApp(
   return ProviderScope(
     key: scopeKey,
     overrides: [
+      storeConfigProvider.overrideWithValue(
+        const StoreConfig(channel: 'google_play', billingEnabled: true),
+      ),
       streakProvider.overrideWith(() => _TestStreakNotifier(state)),
       subscriptionProvider.overrideWith(
         () => _TestSubscriptionNotifier(subState),
@@ -357,7 +361,17 @@ void main() {
             onTheme: () {},
           ),
           scopeKey: const ValueKey('free_profile'),
-          subState: const SubscriptionState(isPro: false),
+          subState: const SubscriptionState(
+            isPro: false,
+            isConfigured: true,
+            yearlyPrice: '1 690 ₽ / год',
+            yearlyAmount: 1690,
+            monthlyPrice: '299 ₽ / мес',
+            monthlyAmount: 299,
+            lifetimePrice: '3 490 ₽',
+            lifetimeAmount: 3490,
+            currencyCode: 'RUB',
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -449,7 +463,17 @@ void main() {
             secondaryColor: AppColors.success,
           ),
           catalog: fullCatalog,
-          subState: const SubscriptionState(isPro: false),
+          subState: const SubscriptionState(
+            isPro: false,
+            isConfigured: true,
+            yearlyPrice: '1 690 ₽ / год',
+            yearlyAmount: 1690,
+            monthlyPrice: '299 ₽ / мес',
+            monthlyAmount: 299,
+            lifetimePrice: '3 490 ₽',
+            lifetimeAmount: 3490,
+            currencyCode: 'RUB',
+          ),
         ),
       );
       await tester.pumpAndSettle();

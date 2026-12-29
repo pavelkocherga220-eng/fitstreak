@@ -16,6 +16,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/paywall_helper.dart';
+import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
@@ -26,7 +27,6 @@ import '../widgets/chest_opening_dialog.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/widget_ui.dart';
 import 'analytics_screen.dart';
-import 'paywall_screen.dart';
 import 'workout_player_screen.dart';
 import 'workout_summary_screen.dart';
 
@@ -442,7 +442,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     try {
       final catalog = await ref.read(courseCatalogProvider.future);
       if (!mounted) return;
-      await Navigator.push(
+      final completed = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => WorkoutPlayerScreen(
@@ -453,6 +453,9 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
           ),
         ),
       );
+      if (completed == true && mounted) {
+        await maybeShowPostFirstWorkoutPaywall(context, ref);
+      }
     } catch (e) {
       debugPrint('launchQuickTwoMinute error: $e');
     }

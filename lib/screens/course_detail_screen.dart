@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/workout_lesson.dart';
@@ -116,7 +117,8 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final state = ref.watch(streakProvider);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final isPro = ref.watch(hasProAccessProvider);
+    final showProBadges = ref.watch(storeConfigProvider).billingEnabled;
 
     final course = widget.course;
     final totalCount = course.lessons.length;
@@ -158,6 +160,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
             ratio: ratio,
             isActive: isActive,
             isProUser: isPro,
+            showProBadges: showProBadges,
             onSetActive: () => _setActiveCourse(s),
           ),
           const SizedBox(height: 22),
@@ -456,6 +459,7 @@ class _CourseDetailHeaderCard extends StatelessWidget {
   final double ratio;
   final bool isActive;
   final bool isProUser;
+  final bool showProBadges;
   final VoidCallback onSetActive;
 
   const _CourseDetailHeaderCard({
@@ -466,6 +470,7 @@ class _CourseDetailHeaderCard extends StatelessWidget {
     required this.ratio,
     required this.isActive,
     required this.isProUser,
+    this.showProBadges = true,
     required this.onSetActive,
   });
 
@@ -548,14 +553,14 @@ class _CourseDetailHeaderCard extends StatelessWidget {
                       borderColor: Colors.white.withValues(alpha: 0.16),
                       textColor: Colors.white,
                     ),
-                    if (course.isPro && !isProUser)
+                    if (showProBadges && course.isPro && !isProUser)
                       _HeaderBadge(
                         label: s.t('День 1 бесплатно · PRO', 'Day 1 Free · PRO'),
                         bgColor: _proGold.withValues(alpha: 0.18),
                         borderColor: _proGold.withValues(alpha: 0.48),
                         textColor: _proGold,
                       )
-                    else if (!course.isPro)
+                    else if (!showProBadges || !course.isPro)
                       _HeaderBadge(
                         label: s.t('Бесплатно', 'Free'),
                         bgColor: c.success.withValues(alpha: 0.18),

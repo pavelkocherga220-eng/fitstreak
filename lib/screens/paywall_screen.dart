@@ -9,26 +9,15 @@ import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
 import '../services/notification_service.dart';
+import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
 
-/// Контекстная точка входа на экран FitStreak Pro.
-enum PaywallTrigger {
-  general('general'),
-  postFirstWorkout('post_first_workout'),
-  lockedCourseDay('locked_course_day'),
-  postProDay1('post_pro_day1'),
-  customCircuitLimit('custom_circuit_limit'),
-  profileBanner('profile_banner'),
-  homeBanner('home_banner');
+export '../services/paywall_navigator.dart' show PaywallTrigger;
 
-  final String analyticsName;
-  const PaywallTrigger(this.analyticsName);
-}
-
-/// Экран подписки FitStreak Pro: Год (7 дней бесплатно), Месяц и Навсегда (Lifetime).
+/// Экран подписки FitStreak Pro: Год (триал из RemoteConfig), Месяц и Навсегда (Lifetime).
 class PaywallScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
   final PaywallTrigger trigger;
@@ -183,6 +172,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             : s.t('День 1 пройден — открой весь курс', 'Day 1 done — unlock full course');
       case PaywallTrigger.customCircuitLimit:
         return s.t('Безлимитные свои круги', 'Unlimited Custom Circuits');
+      case PaywallTrigger.smartCoach:
+        return s.t('Расширенный Умный коуч', 'Extended Smart Coach');
+      case PaywallTrigger.advancedAnalytics:
+        return s.t('Углублённая аналитика прогресса', 'Advanced Progress Analytics');
+      case PaywallTrigger.proPersonalization:
+        return s.t('Премиум-скин «Золотой чемпион»', 'Gold Champion Icon Skin');
+      case PaywallTrigger.streakRepairOffer:
+        return s.t('Сохрани свой стрик с Pro', 'Save Your Streak with Pro');
       case PaywallTrigger.general:
       case PaywallTrigger.profileBanner:
       case PaywallTrigger.homeBanner:
@@ -231,15 +228,35 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               );
       case PaywallTrigger.customCircuitLimit:
         return s.t(
-          'Добавляй до 20 упражнений в один круг и открой все курсы',
-          'Build circuits with up to 20 exercises plus full access to all courses',
+          'До 10 пресетов, 20 упражнений и 1–20 кругов плюс доступ ко всем курсам',
+          'Up to 10 presets, 20 exercises & 1–20 laps plus all guided courses',
+        );
+      case PaywallTrigger.smartCoach:
+        return s.t(
+          'Адаптивное повышение нагрузки и персональные советы по курсу',
+          'Adaptive progression and personalized course recommendations',
+        );
+      case PaywallTrigger.advancedAnalytics:
+        return s.t(
+          'Глубокие отчёты и тренды · базовая аналитика и лиги всегда бесплатны',
+          'Deep insights & trends · basic stats and leagues are always free',
+        );
+      case PaywallTrigger.proPersonalization:
+        return s.t(
+          'Открой скин иконки «Золотой чемпион» и все преимущества FitStreak Pro',
+          'Unlock the Gold Champion icon skin and all FitStreak Pro benefits',
+        );
+      case PaywallTrigger.streakRepairOffer:
+        return s.t(
+          '1 бесплатная починка стрика каждый месяц и 2 автозаморозки',
+          '1 free streak repair every month plus 2 auto-freezes',
         );
       case PaywallTrigger.general:
       case PaywallTrigger.profileBanner:
       case PaywallTrigger.homeBanner:
         return s.t(
-          'Все курсы, защита стрика и тренировки без ограничений',
-          'All courses, streak protection & unlimited custom circuits',
+          'Все 10 курсов, Умный коуч и расширенная защита стрика',
+          'All 10 courses, Smart Coach & extended streak protection',
         );
     }
   }
@@ -300,6 +317,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         rc.paywallShowTrialTimeline &&
         rc.paywallTrialDays > 0;
 
+    final canPurchase = !sub.isLoading &&
+        storeConfig.billingEnabled &&
+        sub.hasOfferingsFor(_selectedPlan);
+    final unavailableLabel = s.t('Недоступно', 'Unavailable');
+    final monthlyEq = sub.formattedMonthlyEquivalent(s);
+
     final benefits = [
       (
         icon: Icons.route_rounded,
@@ -310,19 +333,27 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         ),
       ),
       (
-        icon: Icons.ac_unit_rounded,
-        title: s.t('2 автозаморозки каждый месяц', '2 streak freezes every month'),
+        icon: Icons.psychology_rounded,
+        title: s.t('Умный коуч и глубокая аналитика', 'Smart Coach & deep analytics'),
         subtitle: s.t(
-          'Стрик под надёжной защитой в загруженные дни',
-          'Keep your streak safe even on busy days',
+          'Адаптация нагрузки и тренды · базовая статистика и лиги всегда бесплатны',
+          'Adaptive pacing & trends · basic stats and leagues stay free forever',
         ),
       ),
       (
         icon: Icons.tune_rounded,
-        title: s.t('Безлимитные свои круги', 'Unlimited custom circuits'),
+        title: s.t('Конструктор кругов', 'Custom circuit builder'),
         subtitle: s.t(
-          'До 20 упражнений в круге (в бесплатной версии — до 3)',
-          'Up to 20 exercises per circuit (free plan includes up to 3)',
+          'До 10 пресетов, 20 упражнений и 1–20 кругов (Free — 1 пресет и до 3 упр.)',
+          'Up to 10 presets, 20 exercises & 1–20 laps (Free — 1 preset, 3 ex.)',
+        ),
+      ),
+      (
+        icon: Icons.ac_unit_rounded,
+        title: s.t('Расширенная защита стрика', 'Extended streak protection'),
+        subtitle: s.t(
+          '2 автозаморозки и 1 бесплатная починка в месяц · скин «Золотой чемпион»',
+          '2 auto-freezes & 1 free repair/month · Gold Champion icon skin',
         ),
       ),
       if (storeConfig.adsSupported)
@@ -332,15 +363,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           subtitle: s.t(
             'Чистый фокус на тренировках и прогрессе',
             'Pure focus on your training and progress',
-          ),
-        )
-      else
-        (
-          icon: Icons.auto_awesome_rounded,
-          title: s.t('Полная статистика и лиги', 'Full stats & weekly leagues'),
-          subtitle: s.t(
-            'Приоритетный прогресс и доступ ко всем тренировочным программам',
-            'Full analytics and unrestricted access to every program',
           ),
         ),
     ];
@@ -520,60 +542,56 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Value Anchor Banner перед карточками тарифов
-              Builder(
-                builder: (context) {
-                  final monthlyEq = sub.formattedMonthlyEquivalent(s) ??
-                      s.t('~141 ₽/мес', '~\$2.92/mo');
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13,
-                      vertical: 9,
+              // Value Anchor Banner перед карточками тарифов (только при наличии реальных оферт)
+              if (monthlyEq != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: gold.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: gold.withValues(alpha: 0.44),
                     ),
-                    decoration: BoxDecoration(
-                      color: gold.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(
-                        color: gold.withValues(alpha: 0.44),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.local_offer_rounded,
+                        color: gold,
+                        size: 18,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.local_offer_rounded,
-                          color: gold,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            s.t(
-                              '$monthlyEq по годовому плану — в 15× дешевле абонемента в зал',
-                              '$monthlyEq on Annual — cheaper than a single gym day pass',
-                            ),
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                            ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          s.t(
+                            '$monthlyEq по годовому плану — в 15× дешевле абонемента в зал',
+                            '$monthlyEq on Annual — cheaper than a single gym day pass',
+                          ),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 10),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               // 2 главных тарифа (Год с триалом + Месяц) + компактный Lifetime
               for (final plan in const [ProPlan.yearly, ProPlan.monthly])
                 _PlanCard(
                   plan: plan,
-                  priceText: sub.priceFor(plan, s),
+                  priceText: sub.realPriceFor(plan) ?? unavailableLabel,
                   badgeText: plan.localizedBadge(
                     s,
-                    monthlyEquivalent: sub.formattedMonthlyEquivalent(s),
+                    monthlyEquivalent: monthlyEq,
                     discountPercent: sub.computedYearlyDiscountPercent,
                     trialDays: rc.paywallTrialDays,
                   ),
@@ -593,16 +611,37 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
               if (rc.paywallShowLifetime)
                 _CompactLifetimeTile(
-                  priceText: sub.priceFor(ProPlan.lifetime, s),
+                  priceText: sub.realPriceFor(ProPlan.lifetime) ?? unavailableLabel,
                   selected: _selectedPlan == ProPlan.lifetime,
                   goldAccent: gold,
                   onTap: () => _selectPlan(ProPlan.lifetime),
                 ),
 
+              if (!sub.hasAnyOfferings) ...[
+                const SizedBox(height: 4),
+                Text(
+                  storeConfig.isAppGallery
+                      ? s.t(
+                          'Оплата недоступна в этой версии AppGallery.',
+                          'Billing is unavailable in this AppGallery version.',
+                        )
+                      : s.t(
+                          'Цены стора временно недоступны. Попробуйте позже.',
+                          'Store prices are temporarily unavailable. Please try again later.',
+                        ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: c.warning,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+
               const SizedBox(height: 6),
               Tactile3DButton(
                 height: 50,
-                onPressed: sub.isLoading ? null : _onSubscribe,
+                onPressed: canPurchase ? _onSubscribe : null,
                 isLoading: sub.isLoading,
                 color: c.primary,
                 label: _ctaLabel(s, rc),

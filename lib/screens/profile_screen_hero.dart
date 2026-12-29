@@ -26,6 +26,7 @@ class _HeroAthleteCard extends StatelessWidget {
   final int requiredLevelXp;
   final double levelProgress;
   final bool isPro;
+  final bool showProBadge;
   final LeagueDivision division;
   final AppStrings s;
   final VoidCallback onTapAvatar;
@@ -41,6 +42,7 @@ class _HeroAthleteCard extends StatelessWidget {
     required this.requiredLevelXp,
     required this.levelProgress,
     required this.isPro,
+    this.showProBadge = true,
     required this.division,
     required this.s,
     required this.onTapAvatar,
@@ -136,7 +138,8 @@ class _HeroAthleteCard extends StatelessWidget {
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          _ProPill(isPro: isPro, s: s, onTap: onTapPro),
+                          if (showProBadge)
+                            _ProPill(isPro: isPro, s: s, onTap: onTapPro),
                           _LeaguePill(division: division, s: s),
                         ],
                       ),

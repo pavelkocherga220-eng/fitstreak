@@ -15,13 +15,14 @@ import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
+import '../services/paywall_navigator.dart';
+import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
 import 'auth_dialogs.dart';
-import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
 
@@ -424,14 +425,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _openPaywall() {
-    Navigator.push(
+    PaywallNavigator.open(
       context,
-      MaterialPageRoute(
-        builder: (_) => const PaywallScreen(
-          primaryColor: AppColors.primary,
-          trigger: PaywallTrigger.profileBanner,
-        ),
-      ),
+      ref,
+      trigger: PaywallTrigger.profileBanner,
     );
   }
 
@@ -443,6 +440,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final notifier = ref.read(streakProvider.notifier);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
+    final billingEnabled = ref.watch(storeConfigProvider).billingEnabled;
     final isPro = ref.watch(subscriptionProvider).isPro;
     final avatarStyle = _avatarStyles[state.avatarIndex % _avatarStyles.length];
     final initials = _initials(state.userName);
@@ -486,6 +484,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               requiredLevelXp: notifier.requiredLevelXp,
               levelProgress: notifier.levelProgress,
               isPro: isPro,
+              showProBadge: billingEnabled,
               division: division,
               s: s,
               onTapAvatar: _showAvatarSelector,
@@ -637,22 +636,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
               ),
-              const _SettingsDivider(),
-              _SettingsRow(
-                icon: Icons.workspace_premium_rounded,
-                iconAccent: c.warning,
-                title: 'FitStreak Pro',
-                titleColor: c.warning,
-                subtitle: isPro
-                    ? s.t('Подписка активна', 'Subscription active')
-                    : s.t('7 дней бесплатно', '7-day free trial'),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: c.textMuted,
-                  size: 20,
+              if (billingEnabled) ...[
+                const _SettingsDivider(),
+                _SettingsRow(
+                  icon: Icons.workspace_premium_rounded,
+                  iconAccent: c.warning,
+                  title: 'FitStreak Pro',
+                  titleColor: c.warning,
+                  subtitle: isPro
+                      ? s.t('Подписка активна', 'Subscription active')
+                      : s.proOfferFor(
+                          RemoteConfigService.current.paywallTrialDays,
+                        ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                    size: 20,
+                  ),
+                  onTap: _openPaywall,
                 ),
-                onTap: _openPaywall,
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 20),
