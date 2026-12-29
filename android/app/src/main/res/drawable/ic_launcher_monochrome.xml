@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- FitStreak Material You monochrome bear silhouette strictly inside 66x66dp safe zone -->
+    <!-- Outer silhouette uses nonZero winding; inner cutouts use separate paths via exact geometry -->
+    <group
+        android:translateX="54"
+        android:translateY="56"
+        android:scaleX="0.58"
+        android:scaleY="0.58">
+        <!-- Ears + rounded head + inner negative cutouts (non-overlapping outer contour) -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M-21,-37.5 A15.5,15.5 0 1,0 -44.2,-15.5 A44,40 0 0,0 -44,2 C-44,24.5 -24.5,41 0,41 C24.5,41 44,24.5 44,2 A44,40 0 0,0 44.2,-15.5 A15.5,15.5 0 1,0 21,-37.5 A44,40 0 0,0 -21,-37.5 Z M-41.5,-15 C-22,-24.5 22,-24.5 41.5,-15 L39.5,-6.5 C20,-16 -20,-16 -39.5,-6.5 Z M-17,-2.5 A5,5 0 1,0 -17,7.5 A5,5 0 1,0 -17,-2.5 Z M17,-2.5 A5,5 0 1,0 17,7.5 A5,5 0 1,0 17,-2.5 Z M0,5.5 A19,14 0 1,0 0,33.5 A19,14 0 1,0 0,5.5 Z" />
+        <!-- Nose inside transparent muzzle cutout -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M-7.5,14 C-7.5,10 7.5,10 7.5,14 C7.5,18.5 3,21 0,21 C-3,21 -7.5,18.5 -7.5,14 Z" />
+        <!-- Friendly smile arc inside transparent muzzle cutout -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:pathData="M-8,24.5 C-3,29.5 3,29.5 8,24.5" />
+    </group>
+</vector>

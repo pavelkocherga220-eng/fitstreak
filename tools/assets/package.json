@@ -1,0 +1,12 @@
+﻿{
+    "private":  true,
+    "name":  "fitstreak-assets-pipeline",
+    "dependencies":  {
+                         "sharp":  "^0.34.0"
+                     },
+    "type":  "module",
+    "scripts":  {
+                    "validate":  "node validate.mjs",
+                    "optimize":  "node optimize.mjs"
+                }
+}
