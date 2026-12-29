@@ -903,6 +903,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                           children: [
                             _GlassCircleIconButton(
                               icon: Icons.close_rounded,
+                              semanticsLabel: s.t('Закрыть тренировку', 'Close workout'),
                               onTap: () async {
                                 if (await _confirmExit() && context.mounted) {
                                   Navigator.pop(context, false);
@@ -945,6 +946,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                                   : (musicOn
                                         ? Icons.volume_up_rounded
                                         : Icons.record_voice_over_rounded),
+                              semanticsLabel: s.t('Настройки звука', 'Audio settings'),
                               iconColor: _isMuted
                                   ? c.textMuted
                                   : c.textPrimary,
@@ -1236,6 +1238,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 }
 class _GlassCircleIconButton extends StatelessWidget {
   final IconData icon;
+  final String? semanticsLabel;
   final Color? iconColor;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -1244,6 +1247,7 @@ class _GlassCircleIconButton extends StatelessWidget {
 
   const _GlassCircleIconButton({
     required this.icon,
+    this.semanticsLabel,
     required this.onTap,
     this.iconColor,
     this.onLongPress,
@@ -1255,39 +1259,50 @@ class _GlassCircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
-    return Material(
-      color: isDark ? const Color(0xFF1A1E29) : c.surface,
-      shape: CircleBorder(
-        side: BorderSide(
-          color: isDark ? Colors.white.withValues(alpha: 0.10) : c.border,
-          width: 1,
-        ),
-      ),
+    return Semantics(
+      button: true,
+      label: semanticsLabel,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: 42,
-          height: 42,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(icon, size: 20, color: iconColor ?? c.textPrimary),
-              if (showActiveDot)
-                Positioned(
-                  right: 9,
-                  top: 9,
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: dotColor ?? c.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1A1E29) : c.surface,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : c.border,
+                  width: 1,
                 ),
-            ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(icon, size: 20, color: iconColor ?? c.textPrimary),
+                  if (showActiveDot)
+                    Positioned(
+                      right: 9,
+                      top: 9,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: dotColor ?? c.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1310,8 +1325,10 @@ class _SegmentedRoundBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final segments = total.clamp(1, 16);
+    final segments = total.clamp(1, 20);
+    final gap = segments > 12 ? 3.0 : 5.0;
     return Row(
+      key: const Key('segmented_round_bar'),
       children: [
         for (var i = 0; i < segments; i++) ...[
           Expanded(
@@ -1333,7 +1350,7 @@ class _SegmentedRoundBar extends StatelessWidget {
               ),
             ),
           ),
-          if (i < segments - 1) const SizedBox(width: 5),
+          if (i < segments - 1) SizedBox(width: gap),
         ],
       ],
     );

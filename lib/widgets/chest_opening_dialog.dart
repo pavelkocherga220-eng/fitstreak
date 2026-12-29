@@ -406,6 +406,7 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
       curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
     );
 
+    final isDark = context.isDarkTheme;
     return Column(
       key: const ValueKey('claimed_stage'),
       mainAxisAlignment: MainAxisAlignment.center,
@@ -418,24 +419,28 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                c.surface.withValues(alpha: 0.96),
-                const Color(0xFF121620).withValues(alpha: 0.98),
-              ],
+              colors: isDark
+                  ? [
+                      c.surface.withValues(alpha: 0.96),
+                      const Color(0xFF121620).withValues(alpha: 0.98),
+                    ]
+                  : [c.surface, c.surfaceElevated],
             ),
             border: Border.all(
-              color: _cfg.glowColor.withValues(alpha: 0.50),
+              color: _cfg.glowColor.withValues(alpha: isDark ? 0.50 : 0.65),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: _cfg.glowColor.withValues(alpha: 0.22),
+                color: _cfg.glowColor.withValues(alpha: isDark ? 0.22 : 0.18),
                 blurRadius: 34,
                 spreadRadius: 2,
               ),
-              const BoxShadow(
-                color: Color(0xAA05070B),
-                offset: Offset(0, 6),
+              BoxShadow(
+                color: isDark
+                    ? const Color(0xAA05070B)
+                    : const Color(0x1F0F172A),
+                offset: const Offset(0, 6),
                 blurRadius: 16,
               ),
             ],
@@ -575,6 +580,7 @@ class _GlassRewardPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final isDark = context.isDarkTheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
@@ -582,19 +588,25 @@ class _GlassRewardPill extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            glowColor.withValues(alpha: 0.16),
-            Colors.white.withValues(alpha: 0.04),
-            accentSecondary.withValues(alpha: 0.08),
-          ],
+          colors: isDark
+              ? [
+                  glowColor.withValues(alpha: 0.16),
+                  Colors.white.withValues(alpha: 0.04),
+                  accentSecondary.withValues(alpha: 0.08),
+                ]
+              : [
+                  glowColor.withValues(alpha: 0.10),
+                  c.surface,
+                  accentSecondary.withValues(alpha: 0.08),
+                ],
         ),
         border: Border.all(
-          color: glowColor.withValues(alpha: 0.42),
+          color: glowColor.withValues(alpha: isDark ? 0.42 : 0.48),
           width: 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: glowColor.withValues(alpha: 0.20),
+            color: glowColor.withValues(alpha: isDark ? 0.20 : 0.10),
             blurRadius: 18,
             offset: const Offset(0, 4),
           ),
@@ -611,22 +623,28 @@ class _GlassRewardPill extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  glowColor.withValues(alpha: 0.34),
-                  accentSecondary.withValues(alpha: 0.18),
+                  glowColor.withValues(alpha: isDark ? 0.34 : 0.20),
+                  accentSecondary.withValues(alpha: isDark ? 0.18 : 0.14),
                 ],
               ),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.20),
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.20)
+                    : glowColor.withValues(alpha: 0.30),
                 width: 1,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: glowColor.withValues(alpha: 0.35),
+                  color: glowColor.withValues(alpha: isDark ? 0.35 : 0.16),
                   blurRadius: 12,
                 ),
               ],
             ),
-            child: Icon(icon, color: accentSecondary, size: 24),
+            child: Icon(
+              icon,
+              color: isDark ? accentSecondary : glowColor,
+              size: 24,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -652,8 +670,8 @@ class _GlassRewardPill extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: Color(0xFF94A3B8),
+                  style: TextStyle(
+                    color: c.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),

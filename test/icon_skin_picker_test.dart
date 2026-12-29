@@ -52,7 +52,6 @@ Widget _buildProfileTestApp({
             secondaryColor: AppColors.success,
             onExport: () {},
             onImport: () {},
-            onTheme: () {},
           ),
     ),
   );

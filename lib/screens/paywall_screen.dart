@@ -57,9 +57,28 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   }
 
   Future<void> _openUrl(Uri url) async {
+    final s = AppStrings.of(context);
     try {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+      final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('Не удалось открыть ссылку', 'Could not open link'),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Не удалось открыть ссылку', 'Could not open link'),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _onSubscribe() async {
@@ -747,22 +766,22 @@ class _PlanCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          plan.localizedTitle(s),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
+                      Text(
+                        plan.localizedTitle(s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                         ),
                       ),
-                      if (tag != null) ...[
-                        const SizedBox(width: 7),
+                      if (tag != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -785,7 +804,6 @@ class _PlanCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -950,33 +968,47 @@ class _CompactLifetimeTile extends StatelessWidget {
               size: 19,
             ),
             const SizedBox(width: 10),
-            Text(
-              ProPlan.lifetime.localizedTitle(s),
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 13.5,
-              ),
-            ),
-            const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                s.t('· разовая покупка без подписок', '· one-time, no renewal'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 11.5,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ProPlan.lifetime.localizedTitle(s),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  Text(
+                    s.t('Разовая покупка без подписок', 'One-time, no renewal'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              priceText,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  priceText,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
               ),
             ),
           ],

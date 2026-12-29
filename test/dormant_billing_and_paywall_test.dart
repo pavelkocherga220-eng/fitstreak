@@ -751,7 +751,6 @@ void main() {
               secondaryColor: AppColors.success,
               onExport: () {},
               onImport: () {},
-              onTheme: () {},
             ),
           ),
         ),

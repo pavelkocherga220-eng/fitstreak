@@ -49,6 +49,6 @@ void playSound(String type) async {
     await player.play();
   } catch (e) {
     _loaded.remove(type);
-    debugPrint('🔴 Ошибка just_audio ($type): $e');
+    debugPrint('Ошибка just_audio ($type): $e');
   }
 }

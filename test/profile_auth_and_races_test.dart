@@ -82,7 +82,6 @@ Widget _wrapProfile({
         secondaryColor: AppColors.success,
         onExport: () {},
         onImport: () {},
-        onTheme: () {},
       ),
     ),
   );

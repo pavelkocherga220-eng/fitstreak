@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -52,6 +53,8 @@ class VictoryStoryCard extends StatelessWidget {
     this.activeRegions = const {},
     this.backgroundAssetPath,
   });
+
+  static const Set<int> milestoneBadges = {3, 7, 14, 30, 60, 100};
 
   String _streakCaption(AppStrings s) {
     if (isWeeklyStreak) {
@@ -159,22 +162,54 @@ class VictoryStoryCard extends StatelessWidget {
 
                 const SizedBox(height: 28),
 
-                // Крупная журнальная цифра стрика
-                Text(
-                  '$streakCount',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 78,
-                    fontWeight: FontWeight.w900,
-                    height: 0.92,
-                    letterSpacing: -3.5,
-                    shadows: [
-                      Shadow(
-                        color: primary.withValues(alpha: 0.35),
-                        blurRadius: 24,
+                // Крупная журнальная цифра стрика + векторный бейдж вехи
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '$streakCount',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 78,
+                            fontWeight: FontWeight.w900,
+                            height: 0.92,
+                            letterSpacing: -3.5,
+                            shadows: [
+                              Shadow(
+                                color: primary.withValues(alpha: 0.35),
+                                blurRadius: 24,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (milestoneBadges.contains(streakCount)) ...[
+                      const SizedBox(width: 12),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: SvgPicture.asset(
+                          'assets/badges/milestone_$streakCount.svg',
+                          key: Key('victory_milestone_badge_$streakCount'),
+                          width: 44,
+                          height: 44,
+                          semanticsLabel: s.t(
+                            'Бейдж вехи $streakCount',
+                            'Milestone $streakCount badge',
+                          ),
+                          placeholderBuilder: (_) => const Icon(
+                            Icons.workspace_premium_rounded,
+                            color: AppColors.warning,
+                            size: 36,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -199,13 +234,17 @@ class VictoryStoryCard extends StatelessWidget {
                       size: 14,
                     ),
                     const SizedBox(width: 5),
-                    Text(
-                      s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
-                      style: const TextStyle(
-                        color: primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
+                    Flexible(
+                      child: Text(
+                        s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                        ),
                       ),
                     ),
                   ],
@@ -1055,30 +1094,32 @@ class _ProCourseDay1UpsellCard extends StatelessWidget {
     required this.onTap,
   });
 
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final proGold = context.isDarkTheme ? _proGoldDark : _proGoldLight;
 
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
-      borderColor: _proGold.withValues(alpha: 0.55),
-      backgroundColor: _proGold.withValues(alpha: 0.10),
+      borderColor: proGold.withValues(alpha: 0.55),
+      backgroundColor: proGold.withValues(alpha: 0.10),
       child: Row(
         children: [
           Container(
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: _proGold.withValues(alpha: 0.18),
+              color: proGold.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.workspace_premium_rounded,
-              color: _proGold,
+              color: proGold,
               size: 22,
             ),
           ),
@@ -1125,7 +1166,7 @@ class _ProCourseDay1UpsellCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(Icons.arrow_forward_ios_rounded, size: 15, color: _proGold),
+          Icon(Icons.arrow_forward_ios_rounded, size: 15, color: proGold),
         ],
       ),
     );

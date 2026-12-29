@@ -67,6 +67,8 @@ class LegalConfig {
     'https://pavelkocherga220-eng.github.io/fitstreak/delete-account.html',
   );
 
+  static final Uri repdbUrl = Uri.parse('https://repdb.co');
+
   static const String supportEmail = 'support@fitstreak.app';
   static const String moderationEmail = 'pavelkocherga220@gmail.com';
 

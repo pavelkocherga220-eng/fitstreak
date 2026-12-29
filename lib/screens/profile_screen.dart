@@ -48,7 +48,6 @@ class ProfileScreen extends ConsumerStatefulWidget {
   final Color secondaryColor;
   final VoidCallback onExport;
   final VoidCallback onImport;
-  final VoidCallback onTheme;
 
   const ProfileScreen({
     super.key,
@@ -56,7 +55,6 @@ class ProfileScreen extends ConsumerStatefulWidget {
     required this.secondaryColor,
     required this.onExport,
     required this.onImport,
-    required this.onTheme,
   });
 
   @override
@@ -1069,10 +1067,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       children: [
                         for (final time in state.reminderTimes)
                           Container(
-                            padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                            padding: const EdgeInsets.only(left: 12),
                             decoration: BoxDecoration(
                               color: c.surfaceElevated,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: c.border),
                             ),
                             child: Row(
@@ -1089,25 +1087,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                InkWell(
-                                  onTap: () {
-                                    final newTimes = state.reminderTimes
-                                        .where((t) => t != time)
-                                        .toList();
-                                    ref
-                                        .read(streakProvider.notifier)
-                                        .setReminderTimes(newTimes);
-                                    _rescheduleProfileReminders(
-                                      isEn: s.isEn,
-                                      overrideTimes: newTimes,
-                                    ).catchError((_) {});
-                                  },
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    color: c.textMuted,
-                                    size: 16,
+                                Semantics(
+                                  button: true,
+                                  label: s.t(
+                                    'Удалить напоминание ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+                                    'Remove reminder ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+                                  ),
+                                  child: InkWell(
+                                    onTap: () {
+                                      final newTimes = state.reminderTimes
+                                          .where((t) => t != time)
+                                          .toList();
+                                      ref
+                                          .read(streakProvider.notifier)
+                                          .setReminderTimes(newTimes);
+                                      _rescheduleProfileReminders(
+                                        isEn: s.isEn,
+                                        overrideTimes: newTimes,
+                                      ).catchError((_) {});
+                                    },
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: SizedBox(
+                                      width: 48,
+                                      height: 48,
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        color: c.textMuted,
+                                        size: 16,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1541,7 +1549,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 6),
           GestureDetector(
-            onTap: () => _openUrl(Uri.parse('https://repdb.co')),
+            onTap: () => _openUrl(LegalConfig.repdbUrl),
             child: Text(
               'Exercise data by RepDB (repdb.co)',
               textAlign: TextAlign.center,

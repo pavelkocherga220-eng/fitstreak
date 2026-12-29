@@ -52,7 +52,11 @@ class PathScreen extends ConsumerStatefulWidget {
 }
 
 class _PathScreenState extends ConsumerState<PathScreen> {
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
+
+  static Color _proGoldFor(BuildContext context) =>
+      context.isDarkTheme ? _proGoldDark : _proGoldLight;
 
   String _selectedCategory = 'all';
   String _loadedCoursesKey = '';

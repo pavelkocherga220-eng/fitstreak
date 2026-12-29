@@ -23,9 +23,28 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
   bool _accepted = false;
 
   Future<void> _openUrl(Uri url) async {
+    final s = AppStrings.of(context);
     try {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+      final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('Не удалось открыть ссылку', 'Could not open link'),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Не удалось открыть ссылку', 'Could not open link'),
+          ),
+        ),
+      );
+    }
   }
 
   @override

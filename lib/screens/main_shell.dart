@@ -11,7 +11,6 @@ import '../logic/goal_logic.dart' as goal_logic;
 import '../models/app_theme.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
-import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/error_reporter.dart';
@@ -257,79 +256,6 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
-  void _openThemeSelector() {
-    final s = AppStrings.of(context);
-    final currentMode = ref.read(themeModeProvider);
-    final c = context.appColors;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: c.surface,
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: c.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Text(
-                s.t('Тема оформления', 'Appearance'),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _ThemeOptionTile(
-                icon: Icons.dark_mode_outlined,
-                title: s.t('Тёмная', 'Dark'),
-                subtitle: s.t(
-                  'Глубокий графит для фокуса',
-                  'Deep graphite for focus',
-                ),
-                selected: currentMode == ThemeMode.dark,
-                onTap: () {
-                  ref
-                      .read(themeModeProvider.notifier)
-                      .setThemeMode(ThemeMode.dark);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: 10),
-              _ThemeOptionTile(
-                icon: Icons.light_mode_outlined,
-                title: s.t('Светлая', 'Light'),
-                subtitle: s.t(
-                  'Чистая дневная палитра',
-                  'Crisp daylight palette',
-                ),
-                selected: currentMode == ThemeMode.light,
-                onTap: () {
-                  ref
-                      .read(themeModeProvider.notifier)
-                      .setThemeMode(ThemeMode.light);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _exportData() async {
     final s = AppStrings.of(context);
     final jsonString = ref.read(streakProvider.notifier).exportJson();
@@ -447,7 +373,6 @@ class _MainShellState extends ConsumerState<MainShell>
             secondaryColor: AppColors.success,
             onExport: _exportData,
             onImport: _importData,
-            onTheme: _openThemeSelector,
           ),
         ],
       ),
@@ -540,11 +465,15 @@ class _NavTabItem extends StatelessWidget {
     final color = selected ? c.primary : c.textMuted;
 
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        splashColor: c.primary.withValues(alpha: 0.08),
-        highlightColor: Colors.transparent,
-        child: Column(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: c.primary.withValues(alpha: 0.08),
+          highlightColor: Colors.transparent,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -593,60 +522,6 @@ class _NavTabItem extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _ThemeOptionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ThemeOptionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      borderColor: selected ? c.primary : c.border,
-      backgroundColor: c.surfaceElevated,
-      child: Row(
-        children: [
-          Icon(icon, color: selected ? c.primary : c.textSecondary, size: 22),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: c.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 12, color: c.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          if (selected)
-            Icon(Icons.check_circle_rounded, color: c.primary, size: 22),
-        ],
       ),
     );
   }

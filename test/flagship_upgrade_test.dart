@@ -360,7 +360,6 @@ void main() {
             secondaryColor: AppColors.success,
             onExport: () {},
             onImport: () {},
-            onTheme: () {},
           ),
           scopeKey: const ValueKey('free_profile'),
           subState: const SubscriptionState(
@@ -397,7 +396,6 @@ void main() {
             secondaryColor: AppColors.success,
             onExport: () {},
             onImport: () {},
-            onTheme: () {},
           ),
           scopeKey: const ValueKey('pro_profile'),
           subState: const SubscriptionState(isPro: true),
