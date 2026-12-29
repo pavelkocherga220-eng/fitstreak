@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0F1115</color>
+
+    <!-- Live Widget semantic colors (Light theme) -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_border">#E2E8F0</color>
+    <color name="widget_surface">#F1F5F9</color>
+    <color name="widget_text_primary">#0F172A</color>
+    <color name="widget_text_secondary">#475569</color>
+    <color name="widget_text_muted">#64748B</color>
+    <color name="widget_accent">#FF5A36</color>
+    <color name="widget_accent_soft">#FFF1ED</color>
+    <color name="widget_success">#10B981</color>
+    <color name="widget_rescue">#E04826</color>
+    <color name="widget_repair">#B45309</color>
+    <color name="widget_freeze">#0284C7</color>
+    <color name="widget_freeze_soft">#E0F2FE</color>
+    <color name="widget_btn_text">#FFFFFF</color>
 </resources>

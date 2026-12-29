@@ -1,5 +1,8 @@
-# Сохраняем классы нативного виджета и плагинов при R8-минификации
+# Сохраняем классы нативных виджетов, планировщика и плагинов при R8-минификации
 -keep class com.fitstreak.app.FitStreakWidget { *; }
+-keep class com.fitstreak.app.FitStreakWideWidget { *; }
+-keep class com.fitstreak.app.WidgetRefreshReceiver { *; }
+-keep class com.fitstreak.app.WidgetRefreshWorker { *; }
 -keep class es.antonborri.home_widget.** { *; }
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
 -keep class com.google.gson.** { *; }
