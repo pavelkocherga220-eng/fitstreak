@@ -130,6 +130,29 @@ class StreakCloudSync {
     return null;
   }
 
+  /// Best-effort read of the current user's cloud backup for Keystore/storage recovery.
+  /// Returns `null` when Firebase is unavailable, signed out, offline, or no document exists.
+  static Future<StreakState?> tryFetchCurrentUserState() async {
+    if (Firebase.apps.isEmpty) return null;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      if (!doc.exists || doc.data() == null) return null;
+      return StreakState.fromJson(doc.data()!);
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'StreakCloudSync.tryFetchCurrentUserState',
+      );
+      return null;
+    }
+  }
+
   static Future<void> pushToCloud({
     required StreakState state,
     required StreakRepository repo,

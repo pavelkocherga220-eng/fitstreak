@@ -488,9 +488,7 @@ exports.verifyRuStorePurchase = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_A
     }
     const packageName = "com.fitstreak.app";
     const isLifetime = productId === "fitstreak_pro_lifetime";
-    const url = isLifetime
-        ? `https://public-api.rustore.ru/public/payment/app/${packageName}/product/${encodeURIComponent(productId)}/purchase/${encodeURIComponent(purchaseToken)}`
-        : `https://public-api.rustore.ru/public/v4/subscription/${packageName}/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`;
+    const url = (0, logic_1.buildRuStoreVerificationUrl)(packageName, productId, purchaseToken);
     const response = await fetch(url, {
         method: "GET",
         headers: { "Public-Token": publicToken },

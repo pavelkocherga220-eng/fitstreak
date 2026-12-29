@@ -9,7 +9,8 @@
         android:label="FitStreak"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
         <!-- 1. Кастомный виджет рабочего стола -->
         <receiver
@@ -74,13 +75,10 @@
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
 
-        <!-- Служебные метаданные Flutter и Google AdMob (задаётся через -PADMOB_APP_ID в build.gradle.kts) -->
+        <!-- Служебные метаданные Flutter (AdMob подключается только в googlePlay-флаворе) -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="${admobAppId}" />
     </application>
 
     <!-- Разрешения видимости для TTS и внешних ссылок -->

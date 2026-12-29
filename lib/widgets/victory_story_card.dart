@@ -40,11 +40,11 @@ class EffortTracker {
   static const int _maxHistory = 5;
 
   static Future<List<WorkoutEffort>> loadRecent() async {
-    if (!Hive.isBoxOpen(StorageService.boxName)) {
+    if (!Hive.isBoxOpen(StorageService.secureBoxName)) {
       return const [];
     }
     try {
-      final box = Hive.box<dynamic>(StorageService.boxName);
+      final box = Hive.box<dynamic>(StorageService.secureBoxName);
       final raw = (box.get(_storageKey) as List?) ?? const [];
       return raw.map((e) => WorkoutEffort.fromId(e.toString())).toList();
     } catch (_) {
@@ -58,9 +58,9 @@ class EffortTracker {
     final trimmed = updated.length > _maxHistory
         ? updated.sublist(updated.length - _maxHistory)
         : updated;
-    if (Hive.isBoxOpen(StorageService.boxName)) {
+    if (Hive.isBoxOpen(StorageService.secureBoxName)) {
       try {
-        final box = Hive.box<dynamic>(StorageService.boxName);
+        final box = Hive.box<dynamic>(StorageService.secureBoxName);
         await box.put(_storageKey, trimmed.map((e) => e.id).toList());
       } catch (_) {}
     }

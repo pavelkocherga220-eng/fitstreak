@@ -12,6 +12,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
 import 'config/legal_config.dart';
+import 'config/store_config.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
 import 'models/user_profile.dart';
@@ -20,8 +21,12 @@ import 'providers/theme_provider.dart';
 import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/app_check_service.dart';
+import 'services/error_reporter.dart';
 import 'services/notification_service.dart';
+import 'services/pro_cache_service.dart';
 import 'services/remote_config_service.dart';
+import 'services/secure_key_store.dart';
 import 'services/storage_service.dart';
 import 'services/subscription_service.dart';
 import 'services/voice_service.dart';
@@ -93,10 +98,19 @@ void main() async {
     );
   };
   await Hive.initFlutter();
+  final storeConfig = StoreConfig.fromEnvironment();
+  const keyStore = FlutterSecureKeyStore();
+  final proCache = ProCacheService(keyStore: keyStore);
   try {
-    await StorageService.open();
-  } catch (e) {
-    debugPrint('Hive open failed: $e');
+    await StorageService.init(
+      onMigrateLegacyPro: (ownerUid, isPro) => proCache.write(
+        isPro: isPro,
+        uid: ownerUid,
+        storeChannel: storeConfig.channel,
+      ),
+    );
+  } catch (e, stack) {
+    ErrorReporter.record(e, stack, reason: 'main.storageInit');
   }
 
   if (!kIsWeb) {
@@ -108,25 +122,45 @@ void main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode
-            ? AndroidProvider.debug
-            : AndroidProvider.playIntegrity,
+      await activateAppCheckIfSupported(
+        storeConfig: storeConfig,
+        activate: () => FirebaseAppCheck.instance.activate(
+          androidProvider: kDebugMode
+              ? AndroidProvider.debug
+              : AndroidProvider.playIntegrity,
+        ),
       );
       await RemoteConfigService.init();
-    } catch (e) {
-      debugPrint('Firebase init failed: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'main.firebaseInit');
     }
     try {
       await initNotifications(requestPermission: false);
-    } catch (e) {
-      debugPrint('Notifications init failed: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'main.notificationsInit');
     }
     preloadSounds();
   }
 
+  final initialUid = (!kIsWeb && Firebase.apps.isNotEmpty)
+      ? FirebaseAuth.instance.currentUser?.uid
+      : null;
+  final preloadedIsPro = await proCache.preload(
+    uid: initialUid,
+    storeChannel: storeConfig.channel,
+  );
+
   ExerciseVisual.preloadManifest();
-  runApp(const ProviderScope(child: FitStreakApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        secureKeyStoreProvider.overrideWithValue(keyStore),
+        proCacheServiceProvider.overrideWithValue(proCache),
+        preloadedProStatusProvider.overrideWithValue(preloadedIsPro),
+      ],
+      child: const FitStreakApp(),
+    ),
+  );
 }
 
 class FitStreakApp extends ConsumerStatefulWidget {
@@ -195,7 +229,7 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
 
   Future<void> _loadAppPrefs() async {
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       if (!mounted) return;
       final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
       final onboarded = (box.get(_onboardingKey) as bool?) ?? false;
@@ -204,8 +238,8 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         _onboardingCompleted = onboarded;
         _prefsLoaded = true;
       });
-    } catch (e) {
-      debugPrint('app prefs load error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'FitStreakApp._loadAppPrefs');
       if (mounted) setState(() => _prefsLoaded = true);
     }
   }
@@ -213,10 +247,10 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   Future<void> _acceptDisclaimer() async {
     setState(() => _disclaimerAccepted = true);
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put(_disclaimerKey, true);
-    } catch (e) {
-      debugPrint('disclaimer save error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'FitStreakApp._acceptDisclaimer');
     }
   }
 
@@ -241,14 +275,22 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         streakCount: 0,
         enableEveningRescue: true,
       );
-    } catch (e) {
-      debugPrint('scheduleReminders onboarding error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'FitStreakApp._completeOnboarding.scheduleReminders',
+      );
     }
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put(_onboardingKey, true);
-    } catch (e) {
-      debugPrint('onboarding save error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'FitStreakApp._completeOnboarding.savePref',
+      );
     }
     if (!mounted) return;
     setState(() {

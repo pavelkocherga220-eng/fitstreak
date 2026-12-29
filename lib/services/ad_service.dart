@@ -85,7 +85,7 @@ class AdService {
   static bool? _adsSupportedOverride;
 
   static bool get _isAdsSupported =>
-      _adsSupportedOverride ?? StoreConfig.adsSupported;
+      _adsSupportedOverride ?? StoreConfig.fromEnvironment().adsSupported;
 
   static bool get isPrivacyOptionsRequired => _privacyOptionsRequired;
 
