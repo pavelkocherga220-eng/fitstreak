@@ -7,6 +7,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private val billingBridge: StoreBillingBridge by lazy { StoreBillingBridge(this) }
+    private val iconSkinBridge: IconSkinBridge by lazy { IconSkinBridge(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -16,6 +17,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         billingBridge.register(flutterEngine.dartExecutor.binaryMessenger)
+        iconSkinBridge.register(flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {

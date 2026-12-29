@@ -21,6 +21,7 @@ import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/icon_skin_picker_sheet.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
 import 'auth_dialogs.dart';
@@ -862,6 +863,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 onTap: _showWidgetPinSheet,
               ),
+              if (ref.watch(storeConfigProvider).iconSkinsSupported) ...[
+                const _SettingsDivider(),
+                _SettingsRow(
+                  icon: Icons.app_shortcut_rounded,
+                  iconAccent: c.primary,
+                  title: s.t('Скин иконки', 'Icon skin'),
+                  subtitle: s.t(
+                    'Выберите оформление ярлыка приложения',
+                    'Choose your app icon style',
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                    size: 20,
+                  ),
+                  onTap: () => showIconSkinPickerSheet(context),
+                ),
+              ],
               const _SettingsDivider(),
               _SettingsRow(
                 icon: Icons.music_note_rounded,

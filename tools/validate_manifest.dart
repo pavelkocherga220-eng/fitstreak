@@ -113,9 +113,10 @@ ManifestValidationResult validateMergedManifest(
   final metaData = _extractTags(xml, 'meta-data')
       .where((t) => !t.isRemoveDirective)
       .toList();
-  final aliasCount = _extractTags(xml, 'activity-alias')
+  final aliasTags = _extractTags(xml, 'activity-alias')
       .where((t) => !t.isRemoveDirective)
-      .length;
+      .toList();
+  final aliasCount = aliasTags.length;
 
   final isNonPlay = normalizedFlavor == 'rustore' || normalizedFlavor == 'appgallery';
   if (isNonPlay) {
@@ -161,10 +162,32 @@ ManifestValidationResult validateMergedManifest(
     errors.add('Unknown flavor "$flavor". Expected rustore, appGallery, or googlePlay.');
   }
 
-  if (expectedAliases != null && aliasCount != expectedAliases) {
-    errors.add(
-      '[$flavor] Expected $expectedAliases <activity-alias> entries, found $aliasCount.',
-    );
+  if (expectedAliases != null) {
+    if (aliasCount != expectedAliases) {
+      errors.add(
+        '[$flavor] Expected $expectedAliases <activity-alias> entries, found $aliasCount.',
+      );
+    }
+    if (expectedAliases > 0 && aliasCount > 0) {
+      final enabledAliases = aliasTags
+          .where((t) => t.attributes['android:enabled'] == 'true')
+          .toList();
+      if (enabledAliases.length != 1) {
+        errors.add(
+          '[$flavor] Expected exactly 1 enabled <activity-alias>, found ${enabledAliases.length}.',
+        );
+      }
+      for (final alias in aliasTags) {
+        final target = alias.attributes['android:targetActivity'] ?? '';
+        if (target != '.MainActivity' &&
+            target != 'com.fitstreak.app.MainActivity') {
+          errors.add(
+            '[$flavor] <activity-alias android:name="${alias.attributes['android:name'] ?? ''}"> '
+            'has invalid android:targetActivity "$target".',
+          );
+        }
+      }
+    }
   }
 
   return ManifestValidationResult(errors);
