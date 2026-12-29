@@ -19,7 +19,6 @@ import 'models/user_profile.dart';
 import 'providers/auth_provider.dart';
 import 'providers/streak_provider.dart';
 import 'providers/theme_provider.dart';
-import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/app_check_service.dart';
@@ -172,10 +171,8 @@ class FitStreakApp extends ConsumerStatefulWidget {
 }
 
 class _FitStreakAppState extends ConsumerState<FitStreakApp> {
-  static const String _disclaimerKey = 'disclaimer_accepted';
   static const String _onboardingKey = 'onboarding_completed';
 
-  bool _disclaimerAccepted = false;
   bool _onboardingCompleted = false;
   bool _autoStartIntro = false;
   bool _prefsLoaded = false;
@@ -235,26 +232,14 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
     try {
       final box = await StorageService.openPrefsBox();
       if (!mounted) return;
-      final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
       final onboarded = (box.get(_onboardingKey) as bool?) ?? false;
       setState(() {
-        _disclaimerAccepted = accepted;
         _onboardingCompleted = onboarded;
         _prefsLoaded = true;
       });
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'FitStreakApp._loadAppPrefs');
       if (mounted) setState(() => _prefsLoaded = true);
-    }
-  }
-
-  Future<void> _acceptDisclaimer() async {
-    setState(() => _disclaimerAccepted = true);
-    try {
-      final box = await StorageService.openPrefsBox();
-      await box.put(_disclaimerKey, true);
-    } catch (e, stack) {
-      ErrorReporter.record(e, stack, reason: 'FitStreakApp._acceptDisclaimer');
     }
   }
 
@@ -330,11 +315,6 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
     Widget home;
     if (!_prefsLoaded) {
       home = const Scaffold(body: Center(child: CircularProgressIndicator()));
-    } else if (!_disclaimerAccepted) {
-      home = DisclaimerScreen(
-        primaryColor: AppColors.primary,
-        onAccepted: _acceptDisclaimer,
-      );
     } else if (!_onboardingCompleted) {
       home = OnboardingScreen(
         primaryColor: AppColors.primary,

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FitStreak — Privacy Policy</title>
+  <style>
+    :root{--bg:#0F1115;--surface:#181B22;--border:rgba(255,255,255,.1);--accent:#FF5A36;--text:#F8FAFC;--muted:#94A3B8;--link:#60A5FA}
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:0 auto;padding:36px 20px 56px;line-height:1.65;background:var(--bg);color:var(--text)}
+    h1,h2{color:var(--accent);line-height:1.3}
+    h1{font-size:28px;margin-top:8px}
+    h2{font-size:19px;margin-top:28px}
+    a{color:var(--link)}
+    .lang{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--border);font-size:14px;color:var(--muted)}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin:18px 0}
+    ul{padding-left:20px}
+    footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--border);font-size:13.5px;color:var(--muted)}
+    footer a{margin-right:14px}
+  </style>
+</head>
+<body>
+  <div class="lang">
+    <span>FitStreak v2.0 · Legal</span>
+    <span><a href="privacy-policy.html">Русский</a> | EN</span>
+  </div>
+
+  <h1>FitStreak Privacy Policy</h1>
+  <p>Last updated: 2026 (app version 2.0.0)</p>
+
+  <div class="card">
+    <strong>Data controller:</strong> FitStreak App Developer (individual).<br>
+    <strong>Contact email:</strong> <a href="mailto:pavelkocherga220@gmail.com">pavelkocherga220@gmail.com</a>
+  </div>
+
+  <h2>1. Data We Process</h2>
+  <ul>
+    <li><strong>Account data (Firebase Auth):</strong> user ID (UID), display name, and email address (only if you choose to link an email/password account or sign in with Google on the Google Play build). On first launch, a guest profile is created without requiring an email.</li>
+    <li><strong>Workout progress (Cloud Firestore):</strong> streak, XP, completed lessons, workout history, league division and score, and reminder settings.</li>
+    <li><strong>Profile Photo (optional, UGC):</strong> if you pick or capture a photo, it is cropped 1:1 on-device, compressed to 128×128 (WebP/JPEG, max 20 KB) with all EXIF/GPS metadata stripped, and stored inline in your profile and league document (no Firebase Storage).</li>
+    <li><strong>Technical diagnostics (Firebase Crashlytics &amp; Analytics):</strong> anonymized crash reports and usage events used to improve reliability.</li>
+    <li><strong>Local encryption:</strong> local progress is stored in an encrypted Hive AES-256 box on the device. In RuStore and AppGallery v2.0 builds, ads and in-app purchases are disabled, and the <code>AD_ID</code> permission is removed from the manifest.</li>
+  </ul>
+
+  <h2>2. How Data Is Used</h2>
+  <p>We process data solely to operate your workout tracker, sync progress across devices, run weekly Hybrid League seasons, display your optional Profile Photo, handle support requests, and fix bugs. We never sell or rent personal data.</p>
+
+  <h2>3. 152-FZ Compliance &amp; Cross-Border Transfers</h2>
+  <p>In accordance with Russian Federal Law No. 152-FZ "On Personal Data", the controller processes only the minimal necessary data based on user consent and to perform the terms of use.</p>
+  <p>Cloud synchronization, authentication, and diagnostics rely on Google Firebase (Google LLC). This may involve cross-border transfer of account and technical data to servers located outside your country of residence. You may withdraw consent and remove your data at any time by deleting your account.</p>
+
+  <h2>4. User-Generated Content (UGC) &amp; Profile Photo Rules</h2>
+  <ul>
+    <li>You are responsible for any Profile Photo and display name you choose to share in the Hybrid League.</li>
+    <li>Uploading third-party photos without permission or any abusive, hateful, explicit, or unlawful content is strictly prohibited.</li>
+    <li>Any league participant can locally hide another user's photo or name and submit a report to <a href="mailto:pavelkocherga220@gmail.com">pavelkocherga220@gmail.com</a> directly from the in-app moderation menu.</li>
+  </ul>
+
+  <h2>5. Age Rating</h2>
+  <p>FitStreak is rated <strong>12+</strong> and is not intended for children under 13. If we learn that data belongs to a child under 13, we will delete it upon request from a parent or guardian.</p>
+
+  <h2>6. Retention &amp; Deletion</h2>
+  <p>You can remove your Profile Photo or permanently delete your account and all cloud and local data inside the app (Profile → Delete account) or by following the instructions on the <a href="delete-account-en.html">account deletion page</a>.</p>
+
+  <h2>7. Contact</h2>
+  <p>For privacy inquiries, UGC reports, or deletion requests, contact <a href="mailto:pavelkocherga220@gmail.com">pavelkocherga220@gmail.com</a>.</p>
+
+  <footer>
+    <a href="index.html">Home</a>
+    <a href="terms-of-use-en.html">Terms of Use</a>
+    <a href="delete-account-en.html">Delete Account</a>
+    <a href="privacy-policy.html">Русская версия</a>
+  </footer>
+</body>
+</html>

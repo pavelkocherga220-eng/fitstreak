@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
 import '../models/app_theme.dart';
@@ -17,6 +18,7 @@ import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
+import '../services/review_service.dart';
 import '../theme/app_theme.dart';
 import 'goals_screen.dart';
 import 'home_screen.dart';
@@ -250,6 +252,12 @@ class _MainShellState extends ConsumerState<MainShell>
       );
       if (completed == true && mounted) {
         await maybeShowPostFirstWorkoutPaywall(context, ref);
+        if (mounted) {
+          await ReviewService.maybeShowPendingSoftReview(
+            context,
+            storeConfig: ref.read(storeConfigProvider),
+          );
+        }
       }
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._launchIntroLesson');

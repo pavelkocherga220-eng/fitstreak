@@ -15,6 +15,7 @@ import '../services/cover_asset_resolver.dart';
 import '../services/paywall_helper.dart';
 import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mascot_companion.dart';
@@ -103,6 +104,12 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     );
     if (completed == true && context.mounted) {
       await maybeShowPostFirstWorkoutPaywall(context, ref);
+      if (context.mounted) {
+        await ReviewService.maybeShowPendingSoftReview(
+          context,
+          storeConfig: ref.read(storeConfigProvider),
+        );
+      }
     }
   }
 
@@ -129,6 +136,12 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     );
     if (completed == true && context.mounted) {
       await maybeShowPostFirstWorkoutPaywall(context, ref);
+      if (context.mounted) {
+        await ReviewService.maybeShowPendingSoftReview(
+          context,
+          storeConfig: ref.read(storeConfigProvider),
+        );
+      }
     }
   }
 

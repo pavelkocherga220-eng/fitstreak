@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/workout_lesson.dart';
@@ -12,6 +13,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/paywall_helper.dart';
 import '../services/paywall_navigator.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
@@ -575,6 +577,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                     );
                     if (completed == true && mounted) {
                       await maybeShowPostFirstWorkoutPaywall(context, ref);
+                      if (mounted) {
+                        await ReviewService.maybeShowPendingSoftReview(
+                          context,
+                          storeConfig: ref.read(storeConfigProvider),
+                        );
+                      }
                     }
                   },
                   icon: const Icon(Icons.play_arrow_rounded, size: 22),

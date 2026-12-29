@@ -19,6 +19,7 @@ import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
@@ -1480,6 +1481,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _SettingsGroupCard(
             children: [
               _SettingsRow(
+                icon: Icons.star_outline_rounded,
+                iconAccent: c.primary,
+                title: s.t('Оценить приложение', 'Rate the app'),
+                trailing: Icon(
+                  Icons.open_in_new_rounded,
+                  color: c.textMuted,
+                  size: 17,
+                ),
+                onTap: () async {
+                  final ok = await ReviewService.openManualReview(
+                    storeConfig: ref.read(storeConfigProvider),
+                  );
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          s.t('Не удалось открыть ссылку', 'Could not open link'),
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+              const _SettingsDivider(),
+              _SettingsRow(
                 icon: Icons.bug_report_outlined,
                 iconAccent: c.textSecondary,
                 title: s.t('Сообщить об ошибке', 'Report a bug'),
@@ -1500,7 +1526,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: c.textMuted,
                   size: 17,
                 ),
-                onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                onTap: () => _openUrl(
+                  LegalConfig.privacyPolicyUrlForLocale(
+                    Localizations.maybeLocaleOf(context),
+                  ),
+                ),
               ),
               const _SettingsDivider(),
               _SettingsRow(
@@ -1512,7 +1542,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: c.textMuted,
                   size: 17,
                 ),
-                onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                onTap: () => _openUrl(
+                  LegalConfig.termsOfUseUrlForLocale(
+                    Localizations.maybeLocaleOf(context),
+                  ),
+                ),
               ),
               if (ref.watch(storeConfigProvider).adsSupported &&
                   AdService.isPrivacyOptionsRequired) ...[

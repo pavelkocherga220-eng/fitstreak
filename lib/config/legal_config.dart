@@ -1,11 +1,13 @@
+import 'dart:ui' show Locale;
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// Юридические ссылки и версия приложения.
-/// Перед публикацией в Google Play разместите страницы политики и условий
-/// (например, через GitHub Pages) и при необходимости обновите URL ниже.
+/// Юридические ссылки (RU/EN, 152-ФЗ) и версия приложения.
 class LegalConfig {
-  static const String fallbackAppVersion = '1.0.0';
+  static const String fallbackAppVersion = '2.0.0';
+  static const String _pagesBaseUrl =
+      'https://pavelkocherga220-eng.github.io/fitstreak';
   static String? _resolvedVersion;
   static String? _resolvedBuildNumber;
   static Future<String>? _pendingLoad;
@@ -55,21 +57,36 @@ class LegalConfig {
     _pendingLoad = null;
   }
 
-  static final Uri privacyPolicyUrl = Uri.parse(
-    'https://pavelkocherga220-eng.github.io/fitstreak/privacy-policy.html',
-  );
+  static final Uri privacyPolicyUrl =
+      Uri.parse('$_pagesBaseUrl/privacy-policy.html');
+  static final Uri privacyPolicyEnUrl =
+      Uri.parse('$_pagesBaseUrl/privacy-policy-en.html');
 
-  static final Uri termsOfUseUrl = Uri.parse(
-    'https://pavelkocherga220-eng.github.io/fitstreak/terms-of-use.html',
-  );
+  static final Uri termsOfUseUrl =
+      Uri.parse('$_pagesBaseUrl/terms-of-use.html');
+  static final Uri termsOfUseEnUrl =
+      Uri.parse('$_pagesBaseUrl/terms-of-use-en.html');
 
-  static final Uri accountDeletionUrl = Uri.parse(
-    'https://pavelkocherga220-eng.github.io/fitstreak/delete-account.html',
-  );
+  static final Uri accountDeletionUrl =
+      Uri.parse('$_pagesBaseUrl/delete-account.html');
+  static final Uri accountDeletionEnUrl =
+      Uri.parse('$_pagesBaseUrl/delete-account-en.html');
+
+  static bool _isEnglish(Locale? locale) =>
+      (locale?.languageCode ?? '').toLowerCase() == 'en';
+
+  static Uri privacyPolicyUrlForLocale(Locale? locale) =>
+      _isEnglish(locale) ? privacyPolicyEnUrl : privacyPolicyUrl;
+
+  static Uri termsOfUseUrlForLocale(Locale? locale) =>
+      _isEnglish(locale) ? termsOfUseEnUrl : termsOfUseUrl;
+
+  static Uri accountDeletionUrlForLocale(Locale? locale) =>
+      _isEnglish(locale) ? accountDeletionEnUrl : accountDeletionUrl;
 
   static final Uri repdbUrl = Uri.parse('https://repdb.co');
 
-  static const String supportEmail = 'support@fitstreak.app';
+  static const String supportEmail = 'pavelkocherga220@gmail.com';
   static const String moderationEmail = 'pavelkocherga220@gmail.com';
 
   static Uri get bugReportUri => Uri(

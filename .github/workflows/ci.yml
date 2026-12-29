@@ -1,19 +1,18 @@
-name: FitStreak CI / Release
+name: FitStreak CI
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [ main, 'feat/**' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'feat/**' ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: true
 
 jobs:
-  analyze_and_test:
-    name: Analyze & Test
+  flutter_and_validators:
+    name: Analyze, Test & Asset/Emoji Validators
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,19 +23,50 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Analyze
-        run: flutter analyze
+      - name: Static analysis
+        run: flutter analyze --no-pub
 
-      - name: Run tests
-        run: flutter test
+      - name: Run Flutter tests
+        run: flutter test --no-pub
 
-  build_android_bundle:
-    name: Build Release AAB
-    needs: analyze_and_test
-    if: startsWith(github.ref, 'refs/tags/v')
+      - name: Validate zero system emojis in lib/
+        run: dart run tools/validate_no_emoji.dart
+
+      - name: Validate v2.0 asset pack
+        working-directory: tools/assets
+        run: |
+          npm ci
+          node validate.mjs
+
+  functions_tests:
+    name: Cloud Functions Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build and test functions
+        working-directory: functions
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+  android_flavors_and_manifests:
+    name: Android Debug Flavors, Fail-Fast & Manifest Validation
+    needs: flutter_and_validators
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,14 +83,100 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies
+      - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Build Android App Bundle
-        run: flutter build appbundle --release
+      - name: Provide google-services.json (or synthetic CI placeholder)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          else
+            cat <<'EOF' > android/app/google-services.json
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "fitstreak-ci-dummy",
+              "storage_bucket": "fitstreak-ci-dummy.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:123456789012:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.fitstreak.app"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [{ "current_key": "AIzaSyDummyKeyForCiValidationOnly00000" }],
+                "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+          fi
 
-      - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: fitstreak-release-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+      - name: Gradle fail-fast check — STORE_CHANNEL conflict
+        run: |
+          set +e
+          (cd android && ./gradlew :app:assembleRustoreDebug --dry-run -Pdart-defines=$(printf 'STORE_CHANNEL=google_play' | base64 -w0))
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "ERROR: Expected Gradle failure on STORE_CHANNEL conflict"
+            exit 1
+          fi
+          echo "OK: STORE_CHANNEL conflict rejected"
+
+      - name: Gradle fail-fast check — release without keystore
+        run: |
+          set +e
+          rm -f android/key.properties
+          (cd android && ./gradlew :app:assembleRustoreRelease --dry-run)
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "ERROR: Expected Gradle failure for release without keystore"
+            exit 1
+          fi
+          echo "OK: release without keystore rejected"
+
+      - name: Gradle fail-fast check — BILLING_ENABLED=true without keys
+        run: |
+          set +e
+          DART_DEF=$(printf 'STORE_CHANNEL=rustore,BILLING_ENABLED=true' | tr ',' '\n' | while read -r kv; do printf '%s' "$kv" | base64 -w0; printf ','; done | sed 's/,$//')
+          (cd android && ./gradlew :app:assembleRustoreRelease --dry-run -Pdart-defines="$DART_DEF")
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "ERROR: Expected Gradle failure for BILLING_ENABLED=true without keys"
+            exit 1
+          fi
+          echo "OK: BILLING_ENABLED=true without keys rejected"
+
+      - name: Build rustoreDebug APK
+        run: flutter build apk --debug --flavor rustore --dart-define=STORE_CHANNEL=rustore
+
+      - name: Build appGalleryDebug APK
+        run: flutter build apk --debug --flavor appGallery --dart-define=STORE_CHANNEL=appgallery
+
+      - name: Build googlePlayDebug APK
+        run: flutter build apk --debug --flavor googlePlay --dart-define=STORE_CHANNEL=google_play
+
+      - name: Validate merged manifests for all 3 flavors
+        run: |
+          RUSTORE_MANIFEST=$(find build/app/intermediates/merged_manifests/rustoreDebug -name AndroidManifest.xml | head -n 1)
+          APPGALLERY_MANIFEST=$(find build/app/intermediates/merged_manifests/appGalleryDebug -name AndroidManifest.xml | head -n 1)
+          GOOGLEPLAY_MANIFEST=$(find build/app/intermediates/merged_manifests/googlePlayDebug -name AndroidManifest.xml | head -n 1)
+          test -n "$RUSTORE_MANIFEST"
+          test -n "$APPGALLERY_MANIFEST"
+          test -n "$GOOGLEPLAY_MANIFEST"
+          dart run tools/validate_manifest.dart --flavor rustore --manifest "$RUSTORE_MANIFEST" --expected-aliases=4
+          dart run tools/validate_manifest.dart --flavor appGallery --manifest "$APPGALLERY_MANIFEST" --expected-aliases=0
+          dart run tools/validate_manifest.dart --flavor googlePlay --manifest "$GOOGLEPLAY_MANIFEST" --expected-aliases=4
+
+      - name: Run Kotlin JUnit WidgetStateProjectionTest
+        working-directory: android
+        run: ./gradlew :app:testRustoreDebugUnitTest --tests "com.fitstreak.app.WidgetStateProjectionTest"

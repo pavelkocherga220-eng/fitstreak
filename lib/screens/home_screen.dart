@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/achievement.dart';
 import '../models/app_theme.dart';
@@ -15,6 +16,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/paywall_helper.dart';
 import '../services/paywall_navigator.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
@@ -251,6 +253,12 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
       await _openPendingChests();
       if (mounted) {
         await maybeShowPostFirstWorkoutPaywall(context, ref);
+        if (mounted) {
+          await ReviewService.maybeShowPendingSoftReview(
+            context,
+            storeConfig: ref.read(storeConfigProvider),
+          );
+        }
       }
     } finally {
       _finishing = false;
@@ -478,6 +486,12 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
       );
       if (completed == true && mounted) {
         await maybeShowPostFirstWorkoutPaywall(context, ref);
+        if (mounted) {
+          await ReviewService.maybeShowPendingSoftReview(
+            context,
+            storeConfig: ref.read(storeConfigProvider),
+          );
+        }
       }
     } catch (e) {
       debugPrint('launchQuickTwoMinute error: $e');

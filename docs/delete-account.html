@@ -4,18 +4,52 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FitStreak — Удаление аккаунта</title>
-  <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6;background:#121212;color:#eaeaea}h1,h2{color:#ff9800}a{color:#4fc3f7}</style>
+  <style>
+    :root{--bg:#0F1115;--surface:#181B22;--border:rgba(255,255,255,.1);--accent:#FF5A36;--text:#F8FAFC;--muted:#94A3B8;--link:#60A5FA}
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:0 auto;padding:36px 20px 56px;line-height:1.65;background:var(--bg);color:var(--text)}
+    h1,h2{color:var(--accent);line-height:1.3}
+    h1{font-size:28px;margin-top:8px}
+    h2{font-size:19px;margin-top:28px}
+    a{color:var(--link)}
+    .lang{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--border);font-size:14px;color:var(--muted)}
+    ol,ul{padding-left:20px}
+    footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--border);font-size:13.5px;color:var(--muted)}
+    footer a{margin-right:14px}
+  </style>
 </head>
 <body>
+  <div class="lang">
+    <span>FitStreak v2.0 · Документы</span>
+    <span>RU | <a href="delete-account-en.html">English</a></span>
+  </div>
+
   <h1>Удаление аккаунта FitStreak</h1>
+  <p>Вы можете полностью удалить свой аккаунт и персональные данные в любой момент.</p>
+
   <h2>Способ 1 — в приложении (мгновенно)</h2>
   <ol>
-    <li>Откройте FitStreak и перейдите на вкладку <strong>Профиль</strong>.</li>
-    <li>Нажмите <strong>Удалить аккаунт</strong> и подтвердите действие.</li>
+    <li>Откройте FitStreak (при наличии подключения к интернету) и перейдите на вкладку <strong>Профиль</strong>.</li>
+    <li>Нажмите <strong>Удалить аккаунт</strong>.</li>
+    <li>При необходимости подтвердите вход (пароль или повторная авторизация) и подтвердите удаление.</li>
   </ol>
+
   <h2>Способ 2 — по email</h2>
-  <p>Если у вас нет доступа к приложению, напишите на <a href="mailto:support@fitstreak.app">support@fitstreak.app</a> с темой «Удаление аккаунта FitStreak» и укажите email или UID аккаунта. Запрос будет выполнен в течение 7 рабочих дней.</p>
+  <p>Если у вас нет доступа к приложению, напишите на <a href="mailto:pavelkocherga220@gmail.com">pavelkocherga220@gmail.com</a> с темой «Удаление аккаунта FitStreak» и укажите email или UID аккаунта. Запрос обрабатывается в течение 7 рабочих дней.</p>
+
   <h2>Какие данные удаляются</h2>
-  <p>Безвозвратно удаляются учётная запись Firebase Auth, документ профиля и прогресса в Firestore, запись в таблице лидеров и локальные данные на устройстве.</p>
+  <ul>
+    <li>Учётная запись Firebase Auth (гостевая или привязанная к Email/Google).</li>
+    <li>Документ пользователя и прогресса в Cloud Firestore, включая встроенное Фото профиля (<code>avatar_b64</code>).</li>
+    <li>Запись в таблице Гибридной лиги.</li>
+    <li>Зашифрованное локальное хранилище прогресса (<code>fitstreak_secure</code>) на устройстве.</li>
+  </ul>
+
+  <footer>
+    <a href="index.html">Главная</a>
+    <a href="privacy-policy.html">Политика конфиденциальности</a>
+    <a href="terms-of-use.html">Условия использования</a>
+    <a href="delete-account-en.html">English version</a>
+  </footer>
 </body>
 </html>
