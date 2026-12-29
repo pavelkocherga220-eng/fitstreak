@@ -3,6 +3,7 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import {
   ALLOWED_RUSTORE_PRODUCTS,
+  buildRuStoreVerificationUrl,
   localDateKeyWithOffset,
   localMonthKey,
   localWeekKey,
@@ -665,9 +666,7 @@ export const verifyRuStorePurchase = onCall(
 
     const packageName = "com.fitstreak.app";
     const isLifetime = productId === "fitstreak_pro_lifetime";
-    const url = isLifetime
-      ? `https://public-api.rustore.ru/public/payment/app/${packageName}/product/${encodeURIComponent(productId)}/purchase/${encodeURIComponent(purchaseToken)}`
-      : `https://public-api.rustore.ru/public/v4/subscription/${packageName}/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`;
+    const url = buildRuStoreVerificationUrl(packageName, productId, purchaseToken);
 
     const response = await fetch(url, {
       method: "GET",

@@ -211,7 +211,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               );
             },
           ),
-          if (!isPro && rc.rewardedAdsEnabled && StoreConfig.adsSupported) ...[
+          if (!isPro &&
+              rc.rewardedAdsEnabled &&
+              ref.watch(storeConfigProvider).adsSupported) ...[
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(15),

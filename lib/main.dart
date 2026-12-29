@@ -21,6 +21,7 @@ import 'providers/theme_provider.dart';
 import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/app_check_service.dart';
 import 'services/error_reporter.dart';
 import 'services/notification_service.dart';
 import 'services/pro_cache_service.dart';
@@ -97,6 +98,7 @@ void main() async {
     );
   };
   await Hive.initFlutter();
+  final storeConfig = StoreConfig.fromEnvironment();
   const keyStore = FlutterSecureKeyStore();
   final proCache = ProCacheService(keyStore: keyStore);
   try {
@@ -104,7 +106,7 @@ void main() async {
       onMigrateLegacyPro: (ownerUid, isPro) => proCache.write(
         isPro: isPro,
         uid: ownerUid,
-        storeChannel: StoreConfig.channel,
+        storeChannel: storeConfig.channel,
       ),
     );
   } catch (e, stack) {
@@ -120,10 +122,13 @@ void main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode
-            ? AndroidProvider.debug
-            : AndroidProvider.playIntegrity,
+      await activateAppCheckIfSupported(
+        storeConfig: storeConfig,
+        activate: () => FirebaseAppCheck.instance.activate(
+          androidProvider: kDebugMode
+              ? AndroidProvider.debug
+              : AndroidProvider.playIntegrity,
+        ),
       );
       await RemoteConfigService.init();
     } catch (e, stack) {
@@ -142,7 +147,7 @@ void main() async {
       : null;
   final preloadedIsPro = await proCache.preload(
     uid: initialUid,
-    storeChannel: StoreConfig.channel,
+    storeChannel: storeConfig.channel,
   );
 
   ExerciseVisual.preloadManifest();

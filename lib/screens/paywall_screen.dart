@@ -258,23 +258,27 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
-  String _billingNote(AppStrings s, RemoteConfigValues rc) {
+  String _billingNote(
+    AppStrings s,
+    RemoteConfigValues rc,
+    StoreConfig storeConfig,
+  ) {
     final trialDays = rc.paywallTrialDays;
     switch (_selectedPlan) {
       case ProPlan.yearly:
         return trialDays > 0
             ? s.t(
-                '$trialDays дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
-                '$trialDays days free, then renews annually. Cancel anytime in ${StoreConfig.storeName}.',
+                '$trialDays дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${storeConfig.storeName}.',
+                '$trialDays days free, then renews annually. Cancel anytime in ${storeConfig.storeName}.',
               )
             : s.t(
-                'Автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
-                'Auto-renews annually. Cancel anytime in ${StoreConfig.storeName}.',
+                'Автопродление раз в год. Отмена в любой момент в ${storeConfig.storeName}.',
+                'Auto-renews annually. Cancel anytime in ${storeConfig.storeName}.',
               );
       case ProPlan.monthly:
         return s.t(
-          'Автопродление каждый месяц. Отмена в любой момент в ${StoreConfig.storeName}.',
-          'Auto-renews monthly. Cancel anytime in ${StoreConfig.storeName}.',
+          'Автопродление каждый месяц. Отмена в любой момент в ${storeConfig.storeName}.',
+          'Auto-renews monthly. Cancel anytime in ${storeConfig.storeName}.',
         );
       case ProPlan.lifetime:
         return s.t(
@@ -289,6 +293,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final sub = ref.watch(subscriptionProvider);
+    final storeConfig = ref.watch(storeConfigProvider);
     final rc = RemoteConfigService.current;
     final gold = _goldColor(context);
     final showTimeline = _selectedPlan == ProPlan.yearly &&
@@ -320,7 +325,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           'Up to 20 exercises per circuit (free plan includes up to 3)',
         ),
       ),
-      if (StoreConfig.adsSupported)
+      if (storeConfig.adsSupported)
         (
           icon: Icons.block_rounded,
           title: s.t('Никакой рекламы', 'Zero ads'),
@@ -604,7 +609,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                _billingNote(s, rc),
+                _billingNote(s, rc, storeConfig),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: c.textMuted,

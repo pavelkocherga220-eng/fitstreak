@@ -1036,7 +1036,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
               ),
-              if (StoreConfig.adsSupported && AdService.isPrivacyOptionsRequired) ...[
+              if (ref.watch(storeConfigProvider).adsSupported &&
+                  AdService.isPrivacyOptionsRequired) ...[
                 const _SettingsDivider(),
                 _SettingsRow(
                   icon: Icons.privacy_tip_rounded,

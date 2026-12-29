@@ -47,16 +47,17 @@ void main() {
   group('SubscriptionService: offline Pro cache & syncUser guard', () {
     test('build() reads preloaded isPro=true synchronously without flicker',
         () async {
+      final storeChannel = StoreConfig.fromEnvironment().channel;
       final keyStore = InMemorySecureKeyStore();
       final proCache = ProCacheService(keyStore: keyStore);
       await proCache.write(
         isPro: true,
         uid: 'uid_pre',
-        storeChannel: StoreConfig.channel,
+        storeChannel: storeChannel,
       );
       final preloaded = await proCache.preload(
         uid: 'uid_pre',
-        storeChannel: StoreConfig.channel,
+        storeChannel: storeChannel,
       );
 
       final container = ProviderContainer(
@@ -72,12 +73,13 @@ void main() {
 
     test('loadCachedProStatus() restores cached isPro=true from ProCacheService',
         () async {
+      final storeChannel = StoreConfig.fromEnvironment().channel;
       final keyStore = InMemorySecureKeyStore();
       final proCache = ProCacheService(keyStore: keyStore);
       await proCache.write(
         isPro: true,
         uid: 'uid_1',
-        storeChannel: StoreConfig.channel,
+        storeChannel: storeChannel,
       );
 
       final container = ProviderContainer(
@@ -96,12 +98,13 @@ void main() {
     });
 
     test('syncUser clears Pro cache on sign-out and account switch', () async {
+      final storeChannel = StoreConfig.fromEnvironment().channel;
       final keyStore = InMemorySecureKeyStore();
       final proCache = ProCacheService(keyStore: keyStore);
       await proCache.write(
         isPro: true,
         uid: 'uid_A',
-        storeChannel: StoreConfig.channel,
+        storeChannel: storeChannel,
       );
 
       final container = ProviderContainer(
@@ -123,7 +126,7 @@ void main() {
       expect(
         await proCache.read(
           expectedUid: 'uid_A',
-          expectedStoreChannel: StoreConfig.channel,
+          expectedStoreChannel: storeChannel,
         ),
         isNull,
       );
@@ -132,13 +135,13 @@ void main() {
       await proCache.write(
         isPro: true,
         uid: 'uid_B',
-        storeChannel: StoreConfig.channel,
+        storeChannel: storeChannel,
       );
       await notifier.syncUser(null);
       expect(
         await proCache.read(
           expectedUid: 'uid_B',
-          expectedStoreChannel: StoreConfig.channel,
+          expectedStoreChannel: storeChannel,
         ),
         isNull,
       );
