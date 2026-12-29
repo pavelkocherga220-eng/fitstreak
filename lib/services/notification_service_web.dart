@@ -99,6 +99,11 @@ Future<void> scheduleReminders(
   int streakCount = 0,
   bool enableEveningRescue = true,
   bool enableWinBack = true,
+  int streakFreezes = 0,
+  bool isWeeklyStreak = false,
+  Map<int, String> plannedWorkouts = const {},
+  bool hasUnclaimedChest = false,
+  int weeklyXp = 0,
 }) async {}
 
 Future<void> scheduleTrialReminder({

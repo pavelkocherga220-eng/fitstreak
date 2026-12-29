@@ -86,8 +86,10 @@ const List<Achievement> defaultAchievements = [
 
   final baseXp = 10 + (cappedSeconds ~/ 60) * 10;
   var earnedXp = baseXp;
-  final boostApplied = state.hasXpBoost;
+  final boostApplied = state.isXpBoostActive(now);
   if (boostApplied) earnedXp *= 2;
+  final keepTimedBoost =
+      state.xpBoostExpiresAt != null && now.isBefore(state.xpBoostExpiresAt!);
 
   final trimmedNote = note.trim();
   final newSession = WorkoutSession(
@@ -141,7 +143,8 @@ const List<Achievement> defaultAchievements = [
     xp: state.xp + earnedXp,
     weeklyXp: state.weeklyXp + earnedXp,
     weekStartDate: state.weekStartDate ?? weekStart,
-    hasXpBoost: false,
+    hasXpBoost: keepTimedBoost,
+    clearXpBoostExpiresAt: !keepTimedBoost,
     sessions: newSessions,
     notes: newNotes,
     todayWorkoutsCount: wasCompletedToday ? state.todayWorkoutsCount + 1 : 1,
@@ -166,9 +169,18 @@ const List<Achievement> defaultAchievements = [
 
   for (final ach in achievements) {
     if (ach.isSecret) continue;
-    final achMet = ach.id == 'first'
-        ? state.totalWorkoutsCompleted >= 1
-        : state.streakCount >= ach.requiredStreak;
+    final bool achMet;
+    if (ach.id == 'first') {
+      achMet = state.totalWorkoutsCompleted >= 1;
+    } else if (ach.id == 'monthly_goal_champ') {
+      achMet =
+          state.goalConfig.claimedMonthlyKeys.isNotEmpty ||
+          goal_logic
+              .computeMonthlyProgress(state.sessions, state.goalConfig, now)
+              .isCompleted;
+    } else {
+      achMet = state.streakCount >= ach.requiredStreak;
+    }
     if (achMet && !regUnlocked.contains(ach.id)) {
       regUnlocked.add(ach.id);
       newlyUnlocked.add(ach);

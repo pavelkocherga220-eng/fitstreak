@@ -112,7 +112,7 @@ void main() {
     test('выбирает правильную активную веху и корректно считает прогресс', () {
       const cfg = GoalConfig(
         streakMode: StreakMode.daily,
-        claimedDailyMilestones: {7},
+        claimedDailyMilestones: {3, 7},
       );
 
       final active = activeDailyMilestone(9, cfg);
@@ -180,7 +180,7 @@ void main() {
         streakCount: 7,
         goalConfig: GoalConfig(
           streakMode: StreakMode.daily,
-          claimedDailyMilestones: {7},
+          claimedDailyMilestones: {3, 7},
         ),
       );
       expect(hasPendingGoalsBadge(dailyClaimed, now), isFalse);
@@ -245,7 +245,7 @@ void main() {
         streakCount: 9,
         goalConfig: const GoalConfig(
           streakMode: StreakMode.daily,
-          claimedDailyMilestones: {7},
+          claimedDailyMilestones: {3, 7},
         ),
         sessions: [
           WorkoutSession(date: now, type: 'Силовая', durationSeconds: 900),

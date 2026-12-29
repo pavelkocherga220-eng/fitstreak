@@ -129,7 +129,7 @@ void main() {
   });
 
   group('1. NotificationPlan (Duolingo-style evening streak rescue)', () {
-    test('schedules daily reminders plus ONE fixed-ID 700 rescue at 21:00', () {
+    test('schedules daily reminders plus rescue at 20:00 (id 700) and 22:00 (id 704)', () {
       final now = DateTime(2026, 12, 16, 14, 0);
       final plan = buildNotificationPlan(
         now: now,
@@ -141,12 +141,15 @@ void main() {
       );
 
       final rescues = plan.where((n) => n.isRescue).toList();
-      expect(rescues.length, 1);
-      expect(rescues.single.id, kStreakRescueNotificationId);
-      expect(rescues.single.id, 700);
-      expect(rescues.single.repeatsDaily, isFalse);
-      expect(rescues.single.scheduledAt, DateTime(2026, 12, 16, 21, 0));
-      expect(rescues.single.title, contains('5'));
+      expect(rescues.length, 2);
+      expect(rescues[0].id, kStreakRescueNotificationId);
+      expect(rescues[0].id, 700);
+      expect(rescues[0].repeatsDaily, isFalse);
+      expect(rescues[0].scheduledAt, DateTime(2026, 12, 16, 20, 0));
+      expect(rescues[0].title, contains('5'));
+      expect(rescues[1].id, kStreakRescueLateNotificationId);
+      expect(rescues[1].id, 704);
+      expect(rescues[1].scheduledAt, DateTime(2026, 12, 16, 22, 0));
 
       final daily = plan.where((n) => !n.isRescue).toList();
       expect(daily.length, 1);
@@ -155,7 +158,7 @@ void main() {
       expect(daily.single.scheduledAt, DateTime(2026, 12, 16, 19, 30));
     });
 
-    test('switches rescue to 22:30 when opened after 21:00 without workout', () {
+    test('switches rescue to 22:00 when opened after 20:00 without workout', () {
       final now = DateTime(2026, 12, 16, 21, 15);
       final plan = buildNotificationPlan(
         now: now,
@@ -167,11 +170,11 @@ void main() {
       );
 
       final rescue = plan.singleWhere((n) => n.isRescue);
-      expect(rescue.scheduledAt, DateTime(2026, 12, 16, 22, 30));
+      expect(rescue.scheduledAt, DateTime(2026, 12, 16, 22, 0));
       expect(rescue.title, contains('Start your streak'));
     });
 
-    test('shifts rescue to tomorrow 21:00 when skipToday=true or after 22:30', () {
+    test('shifts rescue to tomorrow 20:00 when skipToday=true or after 22:00', () {
       final skippedPlan = buildNotificationPlan(
         now: DateTime(2026, 12, 16, 18, 0),
         dailyTimes: const [],
@@ -182,7 +185,7 @@ void main() {
       );
       expect(
         skippedPlan.singleWhere((n) => n.isRescue).scheduledAt,
-        DateTime(2026, 12, 17, 21, 0),
+        DateTime(2026, 12, 17, 20, 0),
       );
 
       final latePlan = buildNotificationPlan(
@@ -195,7 +198,7 @@ void main() {
       );
       expect(
         latePlan.singleWhere((n) => n.isRescue).scheduledAt,
-        DateTime(2026, 12, 17, 21, 0),
+        DateTime(2026, 12, 17, 20, 0),
       );
     });
 

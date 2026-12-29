@@ -100,7 +100,7 @@ exports.completeWorkout = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHE
             savedWeekIso: String(data.week_start_date ?? ""),
             prevStreak: Number(data.streak_count ?? 0),
             prevMaxStreak: Number(data.max_streak ?? 0),
-            prevFreezes: Number(data.streak_freezes ?? 1),
+            prevFreezes: Number(data.streak_freezes ?? 0),
             prevLostStreak: Number(data.lost_streak_count ?? 0),
             prevStreakLostAt: data.streak_lost_at ? String(data.streak_lost_at) : null,
             prevHasBoost: Boolean(data.has_xp_boost ?? false),
@@ -349,10 +349,16 @@ exports.purchaseShopItem = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CH
             updated_at: admin.firestore.FieldValue.serverTimestamp(),
         };
         if (itemId === "freeze") {
-            updates.streak_freezes = Math.min(Number(data.streak_freezes ?? 0) + 1, 99);
+            const freezeCap = data.is_pro === true ? logic_1.MAX_PRO_FREEZES : logic_1.MAX_FREE_FREEZES;
+            const currentFreezes = Number(data.streak_freezes ?? 0);
+            if (currentFreezes >= freezeCap) {
+                throw new https_1.HttpsError("failed-precondition", "Достигнут лимит заморозок.");
+            }
+            updates.streak_freezes = Math.min(currentFreezes + 1, freezeCap);
         }
         else if (itemId === "xp_boost") {
             updates.has_xp_boost = true;
+            updates.xp_boost_expires_at = new Date(Date.now() + 30 * 60 * 1000).toISOString();
         }
         tx.set(userRef, updates, { merge: true });
         return {
@@ -455,7 +461,7 @@ exports.grantProFreezes = (0, https_1.onCall)({ enforceAppCheck: ENFORCE_APP_CHE
         if (String(data._pro_freezes_month ?? "") === currentMonth) {
             return { granted: false, streakFreezes: Number(data.streak_freezes ?? 0) };
         }
-        const nextFreezes = Math.min(Number(data.streak_freezes ?? 0) + 2, 99);
+        const nextFreezes = Math.min(Number(data.streak_freezes ?? 0) + 2, logic_1.MAX_PRO_FREEZES);
         tx.set(userRef, {
             streak_freezes: nextFreezes,
             _pro_freezes_month: currentMonth,

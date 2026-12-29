@@ -183,14 +183,22 @@ Future<void> scheduleReminders(
   int streakCount = 0,
   bool enableEveningRescue = true,
   bool enableWinBack = true,
+  int streakFreezes = 0,
+  bool isWeeklyStreak = false,
+  Map<int, String> plannedWorkouts = const {},
+  bool hasUnclaimedChest = false,
+  int weeklyXp = 0,
 }) async {
   try {
-    // Отменяем только ежедневные, спасательные и win-back уведомления,
+    // Отменяем только ежедневные, спасательные, сундук, финал лиги и win-back уведомления,
     // не затирая активное напоминание о триале (kTrialReminderNotificationId = 710).
     for (var i = 0; i < 20; i++) {
       await _localNotifications.cancel(i);
     }
     await _localNotifications.cancel(kStreakRescueNotificationId);
+    await _localNotifications.cancel(kChestReminderNotificationId);
+    await _localNotifications.cancel(kStreakRescueLateNotificationId);
+    await _localNotifications.cancel(kLeagueFinaleNotificationId);
     await _localNotifications.cancel(kWinBackDay3NotificationId);
     await _localNotifications.cancel(kWinBackDay7NotificationId);
 
@@ -212,6 +220,11 @@ Future<void> scheduleReminders(
       streakCount: streakCount,
       enableEveningRescue: enableEveningRescue,
       enableWinBack: allowWinBack,
+      streakFreezes: streakFreezes,
+      isWeeklyStreak: isWeeklyStreak,
+      plannedWorkouts: plannedWorkouts,
+      hasUnclaimedChest: hasUnclaimedChest,
+      weeklyXp: weeklyXp,
     );
 
     for (final item in plan) {

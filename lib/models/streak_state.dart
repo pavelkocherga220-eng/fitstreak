@@ -4,6 +4,7 @@ import 'custom_interval.dart';
 import 'daily_quest.dart';
 import 'goal_config.dart';
 import 'user_profile.dart';
+import 'workout_effort.dart';
 import 'workout_note.dart';
 import 'workout_session.dart';
 
@@ -21,6 +22,7 @@ class StreakState {
   final int weeklyXp;
   final DateTime? weekStartDate; // <-- НОВОЕ: дата начала текущей недели
   final bool hasXpBoost;
+  final DateTime? xpBoostExpiresAt;
   final List<TimeOfDay> reminderTimes;
   final List<DailyQuest> dailyQuests;
   final String questDate;
@@ -53,11 +55,12 @@ class StreakState {
   final int adRewardsCount;
   final GoalConfig goalConfig;
   final bool streakRescueNotificationsEnabled;
+  final List<WorkoutEffort> recentEfforts;
 
   const StreakState({
     this.streakCount = 0,
     this.maxStreak = 0,
-    this.streakFreezes = 1,
+    this.streakFreezes = 0,
     this.lastCompletionDate,
     this.lastGapProcessedDate,
     this.todayWorkoutsCount = 0,
@@ -68,6 +71,7 @@ class StreakState {
     this.weeklyXp = 0,
     this.weekStartDate,
     this.hasXpBoost = false,
+    this.xpBoostExpiresAt,
     this.reminderTimes = const [TimeOfDay(hour: 19, minute: 30)],
     this.dailyQuests = const [],
     this.questDate = '',
@@ -100,9 +104,17 @@ class StreakState {
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
     this.streakRescueNotificationsEnabled = true,
+    this.recentEfforts = const [],
   });
 
   bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
+
+  bool isXpBoostActive(DateTime now) {
+    if (xpBoostExpiresAt != null) {
+      return now.isBefore(xpBoostExpiresAt!);
+    }
+    return hasXpBoost;
+  }
 
   bool get hasUnreadLeagueSummary {
     final summary = lastLeagueSummary;
@@ -126,6 +138,8 @@ class StreakState {
     int? weeklyXp,
     DateTime? weekStartDate,
     bool? hasXpBoost,
+    DateTime? xpBoostExpiresAt,
+    bool clearXpBoostExpiresAt = false,
     List<TimeOfDay>? reminderTimes,
     List<DailyQuest>? dailyQuests,
     String? questDate,
@@ -161,6 +175,7 @@ class StreakState {
     int? adRewardsCount,
     GoalConfig? goalConfig,
     bool? streakRescueNotificationsEnabled,
+    List<WorkoutEffort>? recentEfforts,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -176,6 +191,9 @@ class StreakState {
       weeklyXp: weeklyXp ?? this.weeklyXp,
       weekStartDate: weekStartDate ?? this.weekStartDate,
       hasXpBoost: hasXpBoost ?? this.hasXpBoost,
+      xpBoostExpiresAt: clearXpBoostExpiresAt
+          ? null
+          : (xpBoostExpiresAt ?? this.xpBoostExpiresAt),
       reminderTimes: reminderTimes ?? this.reminderTimes,
       dailyQuests: dailyQuests ?? this.dailyQuests,
       questDate: questDate ?? this.questDate,
@@ -217,6 +235,7 @@ class StreakState {
       goalConfig: goalConfig ?? this.goalConfig,
       streakRescueNotificationsEnabled:
           streakRescueNotificationsEnabled ?? this.streakRescueNotificationsEnabled,
+      recentEfforts: recentEfforts ?? this.recentEfforts,
     );
   }
 
@@ -235,6 +254,8 @@ class StreakState {
         'weekly_xp': weeklyXp,
         'week_start_date': weekStartDate?.toIso8601String(),
         'has_xp_boost': hasXpBoost,
+        if (xpBoostExpiresAt != null)
+          'xp_boost_expires_at': xpBoostExpiresAt!.toIso8601String(),
         'user_name': userName,
         'avatar_index': avatarIndex,
         'active_course_id': activeCourseId,
@@ -256,6 +277,7 @@ class StreakState {
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
         'streak_rescue_notifications': streakRescueNotificationsEnabled,
+        'recent_efforts': recentEfforts.map((e) => e.id).toList(),
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -371,7 +393,7 @@ class StreakState {
     return StreakState(
       streakCount: (_asInt(data['streak_count']) ?? 0).clamp(0, 10000),
       maxStreak: (_asInt(data['max_streak']) ?? 0).clamp(0, 10000),
-      streakFreezes: (_asInt(data['streak_freezes']) ?? 1).clamp(0, 99),
+      streakFreezes: (_asInt(data['streak_freezes']) ?? 0).clamp(0, 99),
       lastCompletionDate: data['last_completion_date'] != null
           ? DateTime.tryParse(data['last_completion_date'].toString())
           : null,
@@ -388,6 +410,9 @@ class StreakState {
           ? DateTime.tryParse(data['week_start_date'].toString())
           : null,
       hasXpBoost: data['has_xp_boost'] is bool ? data['has_xp_boost'] as bool : false,
+      xpBoostExpiresAt: data['xp_boost_expires_at'] != null
+          ? DateTime.tryParse(data['xp_boost_expires_at'].toString())
+          : null,
       reminderTimes: reminderTimes,
       questDate: data['quest_date'] is String ? data['quest_date'] as String : '',
       dailyQuests: _parseItems(data['daily_quests'], DailyQuest.fromJson),
@@ -444,6 +469,19 @@ class StreakState {
           data['streak_rescue_notifications'] is bool
               ? data['streak_rescue_notifications'] as bool
               : true,
+      recentEfforts: _parseEfforts(data['recent_efforts']),
     );
+  }
+
+  static List<WorkoutEffort> _parseEfforts(dynamic raw) {
+    if (raw is! List) return const [];
+    final parsed = raw
+        .where((e) => e != null)
+        .map((e) => WorkoutEffort.fromId(e.toString()))
+        .toList();
+    if (parsed.length > EffortTracker.maxHistory) {
+      return parsed.sublist(parsed.length - EffortTracker.maxHistory);
+    }
+    return parsed;
   }
 }

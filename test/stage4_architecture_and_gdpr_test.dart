@@ -162,7 +162,7 @@ void main() {
         ),
       ], Random(1));
       expect(claimed.xp, 50);
-      expect(claimed.gems, inInclusiveRange(10, 20));
+      expect(claimed.gems, inInclusiveRange(5, 8));
       final now = DateTime(2026, 12, 16, 10);
       final res = evaluateDailyQuests(
         quests: [DailyQuest(id: 'double', title: 'd', xpReward: 150)],

@@ -261,15 +261,15 @@ void main() {
         expect(state.dailyQuests.length, 3);
         expect(state.dailyQuests.every((q) => !q.isCompleted && !q.isRewardClaimed), isTrue);
 
-        // Only the completed & unclaimed quest (50 XP, common chest 10..20 gems) was auto-claimed.
+        // Only the completed & unclaimed quest (50 XP, common chest 5..8 gems) was auto-claimed.
         expect(state.xp, 150);
         expect(state.weeklyXp, 90);
-        expect(state.crystals, inInclusiveRange(25, 35));
+        expect(state.crystals, inInclusiveRange(20, 23));
 
         final summary = notifier.takeAutoClaimed();
         expect(summary, isNotNull);
         expect(summary!.xp, 50);
-        expect(summary.gems, inInclusiveRange(10, 20));
+        expect(summary.gems, inInclusiveRange(5, 8));
         expect(notifier.takeAutoClaimed(), isNull);
 
         // Calling generateDailyQuests again on the same day preserves current quests.

@@ -7,6 +7,7 @@ import '../l10n/app_strings.dart';
 import '../logic/streak_logic.dart' as logic;
 import '../providers/streak_provider.dart';
 import '../services/ad_service.dart';
+import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
@@ -28,6 +29,17 @@ class ShopScreen extends ConsumerStatefulWidget {
 
 class _ShopScreenState extends ConsumerState<ShopScreen> {
   bool _loadingAd = false;
+  bool _isBuying = false;
+
+  Future<void> _runPurchase(Future<void> Function() action) async {
+    if (_isBuying) return;
+    setState(() => _isBuying = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _isBuying = false);
+    }
+  }
 
   Future<void> _watchAdForCrystals() async {
     if (_loadingAd) return;
@@ -90,6 +102,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final state = ref.watch(streakProvider);
     final notifier = ref.read(streakProvider.notifier);
     final hasProAccess = ref.watch(hasProAccessProvider);
+    final storeConfig = ref.watch(storeConfigProvider);
+    final isRealPro =
+        storeConfig.billingEnabled && ref.watch(subscriptionProvider).isPro;
+    final freezeCap = isRealPro ? logic.maxProFreezes : logic.maxFreeFreezes;
+    final atFreezeCap = state.streakFreezes >= freezeCap;
+    final boostActive = state.isXpBoostActive(DateTime.now());
     final canRepair = notifier.canRepairStreak;
     final adsLeft = notifier.remainingAdRewardsToday;
     final rc = RemoteConfigService.current;
@@ -143,6 +161,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         children: [
           _FreezeInventoryHeroCard(
             freezesCount: state.streakFreezes,
+            freezeCap: freezeCap,
             isWeekly: state.isWeeklyStreak,
           ),
           const SizedBox(height: 14),
@@ -160,7 +179,18 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               icon: Icons.restore_rounded,
               iconColor: c.primary,
               isBought: false,
-              onBuy: () async {
+              isBusy: _isBuying,
+              onBuy: () => _runPurchase(() async {
+                if (state.crystals < rc.streakRepairCost &&
+                    storeConfig.billingEnabled &&
+                    !isRealPro) {
+                  final opened = await PaywallNavigator.open(
+                    context,
+                    ref,
+                    trigger: PaywallTrigger.streakRepairOffer,
+                  );
+                  if (opened || !context.mounted) return;
+                }
                 final ok = await notifier.repairStreak();
                 if (!context.mounted) return;
                 _showMessage(
@@ -168,7 +198,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   ok,
                   s.t('Стрик восстановлен!', 'Streak repaired!'),
                 );
-              },
+              }),
             ),
             const SizedBox(height: 12),
           ],
@@ -178,8 +208,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
             priceLabel: '${rc.freezePrice}',
             icon: Icons.shield_outlined,
             iconColor: const Color(0xFF38BDF8),
-            isBought: false,
-            onBuy: () async {
+            isBought: atFreezeCap,
+            boughtLabel: s.t('Лимит', 'Max'),
+            isBusy: _isBuying,
+            onBuy: () => _runPurchase(() async {
               final success = await notifier.buyItem('freeze');
               if (!context.mounted) return;
               _showMessage(
@@ -187,21 +219,22 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 success,
                 s.t('Заморозка куплена', 'Streak Freeze purchased'),
               );
-            },
+            }),
           ),
           const SizedBox(height: 12),
           _ShopItemCard(
             title: s.t('Двойной опыт (2x XP)', '2x XP Boost'),
             description: s.t(
-              'Следующая тренировка принесёт в 2 раза больше XP.',
-              'Double XP for your next workout.',
+              '2× XP на 30 минут для всех тренировок.',
+              '2× XP for 30 minutes across workouts.',
             ),
             priceLabel: '${rc.xpBoostPrice}',
             icon: Icons.bolt_rounded,
             iconColor: c.warning,
-            isBought: state.hasXpBoost,
+            isBought: boostActive,
             boughtLabel: s.t('Активно', 'Active'),
-            onBuy: () async {
+            isBusy: _isBuying,
+            onBuy: () => _runPurchase(() async {
               final success = await notifier.buyItem('xp_boost');
               if (!context.mounted) return;
               _showMessage(
@@ -209,7 +242,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 success,
                 s.t('Буст 2x XP активирован', '2x XP Boost activated'),
               );
-            },
+            }),
           ),
           if (!hasProAccess &&
               rc.rewardedAdsEnabled &&
@@ -317,10 +350,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
 
 class _FreezeInventoryHeroCard extends StatelessWidget {
   final int freezesCount;
+  final int freezeCap;
   final bool isWeekly;
 
   const _FreezeInventoryHeroCard({
     required this.freezesCount,
+    required this.freezeCap,
     required this.isWeekly,
   });
 
@@ -429,7 +464,7 @@ class _FreezeInventoryHeroCard extends StatelessWidget {
               ),
             ),
             child: Text(
-              '×$freezesCount',
+              '×$freezesCount / $freezeCap',
               style: TextStyle(
                 color: hasStock ? iceAccent : c.textMuted,
                 fontSize: 15,
@@ -451,6 +486,7 @@ class _ShopItemCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final bool isBought;
+  final bool isBusy;
   final String? boughtLabel;
   final VoidCallback onBuy;
 
@@ -461,6 +497,7 @@ class _ShopItemCard extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.isBought,
+    this.isBusy = false,
     this.boughtLabel,
     required this.onBuy,
   });
@@ -524,6 +561,7 @@ class _ShopItemCard extends StatelessWidget {
           _TactilePriceButton(
             priceLabel: priceLabel,
             isBought: isBought,
+            isBusy: isBusy,
             boughtLabel: boughtLabel,
             onPressed: onBuy,
           ),
@@ -536,12 +574,14 @@ class _ShopItemCard extends StatelessWidget {
 class _TactilePriceButton extends StatefulWidget {
   final String priceLabel;
   final bool isBought;
+  final bool isBusy;
   final String? boughtLabel;
   final VoidCallback onPressed;
 
   const _TactilePriceButton({
     required this.priceLabel,
     required this.isBought,
+    this.isBusy = false,
     this.boughtLabel,
     required this.onPressed,
   });
@@ -556,7 +596,7 @@ class _TactilePriceButtonState extends State<_TactilePriceButton> {
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    final enabled = !widget.isBought;
+    final enabled = !widget.isBought && !widget.isBusy;
     final faceColor = enabled ? c.primary : c.surfaceElevated;
     final lipColor = enabled
         ? Tactile3DButton.darkenLip(c.primary)

@@ -2,35 +2,39 @@ import * as crypto from "node:crypto";
 
 export const MAX_WORKOUT_SECONDS = 3 * 60 * 60;
 export const MAX_XP_PER_DAY = 3000;
-export const STREAK_REPAIR_COST = 200;
+export const STREAK_REPAIR_COST = 500;
 export const STREAK_REPAIR_WINDOW_MS = 48 * 60 * 60 * 1000;
-export const REWARDED_AD_CRYSTALS = 25;
+export const REWARDED_AD_CRYSTALS = 10;
 export const MAX_REWARDED_ADS_PER_DAY = 2;
+export const MAX_FREE_FREEZES = 2;
+export const MAX_PRO_FREEZES = 4;
 
 export const SHOP_PRICES: Record<string, number> = {
-  freeze: 100,
+  freeze: 250,
   xp_boost: 150,
 };
 
 export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {
+  3: { xp: 50, crystals: 10 },
   7: { xp: 100, crystals: 20 },
   14: { xp: 200, crystals: 50 },
-  30: { xp: 500, crystals: 150 },
-  60: { xp: 1000, crystals: 300 },
+  30: { xp: 500, crystals: 120 },
+  60: { xp: 1000, crystals: 250 },
+  100: { xp: 2000, crystals: 500 },
 };
 
 export const QUEST_REWARDS: Record<string, { xp: number; gemsMin: number; gemsMax: number }> = {
-  common: { xp: 50, gemsMin: 10, gemsMax: 20 },
-  rare: { xp: 75, gemsMin: 30, gemsMax: 50 },
-  epic: { xp: 100, gemsMin: 80, gemsMax: 120 },
-  legendary: { xp: 150, gemsMin: 200, gemsMax: 300 },
+  common: { xp: 50, gemsMin: 5, gemsMax: 8 },
+  rare: { xp: 75, gemsMin: 9, gemsMax: 12 },
+  epic: { xp: 100, gemsMin: 14, gemsMax: 20 },
+  legendary: { xp: 150, gemsMin: 25, gemsMax: 35 },
 };
 
 export const DIVISIONS = ["bronze", "silver", "gold", "sapphire", "diamond"] as const;
 export const ROOM_SIZE = 30;
 export const PROMOTE_COUNT = 5;
 export const DEMOTE_COUNT = 5;
-export const TOP_REWARDS = [150, 100, 50];
+export const TOP_REWARDS = [100, 60, 30];
 
 /**
  * Постоянно-временная проверка Bearer-токена вебхука (fail-closed при пустом секрете).
@@ -387,9 +391,9 @@ export type ChestRarity = "common" | "rare" | "epic" | "legendary";
 
 export function rollServerChestRarity(rng: number): ChestRarity {
   const bounded = Math.min(0.999999, Math.max(0, rng));
-  if (bounded < 0.6) return "common";
-  if (bounded < 0.85) return "rare";
-  if (bounded < 0.97) return "epic";
+  if (bounded < 0.65) return "common";
+  if (bounded < 0.90) return "rare";
+  if (bounded < 0.98) return "epic";
   return "legendary";
 }
 
@@ -455,7 +459,7 @@ export function validateGoalClaim(params: {
       return { ok: false, code: "failed-precondition", message: "Цель недели ещё не выполнена." };
     }
     rewardXp = 150;
-    rewardCrystals = 35;
+    rewardCrystals = 25;
   } else if (params.kind === "monthly") {
     if (params.expectedMonthKey && rawKey !== params.expectedMonthKey) {
       return { ok: false, code: "invalid-argument", message: "Некорректный ключ месяца." };

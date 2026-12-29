@@ -132,12 +132,20 @@ class _MainShellState extends ConsumerState<MainShell>
             PlatformDispatcher.instance.locale.languageCode) ==
         'en';
     try {
+      final hasUnclaimedChest = state.dailyQuests.any(
+        (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+      );
       await scheduleReminders(
         state.reminderTimes,
         skipToday: doneToday,
         isEn: isEn,
         streakCount: state.streakCount,
         enableEveningRescue: state.streakRescueNotificationsEnabled,
+        streakFreezes: state.streakFreezes,
+        isWeeklyStreak: state.isWeeklyStreak,
+        plannedWorkouts: state.plannedWorkouts,
+        hasUnclaimedChest: hasUnclaimedChest,
+        weeklyXp: state.weeklyXp,
       );
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');
@@ -206,6 +214,12 @@ class _MainShellState extends ConsumerState<MainShell>
         break;
       case kPayloadTrialReminder:
         _selectTab(4);
+        break;
+      case kPayloadGoals:
+        _selectTab(2);
+        break;
+      case kPayloadLeague:
+        _selectTab(3);
         break;
       case kPayloadHomeWidget:
         unawaited(AnalyticsService.logHomeWidgetOpened());

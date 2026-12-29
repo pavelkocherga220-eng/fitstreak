@@ -74,13 +74,13 @@ void main() {
           midState.dailyQuests.firstWhere((q) => q.id == staleQuest.id);
       expect(claimedQuest.isRewardClaimed, isTrue);
       expect(midState.xp, 50);
-      expect(midState.crystals, inInclusiveRange(30, 50));
+      expect(midState.crystals, inInclusiveRange(9, 12));
 
       // Second concurrent call with the same stale quest object must be a no-op.
       final secondFuture = notifier.openChest(staleQuest);
       final results = await Future.wait([firstFuture, secondFuture]);
 
-      expect(results[0].gems, inInclusiveRange(30, 50));
+      expect(results[0].gems, inInclusiveRange(9, 12));
       expect(results[1].gems, 0);
       expect(results[1].leveledUp, isFalse);
 

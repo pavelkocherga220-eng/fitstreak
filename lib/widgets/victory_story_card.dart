@@ -6,74 +6,23 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/workout_effort.dart';
+import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
+import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
-import '../services/storage_service.dart';
+import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import 'mascot_companion.dart';
 import 'muscle_map_widget.dart';
 
-enum WorkoutEffort {
-  easy('easy'),
-  justRight('just_right'),
-  hard('hard');
-
-  final String id;
-  const WorkoutEffort(this.id);
-
-  static WorkoutEffort fromId(String? id) {
-    for (final e in WorkoutEffort.values) {
-      if (e.id == id) return e;
-    }
-    return WorkoutEffort.justRight;
-  }
-}
-
-/// Сохраняет последние 5 оценок нагрузки в Hive для мягкой адаптации темпа.
-class EffortTracker {
-  static const String _storageKey = 'recent_workout_efforts';
-  static const int _maxHistory = 5;
-
-  static Future<List<WorkoutEffort>> loadRecent() async {
-    if (!Hive.isBoxOpen(StorageService.secureBoxName)) {
-      return const [];
-    }
-    try {
-      final box = Hive.box<dynamic>(StorageService.secureBoxName);
-      final raw = (box.get(_storageKey) as List?) ?? const [];
-      return raw.map((e) => WorkoutEffort.fromId(e.toString())).toList();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  static Future<List<WorkoutEffort>> record(WorkoutEffort effort) async {
-    final current = await loadRecent();
-    final updated = [...current, effort];
-    final trimmed = updated.length > _maxHistory
-        ? updated.sublist(updated.length - _maxHistory)
-        : updated;
-    if (Hive.isBoxOpen(StorageService.secureBoxName)) {
-      try {
-        final box = Hive.box<dynamic>(StorageService.secureBoxName);
-        await box.put(_storageKey, trimmed.map((e) => e.id).toList());
-      } catch (_) {}
-    }
-    return trimmed;
-  }
-
-  static bool shouldSuggestEasierPace(List<WorkoutEffort> recent) {
-    if (recent.length < 2) return false;
-    return recent[recent.length - 1] == WorkoutEffort.hard &&
-        recent[recent.length - 2] == WorkoutEffort.hard;
-  }
-}
+export '../models/workout_effort.dart' show EffortTracker, WorkoutEffort;
 
 /// Кинематографичный сторис-постер победы (Вариант 2 — стиль Nike / Peloton).
 /// Поддерживает кастомные фоны из assets/victory/ или встроенный объёмный прожектор.
@@ -453,7 +402,7 @@ class _PosterMetric extends StatelessWidget {
 
 /// Полный экран завершения тренировки (Вариант 2):
 /// Кинематографичный сторис-постер + чек-ин «Как ощущения?» + заметка в шапке + «Поделиться» и «Готово».
-class VictoryScreenBody extends StatefulWidget {
+class VictoryScreenBody extends ConsumerStatefulWidget {
   final int streakCount;
   final bool isWeeklyStreak;
   final String title;
@@ -494,15 +443,16 @@ class VictoryScreenBody extends StatefulWidget {
   });
 
   @override
-  State<VictoryScreenBody> createState() => _VictoryScreenBodyState();
+  ConsumerState<VictoryScreenBody> createState() => _VictoryScreenBodyState();
 }
 
-class _VictoryScreenBodyState extends State<VictoryScreenBody> {
+class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
   final GlobalKey _posterKey = GlobalKey();
   WorkoutEffort _effort = WorkoutEffort.justRight;
   String _note = '';
   bool _sharing = false;
   bool _suggestEasierPace = false;
+  bool _suggestHarderPace = false;
   String? _bgPath;
 
   @override
@@ -520,11 +470,19 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   }
 
   Future<void> _checkEffortHistory() async {
-    final recent = await EffortTracker.loadRecent();
+    final stateEfforts = ref.read(streakProvider).recentEfforts;
+    final recent = stateEfforts.isNotEmpty
+        ? stateEfforts
+        : await EffortTracker.loadRecent();
     if (!mounted) return;
-    if (recent.isNotEmpty && recent.last == WorkoutEffort.hard) {
-      setState(() => _suggestEasierPace = true);
-    }
+    setState(() {
+      _suggestEasierPace =
+          recent.isNotEmpty && recent.last == WorkoutEffort.hard;
+      _suggestHarderPace =
+          recent.length >= 2 &&
+          recent[recent.length - 1] == WorkoutEffort.easy &&
+          recent[recent.length - 2] == WorkoutEffort.easy;
+    });
   }
 
   Future<void> _openNoteSheet() async {
@@ -662,7 +620,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
 
   Future<void> _finish() async {
     HapticFeedback.lightImpact();
-    await EffortTracker.record(_effort);
+    await ref.read(streakProvider.notifier).recordWorkoutEffort(_effort);
     if (!mounted) return;
     widget.onDone(_note.trim(), _effort);
   }
@@ -671,7 +629,9 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final hasProAccess = ref.watch(hasProAccessProvider);
     final showHardHint = _effort == WorkoutEffort.hard && _suggestEasierPace;
+    final showEasyHint = _effort == WorkoutEffort.easy && _suggestHarderPace;
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -835,8 +795,8 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                       Expanded(
                         child: Text(
                           s.t(
-                            'В следующий раз попробуйте кнопку «Упростить» в программе урока — сохраним ритм без перегрузки.',
-                            'Next time try the "Simplify" button in the lesson briefing to stay consistent without burnout.',
+                            'Облегчить сегодня: в следующий раз попробуйте кнопку «Упростить» в программе урока — сохраним ритм без перегрузки.',
+                            'Ease off today: next time try the "Simplify" button in the lesson briefing to stay consistent without burnout.',
                           ),
                           style: TextStyle(
                             color: c.textPrimary,
@@ -845,6 +805,60 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ],
+
+              if (showEasyHint) ...[
+                const SizedBox(height: 10),
+                AppCard(
+                  onTap: hasProAccess
+                      ? null
+                      : () => PaywallNavigator.open(
+                            context,
+                            ref,
+                            trigger: PaywallTrigger.smartCoach,
+                          ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  borderColor: const Color(0xFF38BDF8).withValues(alpha: 0.45),
+                  backgroundColor:
+                      const Color(0xFF38BDF8).withValues(alpha: 0.08),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.trending_up_rounded,
+                        color: Color(0xFF38BDF8),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          hasProAccess
+                              ? s.t(
+                                  'Умный коуч: 3 лёгкие тренировки подряд — пора повысить темп на следующем уроке!',
+                                  'Smart Coach: 3 easy workouts in a row — ready to raise the pace next session!',
+                                )
+                              : s.t(
+                                  'Умный коуч: авто-повышение темпа доступно в FitStreak Pro.',
+                                  'Smart Coach: automatic pace-up is available in FitStreak Pro.',
+                                ),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                      if (!hasProAccess)
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF38BDF8),
+                          size: 18,
+                        ),
                     ],
                   ),
                 ),
