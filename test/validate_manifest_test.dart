@@ -182,7 +182,7 @@ $permLines
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application>
-        <activity-alias android:name=".MainActivityAlias"/>
+        <activity-alias android:name=".MainActivityAlias" android:enabled="true" android:targetActivity=".MainActivity"/>
     </application>
 </manifest>
 ''';
@@ -245,6 +245,61 @@ $permLines
         expect(hasRemovalDirective(xml, tag: 'provider', name: 'com.google.android.gms.ads.MobileAdsInitProvider'), isTrue, reason: '$flavor missing MobileAdsInitProvider remove');
         expect(hasRemovalDirective(xml, tag: 'meta-data', name: 'com.google.android.gms.ads.APPLICATION_ID'), isTrue, reason: '$flavor missing APPLICATION_ID remove');
       }
+    });
+
+    test('отклоняет некорректное число включённых activity-alias и неверный targetActivity', () {
+      const twoEnabled = '''
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <application>
+        <activity-alias android:name=".MainActivityClassic" android:enabled="true" android:targetActivity=".MainActivity"/>
+        <activity-alias android:name=".MainActivityDarkAthlete" android:enabled="true" android:targetActivity=".OtherActivity"/>
+    </application>
+</manifest>
+''';
+      final res = validateMergedManifest(
+        twoEnabled,
+        flavor: 'rustore',
+        expectedAliases: 2,
+      );
+      expect(res.isValid, isFalse);
+      final combined = res.errors.join('\n');
+      expect(combined, contains('exactly 1 enabled'));
+      expect(combined, contains('targetActivity'));
+    });
+
+    test('реальные манифесты разделяют MAIN/LAUNCHER между appGallery и 4 алиасами iconSkins', () {
+      final mainXml = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      expect(mainXml, isNot(contains('android.intent.action.MAIN')));
+      expect(mainXml, isNot(contains('android.intent.category.LAUNCHER')));
+      expect(mainXml, isNot(contains('<activity-alias')));
+
+      final appGalleryXml = File('android/app/src/appGallery/AndroidManifest.xml').readAsStringSync();
+      expect(appGalleryXml, isNot(contains('<activity-alias')));
+      expect(appGalleryXml, contains('android.intent.action.MAIN'));
+      expect(appGalleryXml, contains('android.intent.category.LAUNCHER'));
+
+      final iconSkinsXml = File('android/app/src/iconSkins/AndroidManifest.xml').readAsStringSync();
+      expect(iconSkinsXml, contains('android:name=".FitStreakApplication"'));
+      final res = validateMergedManifest(
+        '''
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <application>
+      ${RegExp(r'<activity-alias[\s\S]*?</activity-alias>').allMatches(iconSkinsXml).map((m) => m.group(0)!).join('\n')}
+    </application>
+</manifest>
+''',
+        flavor: 'rustore',
+        expectedAliases: 4,
+      );
+      expect(res.isValid, isTrue, reason: res.errors.join('\n'));
     });
   });
 }

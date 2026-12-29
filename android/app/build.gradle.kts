@@ -214,6 +214,17 @@ android {
         }
     }
 
+    sourceSets {
+        getByName("googlePlay") {
+            java.srcDirs("src/googlePlay/kotlin", "src/iconSkins/kotlin")
+            res.srcDirs("src/googlePlay/res", "src/iconSkins/res")
+        }
+        getByName("rustore") {
+            java.srcDirs("src/rustore/kotlin", "src/iconSkins/kotlin")
+            res.srcDirs("src/rustore/res", "src/iconSkins/res")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -227,6 +238,15 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withFlavor("store" to "rustore")) { variant ->
+        variant.sources.manifests.addStaticManifestFile("src/iconSkins/AndroidManifest.xml")
+    }
+    onVariants(selector().withFlavor("store" to "googlePlay")) { variant ->
+        variant.sources.manifests.addStaticManifestFile("src/iconSkins/AndroidManifest.xml")
     }
 }
 
