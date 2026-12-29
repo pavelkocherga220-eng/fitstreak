@@ -65,6 +65,7 @@ class StorageService {
     'pro_freezes_granted_month',
     'pending_sync_ops',
     'recent_workout_efforts',
+    'user_avatar_record',
   };
 
   final SecureKeyStore _keyStore;

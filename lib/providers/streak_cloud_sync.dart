@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../models/streak_state.dart';
+import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
 import '../services/streak_repository.dart';
@@ -172,6 +173,7 @@ class StreakCloudSync {
   static Future<void> pushToCloud({
     required StreakState state,
     required StreakRepository repo,
+    AvatarRecord? avatarRecord,
   }) async {
     if (Firebase.apps.isEmpty) return;
     final user = FirebaseAuth.instance.currentUser;
@@ -196,6 +198,9 @@ class StreakCloudSync {
       isCreate: false,
       includeEconomy: sparkDirectSync,
     )..['updated_at'] = FieldValue.serverTimestamp();
+    if (avatarRecord != null) {
+      updateData.addAll(buildAvatarFirestorePatch(avatarRecord, isCreate: false));
+    }
 
     try {
       await userRef.update(updateData);
@@ -207,6 +212,11 @@ class StreakCloudSync {
             isCreate: true,
             includeEconomy: sparkDirectSync,
           )..['updated_at'] = FieldValue.serverTimestamp();
+          if (avatarRecord != null) {
+            createData.addAll(
+              buildAvatarFirestorePatch(avatarRecord, isCreate: true),
+            );
+          }
           await userRef.set(createData);
         } catch (createErr, createStack) {
           ErrorReporter.record(
@@ -230,7 +240,7 @@ class StreakCloudSync {
       try {
         final lbRef =
             FirebaseFirestore.instance.collection('leaderboard').doc(user.uid);
-        await lbRef.set({
+        final lbData = <String, dynamic>{
           'user_name': safeUserName(state.userName),
           'xp': state.xp.clamp(0, 10000000),
           'weekly_xp': state.weeklyXp.clamp(0, 1000000),
@@ -240,7 +250,11 @@ class StreakCloudSync {
           if (state.processedSeasonWeek.isNotEmpty)
             'processed_season_week': state.processedSeasonWeek,
           'updated_at': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        };
+        if (avatarRecord != null) {
+          lbData.addAll(buildAvatarFirestorePatch(avatarRecord, isCreate: false));
+        }
+        await lbRef.set(lbData, SetOptions(merge: true));
       } catch (e, stack) {
         ErrorReporter.record(
           e,
@@ -260,6 +274,12 @@ class StreakCloudSync {
     required void Function() onCheckWeekReset,
     required Future<void> Function() onPersistLocal,
     required Future<void> Function() onPushCloud,
+    Future<void> Function({
+      required String uid,
+      String? cloudB64,
+      String? cloudMime,
+      DateTime? cloudUpdatedAt,
+    })? onCloudAvatarData,
   }) async {
     if (Firebase.apps.isEmpty) return false;
     final user = FirebaseAuth.instance.currentUser;
@@ -290,6 +310,16 @@ class StreakCloudSync {
       }
 
       final cloudData = doc.data()!;
+      if (onCloudAvatarData != null) {
+        await onCloudAvatarData(
+          uid: user.uid,
+          cloudB64: cloudData['avatar_b64'] as String?,
+          cloudMime: cloudData['avatar_mime'] as String?,
+          cloudUpdatedAt: AvatarRecord.parseTimestamp(
+            cloudData['avatar_updated_at'],
+          ),
+        );
+      }
       final cloudState = StreakState.fromJson(cloudData);
       final cloudUpdatedAt = parseCloudTimestamp(cloudData['updated_at']);
       final current = getCurrentState();

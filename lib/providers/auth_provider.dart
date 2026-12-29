@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../services/account_cleanup_service.dart';
 import '../services/auth_service.dart';
+import '../services/avatar_service.dart';
 import '../services/firebase_auth_gateway.dart';
 import '../services/storage_service.dart';
 import '../services/streak_repository.dart';
@@ -32,6 +33,7 @@ final accountCleanupServiceProvider = Provider<AccountCleanupService>((ref) {
     onBillingLogout: () async {
       await ref.read(billingAdapterProvider)?.syncUser(null);
     },
+    onClearAvatar: () => ref.read(userAvatarProvider.notifier).clearLocal(),
     onResetLocalState: ({required bool clearOwner}) =>
         ref.read(streakProvider.notifier).resetLocalData(clearOwner: clearOwner),
   );

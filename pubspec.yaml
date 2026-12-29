@@ -67,6 +67,8 @@ dependencies:
   flutter_svg: ^2.5.1
   clock: ^1.1.3
   package_info_plus: ^9.0.1
+  image_picker: ^1.2.4
+  flutter_image_compress: ^2.5.2
 
 dev_dependencies:
   flutter_test:

@@ -10,6 +10,7 @@ import '../logic/league_engine.dart';
 import '../models/league_division.dart';
 import '../providers/auth_provider.dart';
 import '../providers/streak_provider.dart';
+import '../services/avatar_service.dart';
 import '../services/error_reporter.dart';
 import '../services/league_data_source.dart';
 import '../services/ugc_moderation_service.dart';
@@ -18,6 +19,7 @@ import '../widgets/league_podium.dart';
 import '../widgets/league_results_sheet.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/ugc_moderation_sheet.dart';
+import '../widgets/user_avatar.dart';
 
 class LeagueScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -446,6 +448,7 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                     );
 
                     final realMembers = snapshot.data ?? const <LeagueMember>[];
+                    final myAvatar = ref.watch(userAvatarProvider);
                     final me = LeagueMember(
                       uid: currentUser.uid,
                       userName: state.userName.trim().isEmpty
@@ -453,6 +456,13 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                           : state.userName,
                       weeklyXp: state.weeklyXp,
                       avatarIndex: state.avatarIndex,
+                      avatarB64: myAvatar?.hasPhoto == true
+                          ? myAvatar!.base64
+                          : null,
+                      avatarMime: myAvatar?.hasPhoto == true
+                          ? myAvatar!.mime
+                          : null,
+                      avatarUpdatedAt: myAvatar?.updatedAt,
                       isMe: true,
                     );
 
@@ -690,14 +700,24 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                                                           const SizedBox(
                                                             width: 10,
                                                           ),
-                                                          LeagueMemberAvatar(
+                                                          UserAvatar(
+                                                            uid: member.uid,
                                                             displayName:
                                                                 displayName,
+                                                            avatarIndex: member
+                                                                .avatarIndex,
+                                                            avatarB64: member
+                                                                .avatarB64,
+                                                            avatarMime: member
+                                                                .avatarMime,
+                                                            avatarUpdatedAt: member
+                                                                .avatarUpdatedAt,
                                                             isMe: member.isMe,
                                                             photoHidden:
                                                                 photoHidden,
                                                             accentColor:
                                                                 podiumColor,
+                                                            borderWidth: 1.4,
                                                             size: 34,
                                                           ),
                                                           const SizedBox(
