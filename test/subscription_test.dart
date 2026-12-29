@@ -9,8 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/paywall_screen.dart';
+import 'package:fitstreak/services/storage_service.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 
 class _TestCustomTypeNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -147,7 +150,11 @@ void main() {
     test('grantMonthlyProFreezesIfNeeded начисляет +2 заморозки ровно один раз в месяц', () async {
       final dir = await Directory.systemTemp.createTemp('fitstreak_pro_freeze_');
       Hive.init(dir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
       addTearDown(() async {
+        StorageService.resetInstanceForTesting();
         await Hive.close();
         await dir.delete(recursive: true);
       });

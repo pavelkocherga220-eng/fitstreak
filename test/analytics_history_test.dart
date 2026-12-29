@@ -15,6 +15,8 @@ import 'package:fitstreak/screens/analytics_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 
+import 'helpers/in_memory_secure_key_store.dart';
+
 class _TestStreakNotifier extends StreakNotifier {
   final StreakState _initial;
   _TestStreakNotifier(this._initial);
@@ -201,6 +203,10 @@ void main() {
         workoutTypeCounts: const {'Кардио': 1, 'Силовая': 1},
       );
 
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
+      addTearDown(StorageService.resetInstanceForTesting);
       final box = await StorageService.open();
       await box.put('fitstreak_data', seeded.toJson());
 

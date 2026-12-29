@@ -16,6 +16,8 @@ import 'package:fitstreak/providers/theme_provider.dart';
 import 'package:fitstreak/services/remote_config_service.dart';
 import 'package:fitstreak/services/storage_service.dart';
 
+import 'helpers/in_memory_secure_key_store.dart';
+
 void main() {
   group('StreakNotifier behavioral tests', () {
     late Directory tempDir;
@@ -23,9 +25,13 @@ void main() {
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('fitstreak_stage3_test_');
       Hive.init(tempDir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
     });
 
     tearDown(() async {
+      StorageService.resetInstanceForTesting();
       await Hive.close();
       if (tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);
@@ -294,7 +300,7 @@ void main() {
     });
 
     test('defaults to dark, toggles and sets theme mode, and persists to Hive', () async {
-      await StorageService.open();
+      await StorageService.openPrefsBox();
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
@@ -305,7 +311,7 @@ void main() {
       await notifier.toggle();
       expect(container.read(themeModeProvider), ThemeMode.light);
 
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       expect(box.get('app_theme_mode'), 'light');
 
       await notifier.setThemeMode(ThemeMode.dark);
@@ -314,7 +320,7 @@ void main() {
     });
 
     test('loads previously saved light theme mode from Hive', () async {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put('app_theme_mode', 'light');
 
       final container = ProviderContainer();

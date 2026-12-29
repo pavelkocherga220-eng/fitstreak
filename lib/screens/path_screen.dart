@@ -16,6 +16,7 @@ import '../services/paywall_helper.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mascot_companion.dart';
+import '../widgets/storage_failure_banner.dart';
 import '../widgets/tactile_button.dart';
 import 'course_detail_screen.dart';
 import 'lesson_preview_screen.dart';
@@ -282,6 +283,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
             children: [
+              if (ref.watch(loadFailedProvider)) const StorageFailureBanner(),
               // 1. Открытая полоска недельного ритма Пн–Вс (без лишней коробки)
               _OpenWeekStrip(
                 completedDays: weeklySnapshot.completedDayIndices,

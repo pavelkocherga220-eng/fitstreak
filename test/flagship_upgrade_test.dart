@@ -23,6 +23,8 @@ import 'package:fitstreak/screens/path_screen.dart';
 import 'package:fitstreak/screens/paywall_screen.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/widget_ui.dart';
@@ -103,16 +105,20 @@ void main() {
   setUpAll(() async {
     hiveDir = await Directory.systemTemp.createTemp('fitstreak_flagship_');
     Hive.init(hiveDir.path);
+    StorageService.setInstanceForTesting(
+      StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+    );
     await StorageService.open();
     final raw = File('assets/data/courses_ru.json').readAsStringSync();
     fullCatalog = CourseCatalog.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   });
 
   setUp(() async {
-    await Hive.box<dynamic>(StorageService.boxName).clear();
+    await Hive.box<dynamic>(StorageService.secureBoxName).clear();
   });
 
   tearDownAll(() async {
+    StorageService.resetInstanceForTesting();
     await Hive.close();
     if (hiveDir.existsSync()) {
       hiveDir.deleteSync(recursive: true);

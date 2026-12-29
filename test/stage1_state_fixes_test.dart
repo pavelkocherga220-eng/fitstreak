@@ -11,6 +11,8 @@ import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/services/storage_service.dart';
 
+import 'helpers/in_memory_secure_key_store.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -19,9 +21,13 @@ void main() {
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('fitstreak_stage1_fixes_');
     Hive.init(tempDir.path);
+    StorageService.setInstanceForTesting(
+      StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+    );
   });
 
   tearDown(() async {
+    StorageService.resetInstanceForTesting();
     await Hive.close();
     if (tempDir.existsSync()) {
       tempDir.deleteSync(recursive: true);

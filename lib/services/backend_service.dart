@@ -260,9 +260,9 @@ class BackendService {
       );
 
   static Future<void> _enqueue(PendingSyncOp op) async {
-    if (!Hive.isBoxOpen(StorageService.boxName)) return;
+    if (!Hive.isBoxOpen(StorageService.secureBoxName)) return;
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openSecureBox();
       final raw = (box.get(_queueKey) as List?) ?? [];
       final updated = [...raw, op.toJson()];
       final trimmed = updated.length > 50
@@ -279,7 +279,7 @@ class BackendService {
     if (_isFlushing || !useCloudFunctions || !isAvailable) return;
     _isFlushing = true;
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openSecureBox();
       final snapshot = List<dynamic>.from((box.get(_queueKey) as List?) ?? []);
       if (snapshot.isEmpty) return;
 

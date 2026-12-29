@@ -19,7 +19,7 @@ class ReviewService {
   static Future<void> maybeRequestReview(int totalWorkouts) async {
     if (kIsWeb) return;
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       final alreadyRequested = (box.get(_requestedKey) as bool?) ?? false;
       if (!shouldRequestReview(
         totalWorkouts: totalWorkouts,
