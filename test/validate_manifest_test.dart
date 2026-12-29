@@ -28,6 +28,76 @@ void main() {
       }
     });
 
+    test('принимает non-Play манифест с 4 разрешёнными AndroidX/WorkManager runtime-разрешениями', () {
+      const mergedWithAndroidX = '''
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="com.fitstreak.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"/>
+    <application android:name="android.app.Application">
+        <activity android:name=".MainActivity" android:exported="true"/>
+    </application>
+</manifest>
+''';
+      for (final flavor in ['rustore', 'appGallery']) {
+        final result = validateMergedManifest(
+          mergedWithAndroidX,
+          flavor: flavor,
+        );
+        expect(result.isValid, isTrue, reason: result.errors.join('\n'));
+      }
+    });
+
+    test('явно отклоняет все запрещённые GMS/Ads/Billing/ExactAlarm разрешения в rustore и appGallery', () {
+      const forbiddenPerms = [
+        'com.google.android.gms.permission.AD_ID',
+        'android.permission.ACCESS_ADSERVICES_AD_ID',
+        'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+        'android.permission.ACCESS_ADSERVICES_TOPICS',
+        'com.android.vending.BILLING',
+        'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
+        'com.google.android.c2dm.permission.RECEIVE',
+        'com.google.android.providers.gsf.permission.READ_GSERVICES',
+        'android.permission.SCHEDULE_EXACT_ALARM',
+        'android.permission.USE_EXACT_ALARM',
+      ];
+      final permLines = forbiddenPerms
+          .map((p) => '    <uses-permission android:name="$p"/>')
+          .join('\n');
+      final dirtyManifest = '''
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+$permLines
+    <application/>
+</manifest>
+''';
+      for (final flavor in ['rustore', 'appGallery']) {
+        final result = validateMergedManifest(dirtyManifest, flavor: flavor);
+        expect(result.isValid, isFalse);
+        final combined = result.errors.join('\n');
+        for (final perm in forbiddenPerms) {
+          expect(
+            combined,
+            contains('Forbidden permission present: $perm'),
+            reason: '$flavor must explicitly reject $perm',
+          );
+        }
+        expect(
+          combined,
+          isNot(contains('Unexpected extra permissions')),
+          reason: '$flavor should report forbidden permissions explicitly, not as generic extras',
+        );
+      }
+    });
+
     test('отклоняет MobileAdsInitProvider, APPLICATION_ID и AD_ID в rustore/appGallery', () {
       const dirtyManifest = '''
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -139,9 +209,39 @@ void main() {
       final gpXml = File('android/app/src/googlePlay/AndroidManifest.xml').readAsStringSync();
       expect(gpXml, contains('com.google.android.gms.ads.APPLICATION_ID'));
 
+      const strippedTransitivePerms = [
+        'com.google.android.gms.permission.AD_ID',
+        'android.permission.ACCESS_ADSERVICES_AD_ID',
+        'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+        'android.permission.ACCESS_ADSERVICES_TOPICS',
+        'com.android.vending.BILLING',
+        'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
+        'com.google.android.c2dm.permission.RECEIVE',
+        'com.google.android.providers.gsf.permission.READ_GSERVICES',
+      ];
+      const preservedRuntimePerms = [
+        'android.permission.ACCESS_NETWORK_STATE',
+        'android.permission.WAKE_LOCK',
+        'android.permission.FOREGROUND_SERVICE',
+        'com.fitstreak.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+      ];
+
       for (final flavor in ['rustore', 'appGallery']) {
         final xml = File('android/app/src/$flavor/AndroidManifest.xml').readAsStringSync();
-        expect(hasRemovalDirective(xml, tag: 'uses-permission', name: 'com.google.android.gms.permission.AD_ID'), isTrue, reason: '$flavor missing AD_ID remove');
+        for (final perm in strippedTransitivePerms) {
+          expect(
+            hasRemovalDirective(xml, tag: 'uses-permission', name: perm),
+            isTrue,
+            reason: '$flavor missing $perm remove',
+          );
+        }
+        for (final perm in preservedRuntimePerms) {
+          expect(
+            hasRemovalDirective(xml, tag: 'uses-permission', name: perm),
+            isFalse,
+            reason: '$flavor must not strip runtime permission $perm',
+          );
+        }
         expect(hasRemovalDirective(xml, tag: 'provider', name: 'com.google.android.gms.ads.MobileAdsInitProvider'), isTrue, reason: '$flavor missing MobileAdsInitProvider remove');
         expect(hasRemovalDirective(xml, tag: 'meta-data', name: 'com.google.android.gms.ads.APPLICATION_ID'), isTrue, reason: '$flavor missing APPLICATION_ID remove');
       }
