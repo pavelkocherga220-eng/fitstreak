@@ -15,9 +15,9 @@ import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/course_provider.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/providers/theme_provider.dart';
+import 'package:fitstreak/screens/goals_screen.dart';
 import 'package:fitstreak/screens/main_shell.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
-import 'package:fitstreak/screens/quests_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
 
 import 'helpers/in_memory_secure_key_store.dart';
@@ -275,17 +275,17 @@ void main() {
     });
   });
 
-  group('3. QuestsScreen', () {
+  group('3. GoalsScreen (consolidated daily quests hub)', () {
     final quests = [
       DailyQuest(
-        id: 'lesson',
-        title: 'Пройди 1 урок на Пути',
+        id: 'lesson_1',
+        title: 'Пройди 1 урок на карте пути',
         xpReward: 50,
         isCompleted: false,
         chestRarity: ChestRarity.common,
       ),
       DailyQuest(
-        id: 'duration_10',
+        id: 'min_10',
         title: 'Тренируйся 10 минут сегодня',
         xpReward: 60,
         isCompleted: true,
@@ -305,46 +305,50 @@ void main() {
     testWidgets('renders in-progress and completed quests in RU without overflow', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
-        _wrap(StreakState(dailyQuests: quests), const QuestsScreen()),
+        _wrap(StreakState(dailyQuests: quests), const GoalsScreen()),
       );
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Ежедневные квесты'), findsOneWidget);
-      expect(find.text('Пройди 1 урок на Пути'), findsOneWidget);
-      expect(find.text('В процессе'), findsOneWidget);
-      expect(find.text('Серебряный сундук · +60 XP'), findsOneWidget);
-      expect(find.text('Выполнено'), findsNWidgets(2));
-      expect(find.text('Открыть сундук'), findsOneWidget);
-      expect(find.text('Награда получена'), findsOneWidget);
+      expect(find.text('КВЕСТЫ ДНЯ'), findsOneWidget);
+      expect(find.text('Пройди 1 урок на карте пути'), findsOneWidget);
+      expect(find.text('Открыть'), findsOneWidget);
+      expect(find.text('Недельный челлендж'), findsOneWidget);
     });
 
     testWidgets('renders in-progress and completed quests in EN without overflow', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
         _wrap(
           StreakState(dailyQuests: quests),
-          const QuestsScreen(),
+          const GoalsScreen(),
           locale: const Locale('en'),
         ),
       );
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Daily Quests'), findsOneWidget);
+      expect(find.text('DAILY QUESTS'), findsOneWidget);
       expect(find.text('Complete 1 lesson on the Path'), findsOneWidget);
-      expect(find.text('In progress'), findsOneWidget);
-      expect(find.text('Silver Chest · +60 XP'), findsOneWidget);
-      expect(find.text('Completed'), findsNWidgets(2));
-      expect(find.text('Claim Reward'), findsOneWidget);
-      expect(find.text('Claimed'), findsOneWidget);
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('Weekly Challenge'), findsOneWidget);
     });
 
     testWidgets('renders empty state cleanly', (tester) async {
       await tester.pumpWidget(
-        _wrap(const StreakState(), const QuestsScreen()),
+        _wrap(const StreakState(), const GoalsScreen()),
       );
       await tester.pump();
 

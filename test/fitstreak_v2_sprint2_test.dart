@@ -112,7 +112,7 @@ void main() {
         streakCount: 12,
         goalConfig: const GoalConfig(
           streakMode: StreakMode.daily,
-          claimedDailyMilestones: {7},
+          claimedDailyMilestones: {3, 7},
         ),
         sessions: [
           WorkoutSession(date: now, type: 'Силовая', durationSeconds: 240),

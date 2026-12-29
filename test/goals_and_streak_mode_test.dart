@@ -263,7 +263,7 @@ void main() {
       // Забираем награду за неделю — повторно забрать нельзя
       final claim1 = await notifier.claimWeeklyGoalReward();
       expect(claim1.xp, 150);
-      expect(claim1.crystals, greaterThanOrEqualTo(35));
+      expect(claim1.crystals, 25);
 
       final claim2 = await notifier.claimWeeklyGoalReward();
       expect(claim2.xp, 0);

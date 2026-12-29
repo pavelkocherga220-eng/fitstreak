@@ -83,15 +83,19 @@ void main() {
         dailyStreakTarget: 30,
       );
 
-      // На старте показываем выбранную пользователем цель 30 дней
-      expect(activeDailyMilestone(3, cfg).milestone.days, 30);
+      // На старте (до 3 дней) показываем выбранную пользователем цель 30 дней
+      expect(activeDailyMilestone(2, cfg).milestone.days, 30);
 
-      // Когда пользователь дошёл до 7 дней, сначала даём забрать награду за 7 дней
-      expect(activeDailyMilestone(7, cfg).milestone.days, 7);
-      expect(activeDailyMilestone(7, cfg).canClaim, isTrue);
+      // Когда пользователь дошёл до 3 дней, сначала даём забрать награду за 3 дня
+      expect(activeDailyMilestone(3, cfg).milestone.days, 3);
+      expect(activeDailyMilestone(3, cfg).canClaim, isTrue);
 
-      // После получения 7 дней снова ведём к выбранной цели 30 дней
-      final after7 = cfg.copyWith(claimedDailyMilestones: {7});
+      // После получения 3 и 7 дней снова ведём к выбранной цели 30 дней
+      final after3 = cfg.copyWith(claimedDailyMilestones: {3});
+      expect(activeDailyMilestone(7, after3).milestone.days, 7);
+      expect(activeDailyMilestone(7, after3).canClaim, isTrue);
+
+      final after7 = cfg.copyWith(claimedDailyMilestones: {3, 7});
       expect(activeDailyMilestone(9, after7).milestone.days, 30);
     });
   });

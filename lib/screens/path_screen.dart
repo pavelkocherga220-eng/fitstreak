@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
-import '../logic/streak_logic.dart' as logic;
 import '../models/course.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
@@ -15,6 +14,7 @@ import '../providers/streak_provider.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/paywall_helper.dart';
 import '../services/paywall_navigator.dart';
+import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mascot_companion.dart';
@@ -292,71 +292,90 @@ class _PathScreenState extends ConsumerState<PathScreen> {
 
               // Баннер восстановления стрика (если доступен ремонт)
               if (ref.read(streakProvider.notifier).canRepairStreak) ...[
-                AppCard(
-                  padding: const EdgeInsets.all(14),
-                  borderColor: c.primary,
-                  backgroundColor: c.primary.withValues(alpha: 0.08),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const ShopScreen(
-                        primaryColor: AppColors.primary,
-                        secondaryColor: AppColors.success,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      MascotCompanion(
-                        pose: 'bear_freeze',
-                        size: 46,
-                        fallback: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: c.primary.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(10),
+                Builder(
+                  builder: (_) {
+                    final repairCost =
+                        RemoteConfigService.current.streakRepairCost;
+                    return AppCard(
+                      padding: const EdgeInsets.all(14),
+                      borderColor: c.primary,
+                      backgroundColor: c.primary.withValues(alpha: 0.08),
+                      onTap: () async {
+                        if (state.crystals < repairCost &&
+                            ref.read(storeConfigProvider).billingEnabled &&
+                            !ref.read(subscriptionProvider).isPro) {
+                          final opened = await PaywallNavigator.open(
+                            context,
+                            ref,
+                            trigger: PaywallTrigger.streakRepairOffer,
+                          );
+                          if (opened || !context.mounted) return;
+                        }
+                        if (!context.mounted) return;
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ShopScreen(
+                              primaryColor: AppColors.primary,
+                              secondaryColor: AppColors.success,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.restore_rounded,
-                            color: c.primary,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.streakLostTitle(
-                                state.lostStreakCount,
-                                isWeekly: state.isWeeklyStreak,
+                        );
+                      },
+                      child: Row(
+                        children: [
+                          MascotCompanion(
+                            pose: 'bear_freeze',
+                            size: 46,
+                            fallback: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: c.primary.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
+                              child: Icon(
+                                Icons.restore_rounded,
+                                color: c.primary,
+                                size: 22,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              s.t(
-                                'Восстановить за ${logic.streakRepairCost} (48 ч)',
-                                'Repair for ${logic.streakRepairCost} (48h)',
-                              ),
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 12,
-                              ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.streakLostTitle(
+                                    state.lostStreakCount,
+                                    isWeekly: state.isWeeklyStreak,
+                                  ),
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.t(
+                                    'Восстановить за $repairCost (48 ч)',
+                                    'Repair for $repairCost (48h)',
+                                  ),
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: c.primary),
+                        ],
                       ),
-                      Icon(Icons.chevron_right_rounded, color: c.primary),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 14),
               ],

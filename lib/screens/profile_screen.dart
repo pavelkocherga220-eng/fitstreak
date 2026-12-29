@@ -95,6 +95,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }) async {
     final st = ref.read(streakProvider);
     final doneToday = _isSameDay(st.lastCompletionDate, DateTime.now());
+    final hasUnclaimedChest = st.dailyQuests.any(
+      (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+    );
     await scheduleReminders(
       overrideTimes ?? st.reminderTimes,
       skipToday: doneToday,
@@ -102,6 +105,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       streakCount: st.streakCount,
       enableEveningRescue:
           overrideRescue ?? st.streakRescueNotificationsEnabled,
+      streakFreezes: st.streakFreezes,
+      isWeeklyStreak: st.isWeeklyStreak,
+      plannedWorkouts: st.plannedWorkouts,
+      hasUnclaimedChest: hasUnclaimedChest,
+      weeklyXp: st.weeklyXp,
     );
   }
 

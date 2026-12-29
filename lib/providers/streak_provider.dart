@@ -18,6 +18,7 @@ import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/user_profile.dart';
+import '../models/workout_effort.dart';
 import '../models/workout_session.dart';
 import '../services/analytics_service.dart';
 import '../services/avatar_service.dart';
@@ -357,8 +358,18 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     _checkWeekReset();
+    await _migrateLegacyEffortsIfNeeded();
     await _processGapIfNeeded(unlockedSave: true);
     await _generateDailyQuests(unlockedSave: true);
+  }
+
+  Future<void> _migrateLegacyEffortsIfNeeded() async {
+    if (state.recentEfforts.isNotEmpty) return;
+    final legacy = await EffortTracker.loadRecent();
+    if (legacy.isEmpty) return;
+    state = state.copyWith(recentEfforts: legacy);
+    await _saveAllUnlocked(cloud: false);
+    await EffortTracker.clearLegacyStorage();
   }
 
   /// Вызывается из `MainShell` при возврате приложения (`AppLifecycleState.resumed`).
@@ -688,12 +699,20 @@ class StreakNotifier extends Notifier<StreakState> {
               (ref.read(localeProvider)?.languageCode ??
                   PlatformDispatcher.instance.locale.languageCode) ==
               'en';
+          final hasUnclaimedChest = state.dailyQuests.any(
+            (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+          );
           await scheduleReminders(
             state.reminderTimes,
             skipToday: true,
             isEn: isEn,
             streakCount: state.streakCount,
             enableEveningRescue: state.streakRescueNotificationsEnabled,
+            streakFreezes: state.streakFreezes,
+            isWeeklyStreak: state.isWeeklyStreak,
+            plannedWorkouts: state.plannedWorkouts,
+            hasUnclaimedChest: hasUnclaimedChest,
+            weeklyXp: state.weeklyXp,
           );
         } catch (e, stack) {
           ErrorReporter.record(
@@ -801,7 +820,11 @@ class StreakNotifier extends Notifier<StreakState> {
       final rc = RemoteConfigService.current;
       if (itemId == 'freeze') {
         final price = rc.freezePrice;
-        if (state.crystals < price) return false;
+        final isRealPro =
+            ref.read(storeConfigProvider).billingEnabled &&
+            ref.read(subscriptionProvider).isPro;
+        final cap = isRealPro ? logic.maxProFreezes : logic.maxFreeFreezes;
+        if (state.crystals < price || state.streakFreezes >= cap) return false;
         state = state.copyWith(
           crystals: state.crystals - price,
           streakFreezes: state.streakFreezes + 1,
@@ -813,10 +836,12 @@ class StreakNotifier extends Notifier<StreakState> {
 
       if (itemId == 'xp_boost') {
         final price = rc.xpBoostPrice;
-        if (state.crystals < price || state.hasXpBoost) return false;
+        final now = clock.now();
+        if (state.crystals < price || state.isXpBoostActive(now)) return false;
         state = state.copyWith(
           crystals: state.crystals - price,
           hasXpBoost: true,
+          xpBoostExpiresAt: now.add(logic.xpBoostDuration),
         );
         await saveAll();
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
@@ -874,7 +899,16 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   /// Максимальный запас заморозок при ежемесячном начислении FitStreak Pro.
-  static const int maxProFreezes = 4;
+  static const int maxProFreezes = logic.maxProFreezes;
+
+  /// Сохраняет оценку сложности тренировки в `StreakState.recentEfforts` (последние 10).
+  Future<void> recordWorkoutEffort(WorkoutEffort effort) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final updated = EffortTracker.recordInList(state.recentEfforts, effort);
+    state = state.copyWith(recentEfforts: updated);
+    await saveAll();
+  }
 
   /// Начисляет +2 заморозки стрика подписчикам FitStreak Pro один раз в календарный месяц.
   /// Работает только при активном коммерческом биллинге (`BILLING_ENABLED=true`)

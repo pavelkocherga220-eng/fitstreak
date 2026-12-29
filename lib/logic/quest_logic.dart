@@ -3,28 +3,28 @@ import 'dart:math';
 import '../models/daily_quest.dart';
 import '../models/workout_session.dart';
 
-/// Бросок кристаллов в зависимости от редкости сундука.
+/// Бросок кристаллов в зависимости от редкости сундука (ADR 0006: ~26 кр./день за 3 квеста).
 int rollChestGems(ChestRarity rarity, [Random? random]) {
   final rng = random ?? Random();
   switch (rarity) {
     case ChestRarity.common:
-      return 10 + rng.nextInt(11);
+      return 5 + rng.nextInt(4); // 5..8 (avg 6.5)
     case ChestRarity.rare:
-      return 30 + rng.nextInt(21);
+      return 9 + rng.nextInt(4); // 9..12 (avg 10.5)
     case ChestRarity.epic:
-      return 80 + rng.nextInt(41);
+      return 14 + rng.nextInt(7); // 14..20 (avg 17.0)
     case ChestRarity.legendary:
-      return 200 + rng.nextInt(101);
+      return 25 + rng.nextInt(11); // 25..35 (avg 30.0)
   }
 }
 
-/// Выбирает редкость сундука для выполненного квеста.
+/// Выбирает редкость сундука для выполненного квеста (синхронно с functions/src/logic.ts).
 ChestRarity rollChestRarity([Random? random]) {
   final rand = (random ?? Random()).nextDouble();
-  if (rand < 0.05) return ChestRarity.legendary;
-  if (rand < 0.20) return ChestRarity.epic;
-  if (rand < 0.50) return ChestRarity.rare;
-  return ChestRarity.common;
+  if (rand < 0.65) return ChestRarity.common;
+  if (rand < 0.90) return ChestRarity.rare;
+  if (rand < 0.98) return ChestRarity.epic;
+  return ChestRarity.legendary;
 }
 
 /// Генерирует 3 ежедневных квеста (2 из общего пула + 1 по случайному типу тренировки).

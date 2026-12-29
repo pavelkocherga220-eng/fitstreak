@@ -3,8 +3,15 @@ import 'package:flutter/material.dart';
 import '../services/deep_link_service.dart';
 import 'streak_logic.dart' as logic;
 
-/// Фиксированный ID вечернего «спасательного» уведомления (Duolingo-style).
+/// Фиксированные ID умных напоминаний (ADR 0006):
+/// - 700: спасение стрика в 20:00
+/// - 701: неоткрытый сундук в 18:00
+/// - 704: финальное спасение стрика в 22:00
+/// - 705: финал Сезона лиги за ~4 ч до конца (вс ~19:59 UTC)
 const int kStreakRescueNotificationId = 700;
+const int kChestReminderNotificationId = 701;
+const int kStreakRescueLateNotificationId = 704;
+const int kLeagueFinaleNotificationId = 705;
 
 /// Фиксированные ID мягких Win-back уведомлений (День 3 и День 7 бездействия).
 const int kWinBackDay3NotificationId = 702;
@@ -36,10 +43,15 @@ class PlannedNotification {
   });
 }
 
-/// Строит детерминированный план уведомлений:
-/// - ежедневные пользовательские напоминания (id = 0, 1, ..., до 20 штук)
-/// - одно вечернее спасательное уведомление (id = [kStreakRescueNotificationId])
-/// - при [enableWinBack] == true: 2 мягких Win-back пуша на День 3 и День 7 бездействия
+/// Строит детерминированный план умных уведомлений (ADR 0006):
+/// - ежедневные пользовательские напоминания (id = 0..19)
+/// - 18:00 напоминание о неоткрытом сундуке (id = [kChestReminderNotificationId])
+/// - 20:00 / 22:00 спасение стрика (id = 700 / 704)
+/// - финал Сезона лиги за ~4 ч до UTC 23:59 (id = [kLeagueFinaleNotificationId])
+/// - мягкие Win-back пуши на День 3 и День 7 бездействия
+///
+/// В дни отдыха (когда [plannedWorkouts] непустой и текущий день недели не входит в него)
+/// соблюдается тишина — кроме риска потерять активный дневной стрик при 0 заморозок.
 List<PlannedNotification> buildNotificationPlan({
   required DateTime now,
   required List<TimeOfDay> dailyTimes,
@@ -48,52 +60,77 @@ List<PlannedNotification> buildNotificationPlan({
   required int streakCount,
   required bool enableEveningRescue,
   bool enableWinBack = false,
+  int streakFreezes = 0,
+  bool isWeeklyStreak = false,
+  Map<int, String> plannedWorkouts = const {},
+  bool hasUnclaimedChest = false,
+  int weeklyXp = 0,
 }) {
   final plan = <PlannedNotification>[];
+  final todayWeekdayIdx = (now.weekday - 1).clamp(0, 6);
+  final isRestDay = plannedWorkouts.isNotEmpty &&
+      !plannedWorkouts.containsKey(todayWeekdayIdx);
+  final dailyStreakAtRisk = !isWeeklyStreak && streakCount > 0 && streakFreezes <= 0;
+  final suppressForRestDay = isRestDay && !dailyStreakAtRisk;
 
-  const reminderTitle = '🔥 FitStreak';
+  const reminderTitle = 'FitStreak';
   final reminderBody = isEn
       ? "Don't forget your workout! Your streak awaits."
       : 'Не забудь про тренировку! Твой стрик ждёт.';
 
-  final limit = dailyTimes.length < 20 ? dailyTimes.length : 20;
-  for (var i = 0; i < limit; i++) {
-    final time = dailyTimes[i];
-    final scheduledAt = logic.nextReminderDate(
-      now,
-      time.hour,
-      time.minute,
-      skipToday: skipToday,
-    );
-    plan.add(
-      PlannedNotification(
-        id: i,
-        scheduledAt: scheduledAt,
-        title: reminderTitle,
-        body: reminderBody,
-        bigText: reminderBody,
-        repeatsDaily: true,
-        isRescue: false,
-        payload: kPayloadDailyLesson,
-      ),
-    );
+  if (!suppressForRestDay) {
+    final limit = dailyTimes.length < 20 ? dailyTimes.length : 20;
+    for (var i = 0; i < limit; i++) {
+      final time = dailyTimes[i];
+      final scheduledAt = logic.nextReminderDate(
+        now,
+        time.hour,
+        time.minute,
+        skipToday: skipToday,
+      );
+      plan.add(
+        PlannedNotification(
+          id: i,
+          scheduledAt: scheduledAt,
+          title: reminderTitle,
+          body: reminderBody,
+          bigText: reminderBody,
+          repeatsDaily: true,
+          isRescue: false,
+          payload: kPayloadDailyLesson,
+        ),
+      );
+    }
   }
 
-  if (enableEveningRescue) {
-    final today2100 = DateTime(now.year, now.month, now.day, 21, 0);
-    final today2230 = DateTime(now.year, now.month, now.day, 22, 30);
-    final tomorrow2100 = DateTime(now.year, now.month, now.day + 1, 21, 0);
-
-    final DateTime rescueAt;
-    if (skipToday) {
-      rescueAt = tomorrow2100;
-    } else if (now.isBefore(today2100)) {
-      rescueAt = today2100;
-    } else if (now.isBefore(today2230)) {
-      rescueAt = today2230;
-    } else {
-      rescueAt = tomorrow2100;
+  // 18:00 — напоминание об открытии выполненного сундука
+  if (hasUnclaimedChest && !suppressForRestDay) {
+    final today1800 = DateTime(now.year, now.month, now.day, 18, 0);
+    if (now.isBefore(today1800)) {
+      final title = isEn ? 'Unclaimed chest waiting' : 'Ждёт неоткрытый сундук';
+      final body = isEn
+          ? 'Open today\'s quest chest to claim your crystals and XP.'
+          : 'Открой сундук квеста дня, чтобы забрать кристаллы и XP.';
+      plan.add(
+        PlannedNotification(
+          id: kChestReminderNotificationId,
+          scheduledAt: today1800,
+          title: title,
+          body: body,
+          bigText: body,
+          repeatsDaily: false,
+          isRescue: false,
+          payload: kPayloadGoals,
+        ),
+      );
     }
+  }
+
+  // 20:00 / 22:00 — спасение стрика
+  if (enableEveningRescue && !suppressForRestDay) {
+    final today2000 = DateTime(now.year, now.month, now.day, 20, 0);
+    final today2200 = DateTime(now.year, now.month, now.day, 22, 0);
+    final tomorrow2000 = DateTime(now.year, now.month, now.day + 1, 20, 0);
 
     final String rescueTitle;
     final String rescueBody;
@@ -101,46 +138,130 @@ List<PlannedNotification> buildNotificationPlan({
 
     if (streakCount > 0) {
       if (isEn) {
-        rescueTitle = '🔥 Save your $streakCount-day streak!';
+        rescueTitle = 'Save your $streakCount-day streak!';
         rescueBody =
             'Only a short window left today — do a quick 2-min workout!';
         rescueBigText =
-            "🔥 Your $streakCount-day streak is about to break! Take just 2 minutes right now to protect your progress and close today's goal.";
+            "Your $streakCount-day streak is about to break! Take just 2 minutes right now to protect your progress and close today's goal.";
       } else {
-        rescueTitle = '🔥 Спаси стрик ($streakCount дн.)!';
+        rescueTitle = 'Спаси стрик ($streakCount дн.)!';
         rescueBody =
             'До конца дня осталось мало времени — сделай 2-минутную зарядку!';
         rescueBigText =
-            '🔥 Твой стрик $streakCount дн. под угрозой! Удели всего 2 минуты разминке прямо сейчас, чтобы сохранить серию и не потерять прогресс.';
+            'Твой стрик $streakCount дн. под угрозой! Удели всего 2 минуты разминке прямо сейчас, чтобы сохранить серию и не потерять прогресс.';
       }
     } else {
       if (isEn) {
-        rescueTitle = '⚡ Start your streak today!';
+        rescueTitle = 'Start your streak today!';
         rescueBody =
             'Just 2 minutes to kick off Day 1 — you still have time!';
         rescueBigText =
-            "⚡ Midnight isn't here yet! Pick any 2-minute quick routine and lock in Day 1 of your streak tonight.";
+            "Midnight isn't here yet! Pick any 2-minute quick routine and lock in Day 1 of your streak tonight.";
       } else {
-        rescueTitle = '⚡ Начни серию сегодня!';
+        rescueTitle = 'Начни серию сегодня!';
         rescueBody =
             'Всего 2 минуты до первого дня стрика — ещё успеваешь!';
         rescueBigText =
-            '⚡ До полуночи ещё есть время! Открой любую короткую разминку на 2 минуты и запусти свой стрик уже сегодня.';
+            'До полуночи ещё есть время! Открой любую короткую разминку на 2 минуты и запусти свой стрик уже сегодня.';
       }
     }
 
-    plan.add(
-      PlannedNotification(
-        id: kStreakRescueNotificationId,
-        scheduledAt: rescueAt,
-        title: rescueTitle,
-        body: rescueBody,
-        bigText: rescueBigText,
-        repeatsDaily: false,
-        isRescue: true,
-        payload: kPayloadRescue2Min,
-      ),
+    if (skipToday) {
+      plan.add(
+        PlannedNotification(
+          id: kStreakRescueNotificationId,
+          scheduledAt: tomorrow2000,
+          title: rescueTitle,
+          body: rescueBody,
+          bigText: rescueBigText,
+          repeatsDaily: false,
+          isRescue: true,
+          payload: kPayloadRescue2Min,
+        ),
+      );
+    } else {
+      if (now.isBefore(today2000)) {
+        plan.add(
+          PlannedNotification(
+            id: kStreakRescueNotificationId,
+            scheduledAt: today2000,
+            title: rescueTitle,
+            body: rescueBody,
+            bigText: rescueBigText,
+            repeatsDaily: false,
+            isRescue: true,
+            payload: kPayloadRescue2Min,
+          ),
+        );
+      }
+      if (now.isBefore(today2200)) {
+        final lateTitle = streakCount > 0
+            ? (isEn
+                  ? 'Last chance: $streakCount-day streak!'
+                  : 'Последний шанс: стрик $streakCount дн.!')
+            : rescueTitle;
+        plan.add(
+          PlannedNotification(
+            id: kStreakRescueLateNotificationId,
+            scheduledAt: today2200,
+            title: lateTitle,
+            body: rescueBody,
+            bigText: rescueBigText,
+            repeatsDaily: false,
+            isRescue: true,
+            payload: kPayloadRescue2Min,
+          ),
+        );
+      }
+      if (!now.isBefore(today2200)) {
+        plan.add(
+          PlannedNotification(
+            id: kStreakRescueNotificationId,
+            scheduledAt: tomorrow2000,
+            title: rescueTitle,
+            body: rescueBody,
+            bigText: rescueBigText,
+            repeatsDaily: false,
+            isRescue: true,
+            payload: kPayloadRescue2Min,
+          ),
+        );
+      }
+    }
+  }
+
+  // Финал Сезона лиги за ~4 ч до окончания UTC-недели (вс 19:59 UTC) при weeklyXp > 0
+  if (weeklyXp > 0) {
+    final nowUtc = now.toUtc();
+    final daysUntilSunday = DateTime.sunday - nowUtc.weekday;
+    final finaleUtc = DateTime.utc(
+      nowUtc.year,
+      nowUtc.month,
+      nowUtc.day + daysUntilSunday,
+      19,
+      59,
     );
+    if (nowUtc.isBefore(finaleUtc)) {
+      final finaleScheduled = now.isUtc ? finaleUtc : finaleUtc.toLocal();
+      final title = isEn
+          ? 'League season ends in ~4 hours'
+          : 'Финал сезона лиги через ~4 часа';
+      final body = isEn
+          ? 'Hold your rank and earn bonus crystals before Sunday closes.'
+          : 'Удержи место в таблице и забери призовые кристаллы до конца недели.';
+      plan.add(
+        PlannedNotification(
+          id: kLeagueFinaleNotificationId,
+          scheduledAt: finaleScheduled,
+          title: title,
+          body: body,
+          bigText: body,
+          repeatsDaily: false,
+          isRescue: false,
+          payload: kPayloadLeague,
+        ),
+      );
+    }
   }
 
   if (enableWinBack) {

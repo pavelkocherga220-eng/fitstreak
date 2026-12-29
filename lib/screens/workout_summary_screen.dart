@@ -34,7 +34,7 @@ class WorkoutSummaryScreen extends ConsumerWidget {
     final clampedSeconds =
         durationSeconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
     final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
-    final estimatedXp = state.hasXpBoost ? baseXp * 2 : baseXp;
+    final estimatedXp = state.isXpBoostActive(DateTime.now()) ? baseXp * 2 : baseXp;
     final isWeekly = state.isWeeklyStreak;
     final int nextStreak;
     if (isWeekly) {

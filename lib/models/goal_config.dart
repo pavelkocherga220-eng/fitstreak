@@ -64,7 +64,7 @@ class GoalConfig {
       weeklyMinutesTarget:
           (weeklyMinutesTarget ?? this.weeklyMinutesTarget).clamp(20, 300),
       dailyStreakTarget:
-          (dailyStreakTarget ?? this.dailyStreakTarget).clamp(7, 60),
+          (dailyStreakTarget ?? this.dailyStreakTarget).clamp(3, 100),
       claimedWeeklyKeys: _capRecentKeys(
         claimedWeeklyKeys ?? this.claimedWeeklyKeys,
         maxClaimedWeeklyKeys,
@@ -113,7 +113,7 @@ class GoalConfig {
           ((json['weekly_minutes_target'] as num?)?.toInt() ?? 60)
               .clamp(20, 300),
       dailyStreakTarget:
-          ((json['daily_streak_target'] as num?)?.toInt() ?? 7).clamp(7, 60),
+          ((json['daily_streak_target'] as num?)?.toInt() ?? 7).clamp(3, 100),
       claimedWeeklyKeys: _capRecentKeys(weeklyKeys, maxClaimedWeeklyKeys),
       claimedMonthlyKeys: _capRecentKeys(monthlyKeys, maxClaimedMonthlyKeys),
       claimedDailyMilestones: dailyMilestones,

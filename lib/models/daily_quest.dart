@@ -47,12 +47,15 @@ class DailyQuest {
 
     switch (id) {
       case 'lesson':
+      case 'lesson_1':
       case 'path_lesson':
         return 'Complete 1 lesson on the Path';
       case 'no_skip':
+      case 'lesson_clean':
       case 'clean_lesson':
         return 'Finish a lesson without skipping exercises';
       case 'morning':
+      case 'early':
         return 'Complete a morning workout (before 12:00)';
       case 'night':
       case 'evening':
@@ -66,6 +69,9 @@ class DailyQuest {
       case 'duration_15':
       case 'min_15':
         return 'Train for at least 15 minutes today';
+      case 'duration_30':
+      case 'min_30':
+        return 'Train for at least 30 minutes today';
       case 'two_workouts':
       case 'double':
         return 'Complete 2 workouts today';
@@ -86,6 +92,7 @@ class DailyQuest {
       return 'Complete an evening workout (after 20:00)';
     }
     if (lower.contains('2 трениров')) return 'Complete 2 workouts today';
+    if (lower.contains('30 мин')) return 'Train for at least 30 minutes today';
     if (lower.contains('15 мин')) return 'Train for at least 15 minutes today';
     if (lower.contains('10 мин')) return 'Train for at least 10 minutes today';
     if (lower.contains('5 мин')) return 'Train for at least 5 minutes today';

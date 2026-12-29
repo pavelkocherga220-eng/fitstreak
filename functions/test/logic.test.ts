@@ -181,7 +181,7 @@ test("resolveRepairStreak blocks forged streaks and expired 48h windows", () => 
     serverLostStreak: 15,
     streakLostAtIso: "2026-12-14T15:00:00.000Z",
     now,
-    crystals: 350,
+    crystals: 650,
     currentStreak: 1,
     maxStreak: 15,
   });
@@ -235,8 +235,9 @@ test("computeLeagueTransitions promotes top-5 and demotes bottom-5 cleanly", () 
   const transitions = computeLeagueTransitions(1, members); // silver
   assert.equal(transitions[0].outcome, "promoted");
   assert.equal(transitions[0].newDivision, "gold");
-  assert.equal(transitions[0].rewardCrystals, 150);
-  assert.equal(transitions[2].rewardCrystals, 50);
+  assert.equal(transitions[0].rewardCrystals, 100);
+  assert.equal(transitions[1].rewardCrystals, 60);
+  assert.equal(transitions[2].rewardCrystals, 30);
   assert.equal(transitions[4].outcome, "promoted");
   assert.equal(transitions[5].outcome, "stayed");
   assert.equal(transitions[7].outcome, "demoted");
