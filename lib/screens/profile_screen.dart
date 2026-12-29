@@ -14,6 +14,7 @@ import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/auth_service.dart';
+import '../services/avatar_service.dart';
 import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_navigator.dart';
@@ -21,9 +22,11 @@ import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/user_avatar.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
 import 'auth_dialogs.dart';
+import 'avatar_picker_sheet.dart';
 import 'shop_screen.dart';
 
 
@@ -132,16 +135,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       ),
     );
-  }
-
-  String _initials(String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return 'A';
-    final parts = trimmed.split(RegExp(r'\s+'));
-    if (parts.length == 1) {
-      return parts.first.substring(0, 1).toUpperCase();
-    }
-    return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
   Future<void> _openUrl(Uri url) async {
@@ -591,8 +584,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final isDark = themeMode == ThemeMode.dark;
     final billingEnabled = ref.watch(storeConfigProvider).billingEnabled;
     final isPro = ref.watch(subscriptionProvider).isPro;
-    final avatarStyle = _avatarStyles[state.avatarIndex % _avatarStyles.length];
-    final initials = _initials(state.userName);
+    final avatarRecord = ref.watch(userAvatarProvider);
+    final currentUserInfo = ref.watch(authUserStreamProvider).valueOrNull ??
+        ref.read(authServiceProvider).currentUser;
+    final avatarUid = currentUserInfo?.uid ?? 'me';
     final division = LeagueDivision.fromId(state.leagueDivision);
 
     final loc = ref.watch(localeProvider);
@@ -625,9 +620,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _EntranceMotion(
             delayFactor: 0,
             child: _HeroAthleteCard(
+              uid: avatarUid,
               userName: state.userName,
-              initials: initials,
-              avatarStyle: avatarStyle,
+              avatarIndex: state.avatarIndex,
+              avatarB64: avatarRecord?.hasPhoto == true
+                  ? avatarRecord!.base64
+                  : null,
+              avatarMime: avatarRecord?.hasPhoto == true
+                  ? avatarRecord!.mime
+                  : null,
+              avatarUpdatedAt: avatarRecord?.updatedAt,
               level: notifier.level,
               currentLevelXp: notifier.currentLevelXp,
               requiredLevelXp: notifier.requiredLevelXp,
@@ -1316,22 +1318,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       child: Row(
                         children: [
-                          currentUser.photoUrl != null &&
-                                  currentUser.photoUrl!.isNotEmpty
-                              ? CircleAvatar(
-                                  radius: 18,
-                                  backgroundImage:
-                                      NetworkImage(currentUser.photoUrl!),
-                                )
-                              : CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: c.surfaceElevated,
-                                  child: Icon(
-                                    Icons.person_rounded,
-                                    size: 18,
-                                    color: c.textSecondary,
-                                  ),
-                                ),
+                          UserAvatar(
+                            uid: currentUser.uid,
+                            displayName: currentUser.displayName ??
+                                state.userName,
+                            avatarIndex: state.avatarIndex,
+                            avatarB64: avatarRecord?.hasPhoto == true
+                                ? avatarRecord!.base64
+                                : null,
+                            avatarMime: avatarRecord?.hasPhoto == true
+                                ? avatarRecord!.mime
+                                : null,
+                            avatarUpdatedAt: avatarRecord?.updatedAt,
+                            showPresetEmblem: true,
+                            size: 36,
+                          ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(

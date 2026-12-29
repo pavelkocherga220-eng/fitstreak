@@ -5,6 +5,7 @@ import '../l10n/app_strings.dart';
 import '../logic/league_engine.dart';
 import '../models/league_division.dart';
 import '../theme/app_theme.dart';
+import 'user_avatar.dart';
 
 /// Металлический SVG-щит дивизиона с fallback-иконкой на случай отсутствия ассета.
 class LeagueDivisionShield extends StatelessWidget {
@@ -36,75 +37,6 @@ class LeagueDivisionShield extends StatelessWidget {
           color: division.displayColor(isDark: isDark),
         ),
       ),
-    );
-  }
-}
-
-/// Компактный аватар участника лиги (поддерживает локальное скрытие фото).
-class LeagueMemberAvatar extends StatelessWidget {
-  final String displayName;
-  final bool isMe;
-  final bool photoHidden;
-  final Color? accentColor;
-  final double size;
-
-  const LeagueMemberAvatar({
-    super.key,
-    required this.displayName,
-    required this.isMe,
-    required this.photoHidden,
-    this.accentColor,
-    this.size = 36,
-  });
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'A';
-    if (parts.length == 1) {
-      return parts.first
-          .substring(0, parts.first.length >= 2 ? 2 : 1)
-          .toUpperCase();
-    }
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    final bg = photoHidden
-        ? c.surfaceElevated
-        : (isMe
-            ? c.primary
-            : (accentColor != null
-                ? accentColor!.withValues(alpha: 0.16)
-                : c.surfaceElevated));
-    final fg = isMe ? Colors.white : (accentColor ?? c.textPrimary);
-
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: bg,
-        shape: BoxShape.circle,
-        border: accentColor != null
-            ? Border.all(color: accentColor!.withValues(alpha: 0.5), width: 1.4)
-            : Border.all(color: c.border, width: 0.8),
-      ),
-      child: photoHidden
-          ? Icon(
-              Icons.person_rounded,
-              size: size * 0.55,
-              color: c.textMuted,
-            )
-          : Text(
-              _initials(displayName),
-              style: TextStyle(
-                color: fg,
-                fontWeight: FontWeight.w800,
-                fontSize: size * 0.34,
-              ),
-            ),
     );
   }
 }
@@ -232,11 +164,17 @@ class _PodiumColumn extends StatelessWidget {
               else
                 const SizedBox(height: 12),
               const SizedBox(height: 4),
-              LeagueMemberAvatar(
+              UserAvatar(
+                uid: member.uid,
                 displayName: displayName,
+                avatarIndex: member.avatarIndex,
+                avatarB64: member.avatarB64,
+                avatarMime: member.avatarMime,
+                avatarUpdatedAt: member.avatarUpdatedAt,
                 isMe: member.isMe,
                 photoHidden: photoHidden,
                 accentColor: accent,
+                borderWidth: 1.4,
                 size: rank == 1 ? 48 : 40,
               ),
               const SizedBox(height: 6),

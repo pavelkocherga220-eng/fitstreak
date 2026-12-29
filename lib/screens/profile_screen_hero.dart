@@ -1,26 +1,12 @@
 part of 'profile_screen.dart';
 
-class _AvatarStyle {
-  final Color accent;
-  final IconData? emblem;
-  final bool isHex;
-
-  const _AvatarStyle({required this.accent, this.emblem, this.isHex = false});
-}
-
-const _avatarStyles = [
-  _AvatarStyle(accent: AppColors.primary),
-  _AvatarStyle(accent: AppColors.success),
-  _AvatarStyle(accent: Color(0xFF94A3B8)),
-  _AvatarStyle(accent: AppColors.primary, isHex: true),
-  _AvatarStyle(accent: Color(0xFF38BDF8), emblem: Icons.shield_outlined),
-  _AvatarStyle(accent: AppColors.warning, emblem: Icons.bolt_rounded),
-];
-
 class _HeroAthleteCard extends StatelessWidget {
+  final String uid;
   final String userName;
-  final String initials;
-  final _AvatarStyle avatarStyle;
+  final int avatarIndex;
+  final String? avatarB64;
+  final String? avatarMime;
+  final DateTime? avatarUpdatedAt;
   final int level;
   final int currentLevelXp;
   final int requiredLevelXp;
@@ -34,9 +20,12 @@ class _HeroAthleteCard extends StatelessWidget {
   final VoidCallback onTapPro;
 
   const _HeroAthleteCard({
+    required this.uid,
     required this.userName,
-    required this.initials,
-    required this.avatarStyle,
+    required this.avatarIndex,
+    this.avatarB64,
+    this.avatarMime,
+    this.avatarUpdatedAt,
     required this.level,
     required this.currentLevelXp,
     required this.requiredLevelXp,
@@ -86,8 +75,12 @@ class _HeroAthleteCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _XpAvatarRing(
-                  initials: initials,
-                  avatarStyle: avatarStyle,
+                  uid: uid,
+                  userName: userName,
+                  avatarIndex: avatarIndex,
+                  avatarB64: avatarB64,
+                  avatarMime: avatarMime,
+                  avatarUpdatedAt: avatarUpdatedAt,
                   level: level,
                   progress: clampedProgress,
                   onTap: onTapAvatar,
@@ -238,15 +231,23 @@ class _HeroAthleteCard extends StatelessWidget {
 }
 
 class _XpAvatarRing extends StatelessWidget {
-  final String initials;
-  final _AvatarStyle avatarStyle;
+  final String uid;
+  final String userName;
+  final int avatarIndex;
+  final String? avatarB64;
+  final String? avatarMime;
+  final DateTime? avatarUpdatedAt;
   final int level;
   final double progress;
   final VoidCallback onTap;
 
   const _XpAvatarRing({
-    required this.initials,
-    required this.avatarStyle,
+    required this.uid,
+    required this.userName,
+    required this.avatarIndex,
+    this.avatarB64,
+    this.avatarMime,
+    this.avatarUpdatedAt,
     required this.level,
     required this.progress,
     required this.onTap,
@@ -287,32 +288,17 @@ class _XpAvatarRing extends StatelessWidget {
                   );
                 },
                 child: Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isDark ? c.surfaceElevated : c.bg,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: avatarStyle.accent.withValues(alpha: 0.55),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: avatarStyle.emblem != null
-                        ? Icon(
-                            avatarStyle.emblem,
-                            size: 28,
-                            color: avatarStyle.accent,
-                          )
-                        : Text(
-                            initials,
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              color: c.textPrimary,
-                            ),
-                          ),
+                  child: UserAvatar(
+                    uid: uid,
+                    displayName: userName,
+                    avatarIndex: avatarIndex,
+                    avatarB64: avatarB64,
+                    avatarMime: avatarMime,
+                    avatarUpdatedAt: avatarUpdatedAt,
+                    showPresetEmblem: true,
+                    useTwoCharInitials: true,
+                    borderWidth: 1.5,
+                    size: 64,
                   ),
                 ),
               ),

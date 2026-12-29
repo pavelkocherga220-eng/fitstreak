@@ -20,6 +20,7 @@ import '../models/streak_state.dart';
 import '../models/user_profile.dart';
 import '../models/workout_session.dart';
 import '../services/analytics_service.dart';
+import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
 import '../services/notification_service.dart';
@@ -437,7 +438,12 @@ class StreakNotifier extends Notifier<StreakState> {
 
   Future<void> _pushToCloud() async {
     if (_loadFailed) return;
-    await StreakCloudSync.pushToCloud(state: state, repo: _repo);
+    final avatarRecord = ref.read(userAvatarProvider);
+    await StreakCloudSync.pushToCloud(
+      state: state,
+      repo: _repo,
+      avatarRecord: avatarRecord,
+    );
   }
 
   /// Возвращает true, если локальные данные принадлежали другому аккаунту
@@ -452,6 +458,17 @@ class StreakNotifier extends Notifier<StreakState> {
       onCheckWeekReset: _checkWeekReset,
       onPersistLocal: () => saveAll(cloud: false),
       onPushCloud: _pushToCloud,
+      onCloudAvatarData: ({
+        required String uid,
+        String? cloudB64,
+        String? cloudMime,
+        DateTime? cloudUpdatedAt,
+      }) => ref.read(userAvatarProvider.notifier).reconcileWithCloud(
+        uid: uid,
+        cloudB64: cloudB64,
+        cloudMime: cloudMime,
+        cloudUpdatedAt: cloudUpdatedAt,
+      ),
     );
   }
 
