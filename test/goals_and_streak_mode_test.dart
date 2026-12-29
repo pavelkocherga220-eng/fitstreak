@@ -12,6 +12,8 @@ import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/goals_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 
 class _SeededStreakNotifier extends StreakNotifier {
@@ -207,12 +209,24 @@ void main() {
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('fitstreak_goals_test_');
       Hive.init(tempDir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
     });
 
     tearDown(() async {
+      await pumpEventQueue();
+      StorageService.resetInstanceForTesting();
       await Hive.close();
       if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
+        for (var i = 0; i < 5; i++) {
+          try {
+            tempDir.deleteSync(recursive: true);
+            break;
+          } on PathAccessException {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+        }
       }
     });
 

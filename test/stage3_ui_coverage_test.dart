@@ -19,6 +19,8 @@ import 'package:fitstreak/screens/main_shell.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
 import 'package:fitstreak/screens/quests_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/chest_opening_dialog.dart';
 import 'package:fitstreak/widgets/workout_heatmap.dart';
@@ -121,14 +123,18 @@ void main() {
   setUpAll(() async {
     hiveDir = await Directory.systemTemp.createTemp('fitstreak_stage3_ui_');
     Hive.init(hiveDir.path);
+    StorageService.setInstanceForTesting(
+      StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+    );
     await StorageService.open();
   });
 
   setUp(() async {
-    await Hive.box<dynamic>(StorageService.boxName).clear();
+    await Hive.box<dynamic>(StorageService.secureBoxName).clear();
   });
 
   tearDownAll(() async {
+    StorageService.resetInstanceForTesting();
     await Hive.close();
     if (await hiveDir.exists()) {
       await hiveDir.delete(recursive: true);

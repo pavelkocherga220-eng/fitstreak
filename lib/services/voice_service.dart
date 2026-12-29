@@ -36,7 +36,7 @@ class VoiceService {
   Future<void> load() async {
     if (_loaded) return;
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       _enabled = (box.get(_key) as bool?) ?? true;
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'VoiceService.load');
@@ -48,7 +48,7 @@ class VoiceService {
     _enabled = value;
     if (!value) await stop();
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put(_key, value);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'VoiceService.setEnabled');

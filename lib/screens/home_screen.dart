@@ -21,6 +21,7 @@ import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/active_workout_panel.dart';
+import '../widgets/storage_failure_banner.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/widget_ui.dart';
@@ -435,65 +436,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     );
   }
 
-  Widget _buildLoadFailedBanner() {
-    final s = AppStrings.of(context);
-    final c = context.appColors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: AppCard(
-        borderColor: c.danger,
-        backgroundColor: c.danger.withValues(alpha: 0.1),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              s.t(
-                'Не удалось прочитать сохранённые данные',
-                'Failed to read saved data',
-              ),
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              s.t(
-                'Скопируйте резервную копию и восстановите её через импорт в профиле.',
-                'Copy your backup and restore it via Import in Profile.',
-              ),
-              style: TextStyle(color: c.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              icon: const Icon(Icons.copy_rounded, size: 18),
-              label: Text(s.t('Скопировать бэкап', 'Copy backup')),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                final json = await ref
-                    .read(streakProvider.notifier)
-                    .readBackupJson();
-                if (json == null) {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(s.t('Бэкап не найден', 'Backup not found')),
-                    ),
-                  );
-                  return;
-                }
-                await Clipboard.setData(ClipboardData(text: json));
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(s.t('Бэкап скопирован', 'Backup copied')),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildLoadFailedBanner() => const StorageFailureBanner();
 
   Future<void> _launchQuickTwoMinute() async {
     try {

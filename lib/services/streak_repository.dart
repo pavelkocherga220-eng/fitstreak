@@ -18,7 +18,7 @@ class StreakRepository {
   final Future<Box<dynamic>> Function() _openBox;
 
   StreakRepository({Future<Box<dynamic>> Function()? openBox})
-      : _openBox = openBox ?? StorageService.open;
+      : _openBox = openBox ?? StorageService.openSecureBox;
 
   Future<dynamic> readRawState() async {
     final box = await _openBox();

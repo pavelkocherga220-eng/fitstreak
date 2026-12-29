@@ -24,7 +24,7 @@ class LocaleNotifier extends Notifier<Locale?> {
 
   Future<void> _load() async {
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       if (_disposed || _userOverrode) return;
       final code = box.get(_localeKey) as String?;
       if (code == 'ru' || code == 'en') {
@@ -43,7 +43,7 @@ class LocaleNotifier extends Notifier<Locale?> {
       return;
     }
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       if (state == null) {
         await box.delete(_localeKey);
       } else {

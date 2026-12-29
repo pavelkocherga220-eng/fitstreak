@@ -9,7 +9,8 @@
         android:label="FitStreak"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
         <!-- 1. Кастомный виджет рабочего стола -->
         <receiver

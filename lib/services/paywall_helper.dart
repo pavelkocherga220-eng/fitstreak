@@ -22,7 +22,7 @@ Future<void> maybeShowPostFirstWorkoutPaywall(
   if (ref.read(streakProvider).totalWorkoutsCompleted < 1) return;
 
   try {
-    final box = await StorageService.open();
+    final box = await StorageService.openPrefsBox();
     final alreadyShown =
         (box.get(_kIntroPaywallShownV1Key, defaultValue: false) as bool?) ==
             true ||

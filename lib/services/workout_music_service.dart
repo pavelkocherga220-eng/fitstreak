@@ -135,7 +135,7 @@ class MusicEnabledNotifier extends StateNotifier<bool> {
       return;
     }
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       final saved = box.get(_storageKey) as bool?;
       if (saved != null) {
         state = saved;
@@ -151,7 +151,7 @@ class MusicEnabledNotifier extends StateNotifier<bool> {
     state = enabled;
     await WorkoutMusicService.instance.setEnabled(enabled);
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put(_storageKey, enabled);
     } catch (e, stack) {
       ErrorReporter.record(
