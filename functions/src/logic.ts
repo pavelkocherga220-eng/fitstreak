@@ -549,3 +549,17 @@ export function computeLeagueTransitions(
 
   return out;
 }
+
+export const RUSTORE_API_HOST = "public-api-m.rustore.ru";
+
+export function buildRuStoreVerificationUrl(
+  packageName: string,
+  productId: string,
+  purchaseToken: string
+): string {
+  const isLifetime = productId === "fitstreak_pro_lifetime";
+  if (isLifetime) {
+    return `https://${RUSTORE_API_HOST}/public/payment/app/${packageName}/product/${encodeURIComponent(productId)}/purchase/${encodeURIComponent(purchaseToken)}`;
+  }
+  return `https://${RUSTORE_API_HOST}/public/v4/subscription/${packageName}/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`;
+}

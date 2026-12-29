@@ -12,6 +12,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
 import 'config/legal_config.dart';
+import 'config/store_config.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
 import 'models/user_profile.dart';
@@ -20,6 +21,7 @@ import 'providers/theme_provider.dart';
 import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/app_check_service.dart';
 import 'services/notification_service.dart';
 import 'services/remote_config_service.dart';
 import 'services/storage_service.dart';
@@ -108,10 +110,13 @@ void main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode
-            ? AndroidProvider.debug
-            : AndroidProvider.playIntegrity,
+      await activateAppCheckIfSupported(
+        storeConfig: StoreConfig.fromEnvironment(),
+        activate: () => FirebaseAppCheck.instance.activate(
+          androidProvider: kDebugMode
+              ? AndroidProvider.debug
+              : AndroidProvider.playIntegrity,
+        ),
       );
       await RemoteConfigService.init();
     } catch (e) {

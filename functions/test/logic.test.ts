@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildRuStoreVerificationUrl,
   calendarDayDiff,
   computeLeagueTransitions,
   computeWorkoutUpdate,
@@ -366,4 +367,23 @@ test("resolveEffectiveTzOffset blocks >60m jumps within 24h and isValidRevenueCa
   assert.equal(isValidRevenueCatUid("$RCAnonymousID:abc"), false);
   assert.equal(isValidRevenueCatUid("bad/uid"), false);
   assert.equal(isValidRevenueCatUid("firebase_uid_123"), true);
+});
+
+test("buildRuStoreVerificationUrl uses public-api-m.rustore.ru host for v4 and lifetime", () => {
+  assert.equal(
+    buildRuStoreVerificationUrl(
+      "com.fitstreak.app",
+      "fitstreak_pro_yearly",
+      "tok/123"
+    ),
+    "https://public-api-m.rustore.ru/public/v4/subscription/com.fitstreak.app/fitstreak_pro_yearly/tok%2F123"
+  );
+  assert.equal(
+    buildRuStoreVerificationUrl(
+      "com.fitstreak.app",
+      "fitstreak_pro_lifetime",
+      "life tok"
+    ),
+    "https://public-api-m.rustore.ru/public/payment/app/com.fitstreak.app/product/fitstreak_pro_lifetime/purchase/life%20tok"
+  );
 });

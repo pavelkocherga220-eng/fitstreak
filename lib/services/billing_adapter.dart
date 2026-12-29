@@ -138,10 +138,11 @@ abstract class BillingAdapter {
 
 final billingAdapterProvider = Provider<BillingAdapter?>((ref) {
   if (kIsWeb) return null;
-  if (StoreConfig.isGooglePlay) {
+  final storeConfig = ref.watch(storeConfigProvider);
+  if (storeConfig.isGooglePlay) {
     return RevenueCatBillingAdapter();
   }
-  if (StoreConfig.isRuStore) {
+  if (storeConfig.isRuStore) {
     return RuStoreBillingAdapter();
   }
   return null;
