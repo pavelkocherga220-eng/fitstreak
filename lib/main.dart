@@ -16,6 +16,7 @@ import 'config/store_config.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_theme.dart';
 import 'models/user_profile.dart';
+import 'providers/auth_provider.dart';
 import 'providers/streak_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/disclaimer_screen.dart';
@@ -209,7 +210,10 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       final subNotifier = ref.read(subscriptionProvider.notifier);
       await subNotifier.init();
       if (!kIsWeb && Firebase.apps.isNotEmpty) {
-        await subNotifier.syncUser(FirebaseAuth.instance.currentUser?.uid);
+        final guest = await ref.read(authServiceProvider).ensureGuestProfile();
+        await subNotifier.syncUser(
+          guest?.uid ?? FirebaseAuth.instance.currentUser?.uid,
+        );
       }
     });
     if (!kIsWeb && Firebase.apps.isNotEmpty) {
@@ -311,6 +315,13 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       final activeLang =
           next?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
       VoiceService.instance.setLanguageCode(activeLang);
+    });
+    ref.listen<int>(onboardingResetSignalProvider, (_, _) {
+      if (!mounted) return;
+      setState(() {
+        _onboardingCompleted = false;
+        _autoStartIntro = false;
+      });
     });
     final themeMode = ref.watch(themeModeProvider);
     final selectedIndex = themeMode == ThemeMode.light ? 1 : 0;

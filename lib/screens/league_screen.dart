@@ -1,13 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/league_division.dart';
+import '../providers/auth_provider.dart';
 import '../providers/streak_provider.dart';
-import '../services/auth_service.dart';
 import '../services/error_reporter.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
@@ -27,19 +26,10 @@ class LeagueScreen extends ConsumerStatefulWidget {
 }
 
 class _LeagueScreenState extends ConsumerState<LeagueScreen> {
-  late final Stream<User?> _userStream;
   Stream<QuerySnapshot>? _leaderboardStream;
   String? _cachedDivision;
   Object? _lastReportedError;
   bool _signingIn = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _userStream = Firebase.apps.isNotEmpty
-        ? AuthService().userStream
-        : Stream<User?>.value(null);
-  }
 
   Stream<QuerySnapshot> _streamForDivision(String division) {
     if (_leaderboardStream == null || _cachedDivision != division) {
@@ -80,13 +70,14 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
 
   Future<void> _signInWithGoogle() async {
     if (_signingIn) return;
+    if (!ref.read(storeConfigProvider).isGooglePlay) return;
     setState(() => _signingIn = true);
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final creds = await AuthService().signInWithGoogle();
+      final res = await ref.read(authServiceProvider).signInWithGoogle();
       if (!mounted) return;
-      if (creds == null) {
+      if (!res.isSuccess) {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
@@ -268,15 +259,15 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
             ),
           ),
 
-          // Список лидеров или приглашение войти через Google
+          // Список лидеров или приглашение войти в лигу
           Expanded(
-            child: StreamBuilder<User?>(
-              stream: _userStream,
-              initialData: Firebase.apps.isNotEmpty
-                  ? FirebaseAuth.instance.currentUser
-                  : null,
-              builder: (context, authSnap) {
-                final currentUser = authSnap.data;
+            child: Builder(
+              builder: (context) {
+                final storeConfig = ref.watch(storeConfigProvider);
+                final authService = ref.watch(authServiceProvider);
+                final authAsync = ref.watch(authUserStreamProvider);
+                final currentUser =
+                    authAsync.valueOrNull ?? authService.currentUser;
                 if (currentUser == null) {
                   final isDark = context.isDarkTheme;
                   return Center(
@@ -372,10 +363,15 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              s.t(
-                                'Войдите через Google, чтобы копить XP недели, соревноваться с другими атлетами и подниматься в Алмазную лигу.',
-                                'Sign in with Google to earn weekly XP, compete with other athletes, and climb to Diamond League.',
-                              ),
+                              storeConfig.isGooglePlay
+                                  ? s.t(
+                                      'Войдите через Google, чтобы копить XP недели, соревноваться с другими атлетами и подниматься в Алмазную лигу.',
+                                      'Sign in with Google to earn weekly XP, compete with other athletes, and climb to Diamond League.',
+                                    )
+                                  : s.t(
+                                      'Создайте гостевой профиль, чтобы копить XP недели, соревноваться с другими атлетами и подниматься в Алмазную лигу.',
+                                      'Start a guest profile to earn weekly XP, compete with other athletes, and climb to Diamond League.',
+                                    ),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: c.textSecondary,
@@ -384,16 +380,41 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                               ),
                             ),
                             const SizedBox(height: 20),
-                            Tactile3DButton(
-                              onPressed: _signingIn ? null : _signInWithGoogle,
-                              isLoading: _signingIn,
-                              color: c.primary,
-                              icon: Icons.login_rounded,
-                              label: s.t(
-                                'Войти через Google',
-                                'Sign in with Google',
+                            if (storeConfig.isGooglePlay)
+                              Tactile3DButton(
+                                onPressed: _signingIn ? null : _signInWithGoogle,
+                                isLoading: _signingIn,
+                                color: c.primary,
+                                icon: Icons.login_rounded,
+                                label: s.t(
+                                  'Войти через Google',
+                                  'Sign in with Google',
+                                ),
+                              )
+                            else
+                              Tactile3DButton(
+                                onPressed: _signingIn
+                                    ? null
+                                    : () async {
+                                        setState(() => _signingIn = true);
+                                        try {
+                                          await ref
+                                              .read(authServiceProvider)
+                                              .ensureGuestProfile();
+                                        } finally {
+                                          if (mounted) {
+                                            setState(() => _signingIn = false);
+                                          }
+                                        }
+                                      },
+                                isLoading: _signingIn,
+                                color: c.primary,
+                                icon: Icons.person_outline_rounded,
+                                label: s.t(
+                                  'Продолжить как гость',
+                                  'Continue as guest',
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
