@@ -19,29 +19,13 @@ class DailyQuest {
     this.chestRarity,
   });
 
-  static String _localizeWorkoutType(String type, AppStrings s) {
-    if (!s.isEn) return type;
-    switch (type) {
-      case 'Силовая':
-        return 'Strength';
-      case 'Кардио':
-        return 'Cardio';
-      case 'Йога':
-        return 'Yoga';
-      case 'Растяжка':
-        return 'Stretch';
-      default:
-        return type;
-    }
-  }
-
   /// Возвращает локализованное название квеста по его id (с безопасным fallback на title).
   String localizedTitle(AppStrings s) {
     if (!s.isEn) return title;
 
     if (id.startsWith('type_')) {
       final rawType = id.substring(5);
-      final enType = _localizeWorkoutType(rawType, s);
+      final enType = s.workoutType(rawType);
       return 'Complete a "$enType" workout';
     }
 

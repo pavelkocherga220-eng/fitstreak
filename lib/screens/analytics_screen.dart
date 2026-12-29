@@ -7,9 +7,12 @@ import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/workout_lesson.dart';
 import '../models/workout_session.dart';
+import '../models/workout_type.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/paywall_helper.dart';
+import '../services/paywall_navigator.dart';
+import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import 'workout_player_screen.dart';
@@ -247,34 +250,54 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     return '${dt.day} $mon, $hh:$mm';
   }
 
-  String _localizeType(String type, AppStrings s) {
-    if (!s.isEn) return type;
-    switch (type) {
-      case 'Силовая':
-        return 'Strength';
-      case 'Кардио':
-        return 'Cardio';
-      case 'Йога':
-        return 'Yoga';
-      case 'Растяжка':
-        return 'Stretch';
-      default:
-        return type;
+  String _normalizeFilterKey(String raw) {
+    final known = WorkoutType.tryFromKey(raw);
+    return known != null ? known.id : raw.trim().toLowerCase();
+  }
+
+  List<({String key, String label})> _buildFilterOptions(
+    AppStrings s,
+    Set<String> customWorkoutTypes,
+    List<WorkoutSession> sessions,
+  ) {
+    final options = <({String key, String label})>[
+      (key: 'ALL', label: s.t('Все', 'All')),
+    ];
+    final seen = <String>{'ALL'};
+
+    void addRaw(String raw) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) return;
+      final key = _normalizeFilterKey(trimmed);
+      if (seen.add(key)) {
+        options.add((key: key, label: s.workoutType(trimmed)));
+      }
     }
+
+    for (final t in WorkoutType.values) {
+      addRaw(t.id);
+    }
+    for (final t in customWorkoutTypes) {
+      addRaw(t);
+    }
+    for (final session in sessions) {
+      addRaw(session.type);
+    }
+    return options;
   }
 
   IconData _iconForType(String type) {
-    final t = type.toLowerCase();
-    if (t.contains('кардио') || t.contains('cardio')) {
-      return Icons.directions_run_rounded;
+    switch (WorkoutType.tryFromKey(type)) {
+      case WorkoutType.cardio:
+        return Icons.directions_run_rounded;
+      case WorkoutType.yoga:
+        return Icons.self_improvement_rounded;
+      case WorkoutType.stretch:
+        return Icons.accessibility_new_rounded;
+      case WorkoutType.strength:
+      case null:
+        return Icons.fitness_center_rounded;
     }
-    if (t.contains('йог') || t.contains('yoga')) {
-      return Icons.self_improvement_rounded;
-    }
-    if (t.contains('растяж') || t.contains('stretch')) {
-      return Icons.accessibility_new_rounded;
-    }
-    return Icons.fitness_center_rounded;
   }
 
   Future<void> _confirmDeleteSession(WorkoutSession session) async {
@@ -341,7 +364,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
     final displayTitle = (session.title != null && session.title!.isNotEmpty)
         ? session.title!
-        : (linkedLesson?.title ?? _localizeType(session.type, s));
+        : (linkedLesson?.title ?? s.workoutType(session.type));
 
     final exIds = session.exerciseIds.isNotEmpty
         ? session.exerciseIds
@@ -390,7 +413,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         Text(
                           linkedCourse != null
                               ? '${linkedCourse.title} · ${_formatSessionDate(session.date, s)}'
-                              : '${_localizeType(session.type, s)} · ${_formatSessionDate(session.date, s)}',
+                              : '${s.workoutType(session.type)} · ${_formatSessionDate(session.date, s)}',
                           style: TextStyle(
                             color: linkedCourse != null
                                 ? c.primary
@@ -586,6 +609,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final state = ref.watch(streakProvider);
+    final hasProAccess = ref.watch(hasProAccessProvider);
     final catalog = ref.watch(courseCatalogProvider).valueOrNull;
 
     final allSessions = [...state.sessions]
@@ -608,12 +632,22 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final growthPct = _calcMinutesGrowthPercent(allSessions);
     final balance = _computeWorkloadBalance(periodSessions, catalog);
 
-    // Фильтрация ленты истории (по дню календаря + по типу)
+    final filterOptions = _buildFilterOptions(
+      s,
+      state.customWorkoutTypes,
+      allSessions,
+    );
+    final activeFilter = filterOptions.any((f) => f.key == _selectedTypeFilter)
+        ? _selectedTypeFilter
+        : 'ALL';
+
+    // Фильтрация ленты истории (по дню календаря + по нормализованному типу)
     final filteredHistory = allSessions.where((item) {
       if (_selectedDate != null && !_sameDay(item.date, _selectedDate!)) {
         return false;
       }
-      if (_selectedTypeFilter != 'ALL' && item.type != _selectedTypeFilter) {
+      if (activeFilter != 'ALL' &&
+          _normalizeFilterKey(item.type) != activeFilter) {
         return false;
       }
       return true;
@@ -625,8 +659,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       final key = _monthTitle(item.date, s);
       grouped.putIfAbsent(key, () => []).add(item);
     }
-
-    final filterTypes = ['ALL', 'Силовая', 'Кардио', 'Йога', 'Растяжка'];
 
     return Scaffold(
       backgroundColor: c.bg,
@@ -830,6 +862,60 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ),
                   style: TextStyle(color: c.textSecondary, fontSize: 12),
                 ),
+                if (!hasProAccess) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: c.surfaceElevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.lock_outline_rounded,
+                              size: 18,
+                              color: c.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                s.t(
+                                  'Детальный баланс мышц и тренды доступны в FitStreak Pro',
+                                  'Detailed muscle balance and trends are available in FitStreak Pro',
+                                ),
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: () => PaywallNavigator.open(
+                            context,
+                            ref,
+                            trigger: PaywallTrigger.advancedAnalytics,
+                          ),
+                          child: Text(
+                            s.t(
+                              'Открыть в FitStreak Pro',
+                              'Unlock in FitStreak Pro',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
                 if (periodSessions.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Builder(
@@ -885,6 +971,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   label: s.t('Кардио', 'Cardio'),
                   percent: balance['cardio'] ?? 0,
                 ),
+                ],
               ],
             ),
           ),
@@ -928,13 +1015,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final t in filterTypes) ...[
+                for (final f in filterOptions) ...[
                   _FilterChipPill(
-                    label: t == 'ALL'
-                        ? s.t('Все', 'All')
-                        : _localizeType(t, s),
-                    selected: _selectedTypeFilter == t,
-                    onTap: () => setState(() => _selectedTypeFilter = t),
+                    label: f.label,
+                    selected: activeFilter == f.key,
+                    onTap: () => setState(() => _selectedTypeFilter = f.key),
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -986,9 +1071,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                     icon: _iconForType(session.type),
                     title: (session.title != null && session.title!.isNotEmpty)
                         ? session.title!
-                        : _localizeType(session.type, s),
+                        : s.workoutType(session.type),
                     subtitle:
-                        '${_formatSessionDate(session.date, s)} · ${_localizeType(session.type, s)}',
+                        '${_formatSessionDate(session.date, s)} · ${s.workoutType(session.type)}',
                     duration: _formatDurationShort(session.durationSeconds, s),
                     xpText: '+${session.xpEarned} XP',
                     onTap: () => _openSessionDetails(session, catalog),

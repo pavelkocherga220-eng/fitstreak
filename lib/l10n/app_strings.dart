@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/workout_type.dart';
 import '../services/storage_service.dart';
 
 /// Провайдер выбранной локали (null = автоопределение системного языка).
@@ -178,17 +179,7 @@ class AppStrings {
   }
 
   String workoutType(String raw) {
-    if (!isEn) return raw;
-    switch (raw) {
-      case 'Силовая':
-        return 'Strength';
-      case 'Кардио':
-        return 'Cardio';
-      case 'Йога':
-        return 'Yoga';
-      case 'Растяжка':
-        return 'Stretch';
-      default:
-        return raw;
-    }
+    final known = WorkoutType.tryFromKey(raw);
+    if (known != null) return known.localizedName(isEn);
+    return raw;
   }}

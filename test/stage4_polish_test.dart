@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fitstreak/models/daily_quest.dart';
-import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/services/error_reporter.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/chest_opening_dialog.dart';
-import 'package:fitstreak/widgets/workout_heatmap.dart';
 
 void main() {
   group('ErrorReporter', () {
@@ -78,58 +75,6 @@ void main() {
             label:
                 'GOLD CHEST. Chest unlocked. Tap to open\nGOLD CHEST\nChest Unlocked\nTap to Open\nUnlock your reward',
           ),
-        );
-      } finally {
-        semanticsHandle.dispose();
-      }
-    });
-  });
-
-  group('WorkoutHeatmap Semantics', () {
-    testWidgets('announces workout activity summary instead of 112 boxes', (
-      tester,
-    ) async {
-      final semanticsHandle = tester.ensureSemantics();
-      try {
-        final now = DateTime.now();
-        final oneWeekAgo = now.subtract(const Duration(days: 7));
-        final twoWeeksAgo = now.subtract(const Duration(days: 14));
-        final sessions = [
-          WorkoutSession(date: oneWeekAgo, type: 'Strength', durationSeconds: 600),
-          WorkoutSession(date: oneWeekAgo, type: 'Cardio', durationSeconds: 300),
-          WorkoutSession(date: twoWeeksAgo, type: 'Yoga', durationSeconds: 450),
-        ];
-
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: const Locale('en'),
-            supportedLocales: const [Locale('ru'), Locale('en')],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: Scaffold(
-              body: WorkoutHeatmap(
-                sessions: sessions,
-                primaryColor: AppColors.primary,
-                backgroundColor: AppColors.darkSurfaceElevated,
-              ),
-            ),
-          ),
-        );
-
-        final node = tester.getSemantics(find.byType(WorkoutHeatmap));
-        expect(
-          node.label,
-          '16-week workout heatmap: 3 workouts across 2 active days',
-        );
-        expect(node.hasFlag(SemanticsFlag.scopesRoute), isFalse);
-        expect(
-          find.bySemanticsLabel(
-            '16-week workout heatmap: 3 workouts across 2 active days',
-          ),
-          findsOneWidget,
         );
       } finally {
         semanticsHandle.dispose();

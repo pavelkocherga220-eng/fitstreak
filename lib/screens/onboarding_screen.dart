@@ -34,6 +34,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final PageController _pageController = PageController();
   int _step = 0;
+  bool _submitting = false;
 
   String _goal = 'habit';
   String _level = 'zero';
@@ -97,6 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _prevStep() {
+    if (_submitting) return;
     if (_step > 0) {
       setState(() => _step--);
       _pageController.animateToPage(
@@ -118,6 +120,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _finish({required bool startIntroWorkout}) {
+    if (_submitting) return;
+    setState(() => _submitting = true);
     final profile = _currentProfile;
     AnalyticsService.logOnboardingCompleted(
       goal: profile.goal,
@@ -143,8 +147,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final c = context.appColors;
     final progress = (_step + 1) / _totalSteps;
 
-    return Scaffold(
-      backgroundColor: c.bg,
+    return PopScope(
+      canPop: _step == 0 && !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_step > 0 && !_submitting) {
+          _prevStep();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: c.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -217,13 +229,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     )
                   else ...[
                     Tactile3DButton(
-                      onPressed: () => _finish(startIntroWorkout: false),
+                      onPressed: _submitting
+                          ? null
+                          : () => _finish(startIntroWorkout: false),
                       color: c.primary,
                       label: s.t('Начать мой план', 'Start My Plan'),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: () => _finish(startIntroWorkout: true),
+                      onPressed: _submitting
+                          ? null
+                          : () => _finish(startIntroWorkout: true),
                       child: Text(
                         s.t(
                           'Начать сразу с 2-минутной разминки',
@@ -242,6 +258,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -8,15 +8,29 @@ import '../widgets/muscle_map_widget.dart';
 import '../widgets/victory_story_card.dart';
 
 /// Экран завершения свободной тренировки: карточка победы для сторис,
-/// чек-ин нагрузки и опциональная заметка. Возвращает текст заметки.
+/// чек-ин нагрузки и опциональная заметка. Возвращает `true` после закрытия.
 class WorkoutSummaryScreen extends ConsumerWidget {
   final String workoutType;
   final int durationSeconds;
+  final String? sessionId;
+  final int? earnedXp;
+  final int? streakCount;
+  final String? title;
+  final int laps;
+  final bool leveledUp;
+  final int? currentLevel;
 
   const WorkoutSummaryScreen({
     super.key,
     required this.workoutType,
     required this.durationSeconds,
+    this.sessionId,
+    this.earnedXp,
+    this.streakCount,
+    this.title,
+    this.laps = 1,
+    this.leveledUp = false,
+    this.currentLevel,
   });
 
   String _formatDuration(int seconds, AppStrings s) {
@@ -34,10 +48,13 @@ class WorkoutSummaryScreen extends ConsumerWidget {
     final clampedSeconds =
         durationSeconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
     final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
-    final estimatedXp = state.isXpBoostActive(DateTime.now()) ? baseXp * 2 : baseXp;
+    final displayXp =
+        earnedXp ?? (state.isXpBoostActive(DateTime.now()) ? baseXp * 2 : baseXp);
     final isWeekly = state.isWeeklyStreak;
     final int nextStreak;
-    if (isWeekly) {
+    if (streakCount != null) {
+      nextStreak = streakCount!;
+    } else if (isWeekly) {
       final weekly = goal_logic.computeWeeklyProgress(
         state.sessions,
         state.goalConfig,
@@ -58,20 +75,38 @@ class WorkoutSummaryScreen extends ConsumerWidget {
     }
 
     final regions = MuscleMapAnalyzer.regionsForWorkoutType(workoutType);
+    final displayTitle = (title != null && title!.isNotEmpty)
+        ? title!
+        : s.workoutType(workoutType);
 
     return VictoryScreenBody(
       streakCount: nextStreak,
       isWeeklyStreak: isWeekly,
-      title: s.workoutType(workoutType),
+      title: displayTitle,
       subtitle: s.t('Свободная тренировка · Выполнено', 'Free workout · Completed'),
       durationValue: _formatDuration(durationSeconds, s),
-      xpValue: '+$estimatedXp XP',
-      thirdValue: s.t('Свободная', 'Free'),
-      thirdLabel: s.t('Формат', 'Mode'),
+      xpValue: '+$displayXp XP',
+      thirdValue: laps > 1
+          ? s.t('$laps кр.', '$laps laps')
+          : s.t('Свободная', 'Free'),
+      thirdLabel: laps > 1
+          ? s.t('Круги', 'Laps')
+          : s.t('Формат', 'Mode'),
       activeRegions: regions,
       workoutType: workoutType,
+      leveledUp: leveledUp,
+      currentLevel: currentLevel ?? ref.read(streakProvider.notifier).level,
       showNoteField: true,
-      onDone: (note, _) => Navigator.pop(context, note),
+      onSaveNote: sessionId == null
+          ? null
+          : (note) => ref
+              .read(streakProvider.notifier)
+              .updateSessionNote(sessionId!, note),
+      onDone: (_, _) {
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context, true);
+        }
+      },
     );
   }
 }
