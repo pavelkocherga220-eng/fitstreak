@@ -155,17 +155,16 @@ class VictoryStoryCard extends StatelessWidget {
                 : CustomPaint(painter: _CinematicSpotlightPainter()),
           ),
 
-          if (!hasBg)
-            const Positioned(
-              right: 8,
-              top: 36,
-              child: MascotCompanion(
-                pose: 'bear_victory',
-                size: 152,
-                animate: false,
-                fallback: SizedBox.shrink(),
-              ),
+          const Positioned(
+            right: 8,
+            top: 36,
+            child: MascotCompanion(
+              pose: 'bear_victory',
+              size: 152,
+              animate: false,
+              fallback: SizedBox.shrink(),
             ),
+          ),
 
           // 2. Градиент для безупречного контраста типографики
           Positioned.fill(
@@ -513,8 +512,8 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   }
 
   Future<void> _loadVictoryBackground() async {
-    final path = await CoverAssetResolver.victoryBackground(
-      '${widget.workoutType} ${widget.title}',
+    final path = await CoverAssetResolver.milestoneVictoryBackground(
+      widget.streakCount,
     );
     if (mounted) setState(() => _bgPath = path);
   }

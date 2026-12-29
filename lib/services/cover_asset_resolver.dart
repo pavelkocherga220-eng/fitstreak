@@ -59,29 +59,15 @@ class CoverAssetResolver {
     return null;
   }
 
-  static Future<String?> victoryBackground(String workoutType) async {
-    final assets = await _loadManifest();
-    final t = workoutType.toLowerCase();
-    final candidates = <String>[];
-    if (t.contains('кардио') || t.contains('cardio') || t.contains('hiit')) {
-      candidates.add('victory_cardio');
-    } else if (t.contains('йог') ||
-        t.contains('yoga') ||
-        t.contains('растяж') ||
-        t.contains('stretch') ||
-        t.contains('спин') ||
-        t.contains('утрен')) {
-      candidates.add('victory_mobility');
-    } else if (t.contains('сил') || t.contains('strength')) {
-      candidates.add('victory_strength');
-    }
-    candidates.add('victory_general');
+  /// Exact milestone days that have dedicated victory backgrounds (ADR-0011).
+  static const Set<int> milestoneBackgroundDays = {14, 30, 60, 100};
 
-    for (final name in candidates) {
-      for (final ext in const ['webp', 'png', 'jpg', 'jpeg']) {
-        final path = 'assets/victory/$name.$ext';
-        if (assets.contains(path)) return path;
-      }
+  static Future<String?> milestoneVictoryBackground(int milestoneDays) async {
+    if (!milestoneBackgroundDays.contains(milestoneDays)) return null;
+    final assets = await _loadManifest();
+    for (final ext in const ['webp', 'png', 'jpg', 'jpeg']) {
+      final path = 'assets/victory/milestone_$milestoneDays.$ext';
+      if (assets.contains(path)) return path;
     }
     return null;
   }
