@@ -76,6 +76,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   bool _isPaused = false;
   bool _isCompleted = false;
   bool _finishing = false;
+  bool _exitingSummary = false;
   bool _isMuted = false;
   int _prepareLeft = 5;
 
@@ -723,11 +724,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         )
         .toList();
     for (final quest in pending) {
-      if (!mounted) break;
+      if (!mounted || _exitingSummary) break;
       final chestResult = await ref
           .read(streakProvider.notifier)
           .openChest(quest);
-      if (chestResult.gems == 0 || !mounted) continue;
+      if (chestResult.gems == 0 || !mounted || _exitingSummary) continue;
       if (!_isMuted) playSound('achievement');
       await showChestOpeningDialog(
         context,
@@ -1232,7 +1233,14 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
               );
             }
           : null,
-      onDone: (_, _) => Navigator.pop(context, true),
+      onDone: (_, _) {
+        _exitingSummary = true;
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) {
+          Navigator.of(context).popUntil((r) => r == route);
+        }
+        Navigator.pop(context, true);
+      },
     );
   }
 }

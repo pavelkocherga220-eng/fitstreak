@@ -181,6 +181,7 @@ android {
         manifestPlaceholders["admobAppId"] = ""
         manifestPlaceholders["rustoreConsoleAppId"] = rustoreConsoleAppIdValue
         manifestPlaceholders["rustorePayScheme"] = "fitstreakpay"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     if (hasValidKeystore) {
@@ -266,4 +267,6 @@ dependencies {
     "rustoreImplementation"("ru.rustore.sdk:pay:11.2.0")
     testImplementation("junit:junit:4.12")
     testImplementation("org.json:json:20180813")
+    androidTestImplementation("androidx.test:runner:1.3.0")
+    androidTestImplementation("androidx.test:rules:1.2.0")
 }
