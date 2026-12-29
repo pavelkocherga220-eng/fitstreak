@@ -205,7 +205,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.byIcon(Icons.add_rounded),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.byIcon(Icons.add_rounded));
       await tester.pumpAndSettle();
 
       // Tap add reminder button (initialTime is 09:00)

@@ -242,5 +242,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
     "rustoreImplementation"("ru.rustore.sdk:pay:11.2.0")
+    testImplementation("junit:junit:4.12")
+    testImplementation("org.json:json:20180813")
 }

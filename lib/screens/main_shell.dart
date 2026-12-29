@@ -15,6 +15,7 @@ import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/error_reporter.dart';
+import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
 import '../theme/app_theme.dart';
@@ -78,6 +79,7 @@ class _MainShellState extends ConsumerState<MainShell>
     await ref.read(streakProvider.notifier).ready;
     if (!mounted) return;
     await _rescheduleReminders();
+    unawaited(_syncHomeWidget(force: true));
     _showAutoClaimed();
   }
 
@@ -85,7 +87,23 @@ class _MainShellState extends ConsumerState<MainShell>
     await ref.read(streakProvider.notifier).reloadState();
     if (!mounted) return;
     await _rescheduleReminders();
+    unawaited(_syncHomeWidget(force: true));
     _showAutoClaimed();
+  }
+
+  String _currentLocaleCode() {
+    final code = ref.read(localeProvider)?.languageCode ??
+        PlatformDispatcher.instance.locale.languageCode;
+    return code == 'en' ? 'en' : 'ru';
+  }
+
+  Future<void> _syncHomeWidget({bool force = false}) async {
+    if (!mounted || kIsWeb) return;
+    await ref.read(homeWidgetSyncServiceProvider).sync(
+          ref.read(streakProvider),
+          localeCode: _currentLocaleCode(),
+          force: force,
+        );
   }
 
   void _showAutoClaimed() {
@@ -171,6 +189,8 @@ class _MainShellState extends ConsumerState<MainShell>
     final host = uri?.host.toLowerCase() ?? '';
     if (host == 'rescue' || host == 'workout') {
       unawaited(_launchIntroLesson());
+    } else if (host == 'repair') {
+      _selectTab(0);
     } else {
       _selectTab(0);
     }
@@ -355,6 +375,32 @@ class _MainShellState extends ConsumerState<MainShell>
       state,
       DateTime.now(),
     );
+
+    if (!kIsWeb) {
+      ref.listen(
+        streakProvider.select(
+          (st) => (
+            st.streakCount,
+            st.streakFreezes,
+            st.lastCompletionDate,
+            st.lastGapProcessedDate,
+            st.lostStreakCount,
+            st.streakLostAt,
+            st.totalWorkoutsCompleted,
+            st.weeklyXp,
+            st.selectedWorkoutType,
+            st.goalConfig.streakMode,
+            st.goalConfig.weeklyWorkoutsTarget,
+            st.sessions.length,
+          ),
+        ),
+        (_, _) => unawaited(_syncHomeWidget()),
+      );
+      ref.listen(
+        localeProvider,
+        (_, _) => unawaited(_syncHomeWidget(force: true)),
+      );
+    }
 
     return Scaffold(
       body: IndexedStack(

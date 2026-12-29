@@ -1,11 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:home_widget/home_widget.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/achievement.dart';
@@ -14,7 +12,6 @@ import '../models/custom_interval.dart';
 import '../models/streak_state.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
-import '../providers/theme_provider.dart';
 import '../services/paywall_helper.dart';
 import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
@@ -25,7 +22,6 @@ import '../widgets/active_workout_panel.dart';
 import '../widgets/storage_failure_banner.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/tactile_button.dart';
-import '../widgets/widget_ui.dart';
 import 'analytics_screen.dart';
 import 'workout_player_screen.dart';
 import 'workout_summary_screen.dart';
@@ -478,51 +474,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     final c = context.appColors;
     final state = ref.watch(streakProvider);
     final notifier = ref.read(streakProvider.notifier);
-
-    if (!kIsWeb) {
-      void pushHomeWidget(StreakState fullState, bool isDarkTheme) {
-        HomeWidget.renderFlutterWidget(
-              FitStreakWidgetUI(
-                state: fullState,
-                primaryColor: AppColors.primary,
-                isDark: isDarkTheme,
-              ),
-              logicalSize: const Size(800, 400),
-              key: 'widget_image',
-            )
-            .then((_) {
-              HomeWidget.updateWidget(
-                name: 'FitStreakWidget',
-                androidName: 'FitStreakWidget',
-              );
-            })
-            .catchError((e) => debugPrint('Widget error: $e'));
-      }
-
-      ref.listen(
-        streakProvider.select(
-          (st) => (
-            st.userName,
-            st.streakCount,
-            st.crystals,
-            st.avatarIndex,
-            st.selectedWorkoutType,
-            st.goalConfig.streakMode,
-            st.sessions.length,
-          ),
-        ),
-        (_, _) => pushHomeWidget(ref.read(streakProvider), context.isDarkTheme),
-      );
-      ref.listen(
-        localeProvider,
-        (_, _) => pushHomeWidget(ref.read(streakProvider), context.isDarkTheme),
-      );
-      ref.listen(
-        themeModeProvider,
-        (_, nextMode) =>
-            pushHomeWidget(ref.read(streakProvider), nextMode == ThemeMode.dark),
-      );
-    }
 
     final isClassic = _workoutMode == 'Классический';
 

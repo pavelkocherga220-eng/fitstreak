@@ -1,48 +1,27 @@
 package com.fitstreak.app
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
 import android.content.Context
-import android.content.SharedPreferences
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetLaunchIntent
-import es.antonborri.home_widget.HomeWidgetProvider
-import java.io.File
 
-class FitStreakWidget : HomeWidgetProvider() {
+/**
+ * Compact 2x2 native XML Live Widget provider (preserves existing v1.0 pinned widgets).
+ */
+class FitStreakWidget : AppWidgetProvider() {
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
-        widgetData: SharedPreferences
     ) {
-        val pendingIntent = HomeWidgetLaunchIntent.getActivity(
-            context,
-            MainActivity::class.java,
-            Uri.parse("fitstreak://home_widget")
-        )
+        FitStreakWidgetRenderer.updateCompactWidgets(context, appWidgetManager, appWidgetIds)
+        WidgetRefreshScheduler.scheduleAll(context)
+    }
 
-        appWidgetIds.forEach { widgetId ->
-            val views = RemoteViews(context.packageName, R.layout.widget_layout)
-            views.setOnClickPendingIntent(R.id.widget_image, pendingIntent)
+    override fun onEnabled(context: Context) {
+        WidgetRefreshScheduler.scheduleAll(context)
+    }
 
-            val imagePath = widgetData.getString("widget_image", null)
-            if (imagePath != null) {
-                val imageFile = File(imagePath)
-                if (imageFile.exists()) {
-                    try {
-                        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
-                        if (bitmap != null) {
-                            views.setImageViewBitmap(R.id.widget_image, bitmap)
-                        }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }
-            }
-
-            appWidgetManager.updateAppWidget(widgetId, views)
-        }
+    override fun onDisabled(context: Context) {
+        WidgetRefreshScheduler.cancelIfNoWidgets(context)
     }
 }

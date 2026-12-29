@@ -28,7 +28,6 @@ import 'package:fitstreak/services/storage_service.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
-import 'package:fitstreak/widgets/widget_ui.dart';
 
 class _TestStreakNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -420,30 +419,6 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.text('Принять и продолжить'), findsOneWidget);
-    });
-
-    testWidgets('FitStreakWidgetUI renders cleanly without overflow', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrapApp(
-          Scaffold(
-            body: FittedBox(
-              fit: BoxFit.contain,
-              child: FitStreakWidgetUI(
-                state: StreakState(
-                  streakCount: 4,
-                  lastCompletionDate: null,
-                ),
-                primaryColor: AppColors.primary,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('стрик'), findsAtLeastNWidgets(1));
     });
   });
 
