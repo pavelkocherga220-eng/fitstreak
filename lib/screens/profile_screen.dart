@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/legal_config.dart';
 import '../config/store_config.dart';
 import '../providers/app_info_provider.dart';
+import '../providers/auth_provider.dart';
 import '../services/ad_service.dart';
 import '../l10n/app_strings.dart';
 import '../models/league_division.dart';
@@ -22,6 +21,7 @@ import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
+import 'auth_dialogs.dart';
 import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
@@ -59,16 +59,18 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  late final Stream<User?> _userStream;
   bool _isProcessingAccount = false;
+  bool _accountDialogOpen = false;
   bool? _notificationsEnabled;
+
+  void _setProcessingAccount(bool value) {
+    if (!mounted) return;
+    setState(() => _isProcessingAccount = value);
+  }
 
   @override
   void initState() {
     super.initState();
-    _userStream = Firebase.apps.isNotEmpty
-        ? AuthService().userStream
-        : Stream<User?>.value(null).asBroadcastStream();
     _refreshNotificationStatus();
   }
 
@@ -142,11 +144,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _openUrl(Uri url) async {
+    final s = AppStrings.of(context);
     try {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
+      final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('Не удалось открыть ссылку', 'Could not open link'),
+            ),
+          ),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
-      final s = AppStrings.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -157,19 +168,141 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _handleLinkEmail() async {
+    if (_isProcessingAccount || _accountDialogOpen) return;
+    final authService = ref.read(authServiceProvider);
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    _accountDialogOpen = true;
+    try {
+      final result = await showLinkEmailDialog(
+        context,
+        onLink: (email, password) => authService.linkWithEmailPassword(
+          email: email,
+          password: password,
+        ),
+        onConfirmSwitch: (email, password) =>
+            authService.switchToExistingEmailAccount(
+          email: email,
+          password: password,
+        ),
+      );
+      if (!mounted || result == null || !result.isSuccess) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t(
+              'Email привязан. Прогресс сохранён.',
+              'Email linked. Your progress is preserved.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _accountDialogOpen = false;
+    }
+  }
+
+  Future<void> _handleSignInEmail({required bool isGuest}) async {
+    if (_isProcessingAccount || _accountDialogOpen) return;
+    final authService = ref.read(authServiceProvider);
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    _accountDialogOpen = true;
+    try {
+      final result = await showSignInEmailDialog(
+        context,
+        confirmSwitchFromGuest: isGuest,
+        onSignIn: (email, password) => authService.switchToExistingEmailAccount(
+          email: email,
+          password: password,
+        ),
+        onForgotPassword: (email) => authService.sendPasswordResetEmail(email),
+      );
+      if (!mounted || result == null || !result.isSuccess) return;
+      try {
+        await _rescheduleProfileReminders(isEn: s.isEn);
+      } catch (_) {}
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Прогресс синхронизирован.', 'Progress synced.'),
+          ),
+        ),
+      );
+    } finally {
+      _accountDialogOpen = false;
+    }
+  }
+
+  Future<void> _handleGoogleSignIn({required bool isGuest}) async {
+    if (_isProcessingAccount || _accountDialogOpen) return;
+    if (!ref.read(storeConfigProvider).isGooglePlay) return;
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (isGuest) {
+      _accountDialogOpen = true;
+      bool confirmed;
+      try {
+        confirmed = await showAccountConflictDialog(
+          context,
+          targetAccountLabel: 'Google',
+        );
+      } finally {
+        _accountDialogOpen = false;
+      }
+      if (!mounted || !confirmed) return;
+    }
+    setState(() => _isProcessingAccount = true);
+    try {
+      final authService = ref.read(authServiceProvider);
+      final result = await authService.signInWithGoogle(backupPrevious: isGuest);
+      if (!mounted) return;
+      if (!result.isSuccess) {
+        if (result.status == AuthActionStatus.cancelled) return;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Вход не выполнен. Попробуйте ещё раз.',
+                'Sign-in failed. Please try again.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      await ref.read(streakProvider.notifier).loadFromCloud();
+      if (!mounted) return;
+      try {
+        await _rescheduleProfileReminders(isEn: s.isEn);
+      } catch (_) {}
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Прогресс синхронизирован.', 'Progress synced.'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isProcessingAccount = false);
+    }
+  }
+
   Future<void> _handleSignOut() async {
     if (_isProcessingAccount) return;
     setState(() => _isProcessingAccount = true);
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final notifier = ref.read(streakProvider.notifier);
-      await notifier.flushCloud();
-      await AuthService().signOut();
-      await notifier.resetLocalData();
+      await ref.read(authServiceProvider).signOut();
+      if (!mounted) return;
       try {
         await _rescheduleProfileReminders(isEn: s.isEn);
       } catch (_) {}
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -186,23 +319,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _handleDeleteAccount() async {
-    if (_isProcessingAccount) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => const _DeleteAccountDialog(),
-    );
-    if (confirmed != true || !mounted) return;
+    if (_isProcessingAccount || _accountDialogOpen) return;
+    final authService = ref.read(authServiceProvider);
+    final user =
+        ref.read(authUserStreamProvider).valueOrNull ?? authService.currentUser;
+    if (user == null) return;
+
+    _accountDialogOpen = true;
+    DeleteDialogResult? dialogResult;
+    try {
+      dialogResult = await showDeleteAccountDialog(
+        context,
+        user: user,
+        onForgotPassword: (email) => authService.sendPasswordResetEmail(email),
+      );
+    } finally {
+      _accountDialogOpen = false;
+    }
+    if (dialogResult == null || !dialogResult.confirmed || !mounted) return;
 
     setState(() => _isProcessingAccount = true);
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final result = await AuthService().deleteAccount();
+      final result = await authService.deleteAccount(
+        password: dialogResult.password,
+      );
       if (!mounted) return;
 
       switch (result) {
         case DeleteAccountResult.success:
-          await ref.read(streakProvider.notifier).resetLocalData();
           messenger.showSnackBar(
             SnackBar(
               content: Text(
@@ -217,6 +363,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           messenger.showSnackBar(
             SnackBar(
               content: Text(s.t('Удаление отменено.', 'Deletion cancelled.')),
+            ),
+          );
+        case DeleteAccountResult.offline:
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                s.t(
+                  'Удаление аккаунта доступно только при подключении к интернету.',
+                  'Account deletion requires an internet connection.',
+                ),
+              ),
+            ),
+          );
+        case DeleteAccountResult.invalidCredentials:
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                s.t(
+                  'Неверный пароль. Попробуйте снова или нажмите «Забыли пароль?».',
+                  'Incorrect password. Try again or tap "Forgot password?".',
+                ),
+              ),
             ),
           );
         case DeleteAccountResult.requiresRecentLogin:
@@ -747,27 +915,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     borderRadius: BorderRadius.circular(10),
                     onTap: () async {
                       final isEn = s.isEn;
+                      final messenger = ScaffoldMessenger.of(context);
                       final picked = await showTimePicker(
                         context: context,
                         initialTime: const TimeOfDay(hour: 9, minute: 0),
                       );
-                      if (picked != null) {
-                        final newTimes = [...state.reminderTimes, picked]
-                          ..sort(
-                            (a, b) => (a.hour * 60 + a.minute).compareTo(
-                              b.hour * 60 + b.minute,
+                      if (picked == null || !mounted) return;
+                      final currentTimes = ref.read(streakProvider).reminderTimes;
+                      final isDuplicate = currentTimes.any(
+                        (t) =>
+                            t.hour == picked.hour && t.minute == picked.minute,
+                      );
+                      if (isDuplicate) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              s.t(
+                                'Это время уже добавлено.',
+                                'This time is already added.',
+                              ),
                             ),
-                          );
-                        ref
-                            .read(streakProvider.notifier)
-                            .setReminderTimes(newTimes);
-                        try {
-                          await _rescheduleProfileReminders(
-                            isEn: isEn,
-                            overrideTimes: newTimes,
-                          );
-                        } catch (_) {}
+                          ),
+                        );
+                        return;
                       }
+                      final newTimes = [...currentTimes, picked]
+                        ..sort(
+                          (a, b) => (a.hour * 60 + a.minute).compareTo(
+                            b.hour * 60 + b.minute,
+                          ),
+                        );
+                      ref
+                          .read(streakProvider.notifier)
+                          .setReminderTimes(newTimes);
+                      try {
+                        await _rescheduleProfileReminders(
+                          isEn: isEn,
+                          overrideTimes: newTimes,
+                        );
+                      } catch (_) {}
                     },
                     child: Padding(
                       padding: const EdgeInsets.all(7),
@@ -968,23 +1154,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           _SectionHeader(
             title: s.t('АККАУНТ И ДАННЫЕ', 'ACCOUNT & DATA'),
           ),
-          _SettingsGroupCard(
-            children: [
-              StreamBuilder<User?>(
-                stream: _userStream,
-                initialData: Firebase.apps.isNotEmpty
-                    ? FirebaseAuth.instance.currentUser
-                    : null,
-                builder: (context, snapshot) {
-                  final user = snapshot.data ??
-                      (Firebase.apps.isNotEmpty
-                          ? FirebaseAuth.instance.currentUser
-                          : null);
-                  if (user == null) {
-                    return _SettingsRow(
-                      icon: Icons.login_rounded,
+          Builder(
+            builder: (context) {
+              final storeConfig = ref.watch(storeConfigProvider);
+              final authService = ref.watch(authServiceProvider);
+              final authAsync = ref.watch(authUserStreamProvider);
+              final currentUser =
+                  authAsync.valueOrNull ?? authService.currentUser;
+              final isSignedIn = currentUser != null;
+              final isGuest = currentUser?.isAnonymous ?? false;
+
+              return _SettingsGroupCard(
+                children: [
+                  if (currentUser == null) ...[
+                    _SettingsRow(
+                      icon: Icons.email_outlined,
                       iconAccent: c.primary,
-                      title: s.t('Войти через Google', 'Sign in with Google'),
+                      title: s.t('Войти по Email', 'Sign in with Email'),
                       subtitle: s.t(
                         'Синхронизация прогресса и лиг',
                         'Sync progress & leaderboards',
@@ -994,83 +1180,66 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         color: c.textMuted,
                         size: 20,
                       ),
-                      onTap: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final creds = await AuthService().signInWithGoogle();
-                        if (creds == null) {
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                s.t(
-                                  'Вход не выполнен. Попробуйте ещё раз.',
-                                  'Sign-in failed. Please try again.',
-                                ),
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        await ref
-                            .read(streakProvider.notifier)
-                            .loadFromCloud();
-                        try {
-                          await _rescheduleProfileReminders(isEn: s.isEn);
-                        } catch (_) {}
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              s.t(
-                                'Прогресс синхронизирован.',
-                                'Progress synced.',
-                              ),
+                      onTap: _isProcessingAccount
+                          ? null
+                          : () => _handleSignInEmail(isGuest: false),
+                    ),
+                    if (storeConfig.isGooglePlay) ...[
+                      const _SettingsDivider(),
+                      _SettingsRow(
+                        icon: Icons.login_rounded,
+                        iconAccent: c.primary,
+                        title: s.t('Войти через Google', 'Sign in with Google'),
+                        subtitle: s.t(
+                          'Синхронизация прогресса и лиг',
+                          'Sync progress & leaderboards',
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: c.textMuted,
+                          size: 20,
+                        ),
+                        onTap: _isProcessingAccount
+                            ? null
+                            : () => _handleGoogleSignIn(isGuest: false),
+                      ),
+                    ],
+                  ] else if (isGuest) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: c.primary.withValues(alpha: 0.14),
+                            child: Icon(
+                              Icons.person_outline_rounded,
+                              size: 18,
+                              color: c.primary,
                             ),
                           ),
-                        );
-                      },
-                    );
-                  }
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        user.photoURL != null && user.photoURL!.isNotEmpty
-                            ? CircleAvatar(
-                                radius: 18,
-                                backgroundImage: NetworkImage(user.photoURL!),
-                              )
-                            : CircleAvatar(
-                                radius: 18,
-                                backgroundColor: c.surfaceElevated,
-                                child: Icon(
-                                  Icons.person_rounded,
-                                  size: 18,
-                                  color: c.textSecondary,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.t('Гостевой профиль', 'Guest profile'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.displayName ??
-                                    s.t('Пользователь', 'User'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if ((user.email ?? '').isNotEmpty) ...[
                                 const SizedBox(height: 2),
                                 Text(
-                                  user.email!,
-                                  maxLines: 1,
+                                  s.t(
+                                    'Привяжите Email, чтобы не потерять прогресс',
+                                    'Link Email to protect your progress',
+                                  ),
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: c.textSecondary,
@@ -1078,55 +1247,160 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ),
                                 ),
                               ],
-                            ],
-                          ),
-                        ),
-                        TextButton(
-                          onPressed:
-                              _isProcessingAccount ? null : _handleSignOut,
-                          child: Text(
-                            s.t('Выйти', 'Sign out'),
-                            style: TextStyle(
-                              color: c.danger,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  );
-                },
-              ),
-              const _SettingsDivider(),
-              _SettingsRow(
-                icon: Icons.upload_rounded,
-                iconAccent: c.success,
-                title: s.t('Экспорт данных', 'Export backup'),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: c.textMuted,
-                  size: 20,
-                ),
-                onTap: widget.onExport,
-              ),
-              const _SettingsDivider(),
-              _SettingsRow(
-                icon: Icons.download_rounded,
-                iconAccent: _skyBlue,
-                title: s.t('Импорт данных', 'Import backup'),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: c.textMuted,
-                  size: 20,
-                ),
-                onTap: widget.onImport,
-              ),
-              const _SettingsDivider(),
-              StreamBuilder<User?>(
-                stream: _userStream,
-                builder: (context, snapshot) {
-                  final isSignedIn = snapshot.data != null;
-                  return _SettingsRow(
+                    const _SettingsDivider(),
+                    _SettingsRow(
+                      icon: Icons.link_rounded,
+                      iconAccent: c.primary,
+                      title: s.t('Привязать Email', 'Link Email'),
+                      subtitle: s.t(
+                        'Сохраняет текущий ID, кристаллы и лигу',
+                        'Keeps your current ID, crystals & league',
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: c.textMuted,
+                        size: 20,
+                      ),
+                      onTap: _isProcessingAccount ? null : _handleLinkEmail,
+                    ),
+                    const _SettingsDivider(),
+                    _SettingsRow(
+                      icon: Icons.login_rounded,
+                      iconAccent: _skyBlue,
+                      title: s.t(
+                        'Войти в существующий аккаунт',
+                        'Sign in to existing account',
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: c.textMuted,
+                        size: 20,
+                      ),
+                      onTap: _isProcessingAccount
+                          ? null
+                          : () => _handleSignInEmail(isGuest: true),
+                    ),
+                    if (storeConfig.isGooglePlay) ...[
+                      const _SettingsDivider(),
+                      _SettingsRow(
+                        icon: Icons.account_circle_outlined,
+                        iconAccent: c.primary,
+                        title: s.t('Войти через Google', 'Sign in with Google'),
+                        subtitle: s.t(
+                          'Синхронизация прогресса и лиг',
+                          'Sync progress & leaderboards',
+                        ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: c.textMuted,
+                          size: 20,
+                        ),
+                        onTap: _isProcessingAccount
+                            ? null
+                            : () => _handleGoogleSignIn(isGuest: true),
+                      ),
+                    ],
+                  ] else ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          currentUser.photoUrl != null &&
+                                  currentUser.photoUrl!.isNotEmpty
+                              ? CircleAvatar(
+                                  radius: 18,
+                                  backgroundImage:
+                                      NetworkImage(currentUser.photoUrl!),
+                                )
+                              : CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: c.surfaceElevated,
+                                  child: Icon(
+                                    Icons.person_rounded,
+                                    size: 18,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  currentUser.displayName ??
+                                      s.t('Пользователь', 'User'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if ((currentUser.email ?? '').isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    currentUser.email!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed:
+                                _isProcessingAccount ? null : _handleSignOut,
+                            child: Text(
+                              s.t('Выйти', 'Sign out'),
+                              style: TextStyle(
+                                color: c.danger,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const _SettingsDivider(),
+                  _SettingsRow(
+                    icon: Icons.upload_rounded,
+                    iconAccent: c.success,
+                    title: s.t('Экспорт данных', 'Export backup'),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: c.textMuted,
+                      size: 20,
+                    ),
+                    onTap: widget.onExport,
+                  ),
+                  const _SettingsDivider(),
+                  _SettingsRow(
+                    icon: Icons.download_rounded,
+                    iconAccent: _skyBlue,
+                    title: s.t('Импорт данных', 'Import backup'),
+                    trailing: Icon(
+                      Icons.chevron_right_rounded,
+                      color: c.textMuted,
+                      size: 20,
+                    ),
+                    onTap: widget.onImport,
+                  ),
+                  const _SettingsDivider(),
+                  _SettingsRow(
                     icon: Icons.delete_outline_rounded,
                     iconAccent: c.danger,
                     title: isSignedIn
@@ -1155,10 +1429,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         : (isSignedIn
                             ? _handleDeleteAccount
                             : _handleResetLocalOnly),
-                  );
-                },
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 20),
 
