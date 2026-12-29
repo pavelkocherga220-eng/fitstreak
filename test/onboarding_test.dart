@@ -1,9 +1,20 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:fitstreak/config/legal_config.dart';
+import 'package:fitstreak/l10n/app_strings.dart';
+import 'package:fitstreak/main.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/models/user_profile.dart';
+import 'package:fitstreak/screens/disclaimer_screen.dart';
 import 'package:fitstreak/screens/onboarding_screen.dart';
+import 'package:fitstreak/services/storage_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 
 void main() {
   group('UserProfile', () {
@@ -111,5 +122,109 @@ void main() {
       expect(savedTime, isNotNull);
       expect(startedIntro, isTrue);
     });
+
+    testWidgets(
+      'на 4-м шаге отображаются кликабельные ссылки RU/EN на Политику и Условия',
+      (tester) async {
+        final opened = <Uri>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: const [Locale('ru'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: OnboardingScreen(
+              primaryColor: Colors.orange,
+              onOpenUrl: (uri) async {
+                opened.add(uri);
+                return uri == LegalConfig.privacyPolicyEnUrl;
+              },
+              onCompleted: ({
+                required profile,
+                required reminderTime,
+                required startIntroWorkout,
+              }) {},
+            ),
+          ),
+        );
+
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.text('Continue'));
+          await tester.pumpAndSettle();
+        }
+
+        final privacyFinder = find.text('Privacy Policy');
+        final termsFinder = find.text('Terms of Use');
+        expect(privacyFinder, findsOneWidget);
+        expect(termsFinder, findsOneWidget);
+
+        await tester.ensureVisible(privacyFinder);
+        await tester.tap(privacyFinder);
+        await tester.pumpAndSettle();
+        expect(opened, [LegalConfig.privacyPolicyEnUrl]);
+
+        await tester.ensureVisible(termsFinder);
+        await tester.tap(termsFinder);
+        await tester.pumpAndSettle();
+        expect(opened, [
+          LegalConfig.privacyPolicyEnUrl,
+          LegalConfig.termsOfUseEnUrl,
+        ]);
+        expect(find.text('Could not open link'), findsOneWidget);
+      },
+    );
   });
+
+  group('FitStreakApp first launch', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('fitstreak_first_launch_');
+      Hive.init(tempDir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(
+          keyStore: InMemorySecureKeyStore(),
+          retryDelay: Duration.zero,
+        ),
+      );
+      await StorageService.openPrefsBox();
+      await StorageService.open();
+    });
+
+    tearDown(() async {
+      StorageService.resetInstanceForTesting();
+      await Hive.close();
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    testWidgets(
+      'при первом запуске сразу открывает OnboardingScreen без блокирующего чекбокса',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localeProvider.overrideWith(_FixedRuLocaleNotifier.new),
+            ],
+            child: const FitStreakApp(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.byType(OnboardingScreen), findsOneWidget);
+        expect(find.byType(DisclaimerScreen), findsNothing);
+        expect(find.byType(Checkbox), findsNothing);
+      },
+    );
+  });
+}
+
+class _FixedRuLocaleNotifier extends LocaleNotifier {
+  @override
+  Locale? build() => const Locale('ru');
 }

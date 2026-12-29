@@ -141,7 +141,7 @@ void main() {
 
     test('fallback on failure', () async {
       await LegalConfig.loadAppVersion(loader: () async => throw StateError('x'));
-      expect(LegalConfig.appVersion, '1.0.0');
+      expect(LegalConfig.appVersion, '2.0.0');
     });
   });
 

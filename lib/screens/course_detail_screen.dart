@@ -14,6 +14,7 @@ import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/paywall_helper.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
@@ -87,6 +88,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     );
     if (completed == true && mounted) {
       await maybeShowPostFirstWorkoutPaywall(context, ref);
+      if (mounted) {
+        await ReviewService.maybeShowPendingSoftReview(
+          context,
+          storeConfig: ref.read(storeConfigProvider),
+        );
+      }
     }
   }
 

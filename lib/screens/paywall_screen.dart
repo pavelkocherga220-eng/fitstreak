@@ -683,7 +683,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 runSpacing: 4,
                 children: [
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.privacyPolicyUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.privacyPolicy,
                       style: TextStyle(
@@ -696,7 +700,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ),
                   Text('·', style: TextStyle(color: c.textMuted)),
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.termsOfUseUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.termsOfUse,
                       style: TextStyle(

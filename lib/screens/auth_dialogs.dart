@@ -293,7 +293,11 @@ class _LinkEmailDialogState extends State<_LinkEmailDialog> {
                     minimumSize: const Size(48, 36),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  onPressed: () => _openLegal(LegalConfig.privacyPolicyUrl),
+                  onPressed: () => _openLegal(
+                    LegalConfig.privacyPolicyUrlForLocale(
+                      Localizations.maybeLocaleOf(context),
+                    ),
+                  ),
                   child: Text(
                     s.t('Политика конфиденциальности', 'Privacy Policy'),
                     style: TextStyle(fontSize: 11.5, color: c.textSecondary),
@@ -305,7 +309,11 @@ class _LinkEmailDialogState extends State<_LinkEmailDialog> {
                     minimumSize: const Size(48, 36),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  onPressed: () => _openLegal(LegalConfig.termsOfUseUrl),
+                  onPressed: () => _openLegal(
+                    LegalConfig.termsOfUseUrlForLocale(
+                      Localizations.maybeLocaleOf(context),
+                    ),
+                  ),
                   child: Text(
                     s.t('Условия использования', 'Terms of Use'),
                     style: TextStyle(fontSize: 11.5, color: c.textSecondary),

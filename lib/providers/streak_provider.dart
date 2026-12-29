@@ -693,7 +693,12 @@ class StreakNotifier extends Notifier<StreakState> {
           lessonId: lessonId,
         ),
       );
-      unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
+      unawaited(
+        ReviewService.maybeRequestReview(
+          state.totalWorkoutsCompleted,
+          storeConfig: ref.read(storeConfigProvider),
+        ),
+      );
       if (!kIsWeb) {
         try {
           final isEn =

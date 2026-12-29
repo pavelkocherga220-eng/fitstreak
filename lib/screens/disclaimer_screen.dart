@@ -131,7 +131,11 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
                 runSpacing: 4,
                 children: [
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.privacyPolicyUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.t('Политика конфиденциальности', 'Privacy Policy'),
                       style: TextStyle(
@@ -145,7 +149,11 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
                   ),
                   Text('·', style: TextStyle(color: c.textMuted)),
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.termsOfUseUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.t('Условия использования', 'Terms of Use'),
                       style: TextStyle(
