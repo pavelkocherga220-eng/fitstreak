@@ -89,7 +89,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final c = context.appColors;
     final state = ref.watch(streakProvider);
     final notifier = ref.read(streakProvider.notifier);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final hasProAccess = ref.watch(hasProAccessProvider);
     final canRepair = notifier.canRepairStreak;
     final adsLeft = notifier.remainingAdRewardsToday;
     final rc = RemoteConfigService.current;
@@ -211,7 +211,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               );
             },
           ),
-          if (!isPro &&
+          if (!hasProAccess &&
               rc.rewardedAdsEnabled &&
               ref.watch(storeConfigProvider).adsSupported) ...[
             const SizedBox(height: 12),

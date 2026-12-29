@@ -15,6 +15,7 @@ import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
+import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../services/workout_music_service.dart';
@@ -24,7 +25,6 @@ import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
 import '../widgets/victory_story_card.dart';
-import 'paywall_screen.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -1180,7 +1180,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   Widget _buildSummaryScreen() {
     final state = ref.watch(streakProvider);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final isPro = ref.watch(hasProAccessProvider);
     final s = AppStrings.of(context);
     final course = widget.catalog.courses
         .where((cr) => cr.lessons.any((l) => l.id == widget.lesson.id))
@@ -1222,15 +1222,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       proUpsellRemainingDays: isProDay1Upsell ? remainingProDays : null,
       onOpenProUpsell: isProDay1Upsell
           ? () {
-              Navigator.push(
+              PaywallNavigator.open(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => PaywallScreen(
-                    primaryColor: AppColors.primary,
-                    trigger: PaywallTrigger.postProDay1,
-                    courseTitle: course.title,
-                  ),
-                ),
+                ref,
+                trigger: PaywallTrigger.postProDay1,
+                courseTitle: course.title,
               );
             }
           : null,

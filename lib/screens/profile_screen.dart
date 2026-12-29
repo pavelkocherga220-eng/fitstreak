@@ -14,14 +14,16 @@ import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/auth_service.dart';
+import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
+import '../services/paywall_navigator.dart';
+import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
 import 'auth_dialogs.dart';
-import 'paywall_screen.dart';
 import 'shop_screen.dart';
 
 
@@ -424,12 +426,156 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _openPaywall() {
-    Navigator.push(
+    PaywallNavigator.open(
       context,
-      MaterialPageRoute(
-        builder: (_) => const PaywallScreen(
-          primaryColor: AppColors.primary,
-          trigger: PaywallTrigger.profileBanner,
+      ref,
+      trigger: PaywallTrigger.profileBanner,
+    );
+  }
+
+  void _showWidgetPinSheet() {
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+
+    Future<void> pin(BuildContext sheetCtx, HomeWidgetFormat format) async {
+      Navigator.pop(sheetCtx);
+      final messenger = ScaffoldMessenger.of(context);
+      final service = ref.read(homeWidgetSyncServiceProvider);
+      await service.sync(
+        ref.read(streakProvider),
+        localeCode: s.isEn ? 'en' : 'ru',
+        force: true,
+      );
+      final ok = await service.requestPinWidget(format);
+      if (!mounted) return;
+      if (!ok) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t(
+                'Добавьте виджет FitStreak вручную через меню рабочего стола.',
+                'Add the FitStreak widget manually from your home screen menu.',
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheetLg)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: c.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                s.t('Живой виджет на рабочий стол', 'Live home screen widget'),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                s.t(
+                  'Обновляется автоматически утром и вечером без открытия приложения.',
+                  'Updates automatically morning and evening without opening the app.',
+                ),
+                style: TextStyle(fontSize: 13, color: c.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              AppCard(
+                onTap: () => pin(sheetCtx, HomeWidgetFormat.compact2x2),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                backgroundColor: c.surfaceElevated,
+                borderColor: c.border,
+                child: Row(
+                  children: [
+                    Icon(Icons.widgets_rounded, color: c.primary, size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.t('2×2 · Компактный', '2×2 · Compact'),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            s.t(
+                              'Стрик, маскот и быстрый старт',
+                              'Streak, mascot & quick start',
+                            ),
+                            style: TextStyle(fontSize: 12, color: c.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.add_circle_outline_rounded, color: c.primary),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              AppCard(
+                onTap: () => pin(sheetCtx, HomeWidgetFormat.wide4x2),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                backgroundColor: c.surfaceElevated,
+                borderColor: c.border,
+                child: Row(
+                  children: [
+                    Icon(Icons.view_agenda_rounded, color: c.success, size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.t('4×2 · Широкий', '4×2 · Wide'),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            s.t(
+                              'Стрик, 7-дневный прогресс, маскот и спасение',
+                              'Streak, 7-day strip, mascot & rescue',
+                            ),
+                            style: TextStyle(fontSize: 12, color: c.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.add_circle_outline_rounded, color: c.success),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -443,6 +589,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final notifier = ref.read(streakProvider.notifier);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
+    final billingEnabled = ref.watch(storeConfigProvider).billingEnabled;
     final isPro = ref.watch(subscriptionProvider).isPro;
     final avatarStyle = _avatarStyles[state.avatarIndex % _avatarStyles.length];
     final initials = _initials(state.userName);
@@ -486,6 +633,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               requiredLevelXp: notifier.requiredLevelXp,
               levelProgress: notifier.levelProgress,
               isPro: isPro,
+              showProBadge: billingEnabled,
               division: division,
               s: s,
               onTapAvatar: _showAvatarSelector,
@@ -637,22 +785,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
               ),
-              const _SettingsDivider(),
-              _SettingsRow(
-                icon: Icons.workspace_premium_rounded,
-                iconAccent: c.warning,
-                title: 'FitStreak Pro',
-                titleColor: c.warning,
-                subtitle: isPro
-                    ? s.t('Подписка активна', 'Subscription active')
-                    : s.t('7 дней бесплатно', '7-day free trial'),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: c.textMuted,
-                  size: 20,
+              if (billingEnabled) ...[
+                const _SettingsDivider(),
+                _SettingsRow(
+                  icon: Icons.workspace_premium_rounded,
+                  iconAccent: c.warning,
+                  title: 'FitStreak Pro',
+                  titleColor: c.warning,
+                  subtitle: isPro
+                      ? s.t('Подписка активна', 'Subscription active')
+                      : s.proOfferFor(
+                          RemoteConfigService.current.paywallTrialDays,
+                        ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.textMuted,
+                    size: 20,
+                  ),
+                  onTap: _openPaywall,
                 ),
-                onTap: _openPaywall,
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 20),
@@ -693,6 +845,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ],
                 ),
+              ),
+              const _SettingsDivider(),
+              _SettingsRow(
+                icon: Icons.widgets_rounded,
+                iconAccent: c.success,
+                title: s.t('Виджет на рабочий стол', 'Home screen widget'),
+                subtitle: s.t(
+                  'Живой виджет 2×2 или 4×2 с маскотом',
+                  'Live 2×2 or 4×2 widget with mascot',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: c.textMuted,
+                  size: 20,
+                ),
+                onTap: _showWidgetPinSheet,
               ),
               const _SettingsDivider(),
               _SettingsRow(

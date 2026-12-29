@@ -4,11 +4,13 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
+import 'package:fitstreak/services/pro_cache_service.dart';
 import 'package:fitstreak/services/storage_service.dart';
 
 import 'helpers/in_memory_secure_key_store.dart';
@@ -120,7 +122,14 @@ void main() {
       final box = await StorageService.open();
       await box.put('fitstreak_data', seeded.toJson());
 
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
+          preloadedProStatusProvider.overrideWithValue(true),
+        ],
+      );
       addTearDown(container.dispose);
 
       // Trigger grant immediately before awaiting notifier.ready.
@@ -131,14 +140,15 @@ void main() {
 
       expect(granted, isTrue);
       final st = container.read(streakProvider);
-      expect(st.streakFreezes, 5);
+      // Capped at Pro cap 4 per ADR 0007 (3 + 2 -> 4).
+      expect(st.streakFreezes, 4);
       expect(st.xp, 420);
       expect(st.streakCount, 9);
       expect(st.userName, 'ProAthlete');
 
       final stored = Map<String, dynamic>.from(box.get('fitstreak_data') as Map);
       expect(stored['xp'], 420);
-      expect(stored['streak_freezes'], 5);
+      expect(stored['streak_freezes'], 4);
     });
 
     test('early saveAll waits for ready and preserves loaded state instead of writing defaults', () async {

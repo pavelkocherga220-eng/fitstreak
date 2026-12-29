@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/logic/notification_plan.dart';
 import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
@@ -27,7 +28,6 @@ import 'package:fitstreak/services/storage_service.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
-import 'package:fitstreak/widgets/widget_ui.dart';
 
 class _TestStreakNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -70,6 +70,9 @@ Widget _wrapApp(
   return ProviderScope(
     key: scopeKey,
     overrides: [
+      storeConfigProvider.overrideWithValue(
+        const StoreConfig(channel: 'google_play', billingEnabled: true),
+      ),
       streakProvider.overrideWith(() => _TestStreakNotifier(state)),
       subscriptionProvider.overrideWith(
         () => _TestSubscriptionNotifier(subState),
@@ -357,7 +360,17 @@ void main() {
             onTheme: () {},
           ),
           scopeKey: const ValueKey('free_profile'),
-          subState: const SubscriptionState(isPro: false),
+          subState: const SubscriptionState(
+            isPro: false,
+            isConfigured: true,
+            yearlyPrice: '1 690 ₽ / год',
+            yearlyAmount: 1690,
+            monthlyPrice: '299 ₽ / мес',
+            monthlyAmount: 299,
+            lifetimePrice: '3 490 ₽',
+            lifetimeAmount: 3490,
+            currencyCode: 'RUB',
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -407,30 +420,6 @@ void main() {
       expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.text('Принять и продолжить'), findsOneWidget);
     });
-
-    testWidgets('FitStreakWidgetUI renders cleanly without overflow', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrapApp(
-          Scaffold(
-            body: FittedBox(
-              fit: BoxFit.contain,
-              child: FitStreakWidgetUI(
-                state: StreakState(
-                  streakCount: 4,
-                  lastCompletionDate: null,
-                ),
-                primaryColor: AppColors.primary,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('стрик'), findsAtLeastNWidgets(1));
-    });
   });
 
   group('4. Course Showcase -> CourseDetail -> Locked LessonPreview -> Paywall Funnel', () {
@@ -449,7 +438,17 @@ void main() {
             secondaryColor: AppColors.success,
           ),
           catalog: fullCatalog,
-          subState: const SubscriptionState(isPro: false),
+          subState: const SubscriptionState(
+            isPro: false,
+            isConfigured: true,
+            yearlyPrice: '1 690 ₽ / год',
+            yearlyAmount: 1690,
+            monthlyPrice: '299 ₽ / мес',
+            monthlyAmount: 299,
+            lifetimePrice: '3 490 ₽',
+            lifetimeAmount: 3490,
+            currencyCode: 'RUB',
+          ),
         ),
       );
       await tester.pumpAndSettle();

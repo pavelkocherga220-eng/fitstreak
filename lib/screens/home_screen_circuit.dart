@@ -84,16 +84,12 @@ extension _HomeCircuit on _StreakHomeScreenState {
         OutlinedButton.icon(
           onPressed: () async {
             const maxFreeExercises = 3;
-            final isPro = ref.read(subscriptionProvider).isPro;
-            if (!isPro && circuit.length >= maxFreeExercises) {
-              await Navigator.push(
+            final hasProAccess = ref.read(hasProAccessProvider);
+            if (!hasProAccess && circuit.length >= maxFreeExercises) {
+              await PaywallNavigator.open(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const PaywallScreen(
-                    primaryColor: AppColors.primary,
-                    trigger: PaywallTrigger.customCircuitLimit,
-                  ),
-                ),
+                ref,
+                trigger: PaywallTrigger.customCircuitLimit,
               );
               return;
             }
@@ -120,7 +116,7 @@ extension _HomeCircuit on _StreakHomeScreenState {
             );
           },
           icon: const Icon(Icons.add),
-          label: Text((!ref.read(subscriptionProvider).isPro && circuit.length >= 3) ? s.t('Добавить упражнение (PRO)', 'Add exercise (PRO)') : s.t('Добавить упражнение', 'Add exercise')),
+          label: Text((!ref.read(hasProAccessProvider) && circuit.length >= 3) ? s.t('Добавить упражнение (PRO)', 'Add exercise (PRO)') : s.t('Добавить упражнение', 'Add exercise')),
         ),
       const SizedBox(height: 12),
       Text(
@@ -128,10 +124,10 @@ extension _HomeCircuit on _StreakHomeScreenState {
         style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600),
       ),
       Slider(
-        value: st.customLaps.toDouble(),
+        value: st.customLaps.clamp(1, 20).toDouble(),
         min: 1,
-        max: 10,
-        divisions: 9,
+        max: 20,
+        divisions: 19,
         activeColor: c.success,
         onChanged: (v) {
           notifier.setCustomCircuit(circuit, v.toInt());

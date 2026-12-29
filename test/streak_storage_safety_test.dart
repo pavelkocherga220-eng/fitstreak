@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
+import 'package:fitstreak/services/pro_cache_service.dart';
 import 'package:fitstreak/services/storage_service.dart';
 import 'package:fitstreak/services/streak_repository.dart';
 import 'package:fitstreak/theme/app_theme.dart';
@@ -166,7 +168,13 @@ void main() {
           .thenAnswer((_) => writeCompleter.future);
 
       final container = ProviderContainer(
-        overrides: [streakRepositoryProvider.overrideWithValue(repo)],
+        overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
+          preloadedProStatusProvider.overrideWithValue(true),
+          streakRepositoryProvider.overrideWithValue(repo),
+        ],
       );
       addTearDown(container.dispose);
 
@@ -203,7 +211,13 @@ void main() {
       when(() => repo.writeStateWithBackup(any())).thenAnswer((_) async {});
 
       final container = ProviderContainer(
-        overrides: [streakRepositoryProvider.overrideWithValue(repo)],
+        overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
+          preloadedProStatusProvider.overrideWithValue(true),
+          streakRepositoryProvider.overrideWithValue(repo),
+        ],
       );
       addTearDown(container.dispose);
 

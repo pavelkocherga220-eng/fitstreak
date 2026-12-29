@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../providers/streak_provider.dart';
-import '../screens/paywall_screen.dart';
-import '../theme/app_theme.dart';
 import 'error_reporter.dart';
+import 'paywall_navigator.dart';
 import 'storage_service.dart';
 import 'subscription_service.dart';
 
@@ -12,13 +12,14 @@ const String _kIntroPaywallShownV1Key = 'intro_paywall_shown_v1';
 const String _kIntroPaywallShownLegacyKey = 'intro_paywall_shown';
 
 /// Показывает контекстный пейволл после первой завершённой тренировки,
-/// если пользователь ещё не оформил Pro и не видел этот триггер ранее.
+/// если включён биллинг, пользователь ещё не оформил Pro и не видел этот триггер ранее.
 Future<void> maybeShowPostFirstWorkoutPaywall(
   BuildContext context,
   WidgetRef ref,
 ) async {
   if (!context.mounted) return;
-  if (ref.read(subscriptionProvider).isPro) return;
+  if (!ref.read(storeConfigProvider).billingEnabled) return;
+  if (ref.read(hasProAccessProvider)) return;
   if (ref.read(streakProvider).totalWorkoutsCompleted < 1) return;
 
   try {
@@ -43,13 +44,9 @@ Future<void> maybeShowPostFirstWorkoutPaywall(
   }
 
   if (!context.mounted) return;
-  await Navigator.push<bool>(
+  await PaywallNavigator.open(
     context,
-    MaterialPageRoute(
-      builder: (_) => const PaywallScreen(
-        primaryColor: AppColors.primary,
-        trigger: PaywallTrigger.postFirstWorkout,
-      ),
-    ),
+    ref,
+    trigger: PaywallTrigger.postFirstWorkout,
   );
 }

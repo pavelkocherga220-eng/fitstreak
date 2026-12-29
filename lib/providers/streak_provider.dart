@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
 import '../logic/league_engine.dart' as league_engine;
@@ -26,6 +27,7 @@ import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
 import '../services/storage_service.dart';
 import '../services/streak_repository.dart';
+import '../services/subscription_service.dart';
 import 'streak_cloud_sync.dart';
 
 final streakProvider = NotifierProvider<StreakNotifier, StreakState>(
@@ -854,11 +856,20 @@ class StreakNotifier extends Notifier<StreakState> {
     );
   }
 
+  /// Максимальный запас заморозок при ежемесячном начислении FitStreak Pro.
+  static const int maxProFreezes = 4;
+
   /// Начисляет +2 заморозки стрика подписчикам FitStreak Pro один раз в календарный месяц.
+  /// Работает только при активном коммерческом биллинге (`BILLING_ENABLED=true`)
+  /// и реальной подписке (`subscription.isPro == true`).
   Future<bool> grantMonthlyProFreezesIfNeeded({DateTime? now}) async {
     if (_grantingProFreezes) return false;
     _grantingProFreezes = true;
     try {
+      if (!ref.read(storeConfigProvider).billingEnabled ||
+          !ref.read(subscriptionProvider).isPro) {
+        return false;
+      }
       await ready;
       if (!_guardWriteAllowed()) return false;
       final currentMonth = goal_logic.monthKey(now ?? DateTime.now());
@@ -868,7 +879,10 @@ class StreakNotifier extends Notifier<StreakState> {
         _lastGrantedProFreezesMonth = currentMonth;
         return false;
       }
-      final nextFreezes = (state.streakFreezes + 2).clamp(0, 99);
+      if (state.streakFreezes >= maxProFreezes) {
+        return false;
+      }
+      final nextFreezes = (state.streakFreezes + 2).clamp(0, maxProFreezes);
       state = state.copyWith(streakFreezes: nextFreezes);
       _lastGrantedProFreezesMonth = currentMonth;
       await _repo.writeProFreezesMonth(currentMonth);

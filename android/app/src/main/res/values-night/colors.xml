@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Live Widget semantic colors (Dark theme) -->
+    <color name="widget_bg">#181B22</color>
+    <color name="widget_border">#2B303C</color>
+    <color name="widget_surface">#20242E</color>
+    <color name="widget_text_primary">#F8FAFC</color>
+    <color name="widget_text_secondary">#94A3B8</color>
+    <color name="widget_text_muted">#8B9BB4</color>
+    <color name="widget_accent">#FF5A36</color>
+    <color name="widget_accent_soft">#311C18</color>
+    <color name="widget_success">#10B981</color>
+    <color name="widget_rescue">#FF6A48</color>
+    <color name="widget_repair">#D97706</color>
+    <color name="widget_freeze">#38BDF8</color>
+    <color name="widget_freeze_soft">#0E293B</color>
+    <color name="widget_btn_text">#FFFFFF</color>
+</resources>
