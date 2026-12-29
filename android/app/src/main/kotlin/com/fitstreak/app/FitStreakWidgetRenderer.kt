@@ -147,7 +147,7 @@ object FitStreakWidgetRenderer {
 
         if (p.freezesRemaining > 0) {
             views.setViewVisibility(R.id.widget_freeze_badge, View.VISIBLE)
-            views.setTextViewText(R.id.widget_freeze_badge, "❄ ${p.freezesRemaining}")
+            views.setTextViewText(R.id.widget_freeze_count, p.freezesRemaining.toString())
         } else {
             views.setViewVisibility(R.id.widget_freeze_badge, View.GONE)
         }
@@ -180,7 +180,7 @@ object FitStreakWidgetRenderer {
 
         if (p.freezesRemaining > 0) {
             views.setViewVisibility(R.id.widget_freeze_badge, View.VISIBLE)
-            views.setTextViewText(R.id.widget_freeze_badge, "❄ ${p.freezesRemaining}")
+            views.setTextViewText(R.id.widget_freeze_count, p.freezesRemaining.toString())
         } else {
             views.setViewVisibility(R.id.widget_freeze_badge, View.GONE)
         }
@@ -203,7 +203,7 @@ object FitStreakWidgetRenderer {
                 else -> R.drawable.widget_day_idle
             }
             views.setInt(dayDotIds[i], "setBackgroundResource", dotBg)
-            views.setTextViewText(dayDotIds[i], if (done) "✓" else "")
+            views.setTextViewText(dayDotIds[i], "")
             views.setTextViewText(dayLabelIds[i], dayLabels[i])
             views.setTextColor(dayLabelIds[i], if (isToday) accentColor else mutedColor)
         }

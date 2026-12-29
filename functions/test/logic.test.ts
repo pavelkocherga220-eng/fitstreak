@@ -12,6 +12,7 @@ import {
   resolveRepairStreak,
   resolveRevenueCatProChange,
   rollServerChestRarity,
+  SHOP_PRICES,
   validateGoalClaim,
   validateQuestClaim,
   verifyWebhookBearer,
@@ -387,4 +388,12 @@ test("buildRuStoreVerificationUrl uses public-api-m.rustore.ru host for v4 and l
     ),
     "https://public-api-m.rustore.ru/public/payment/app/com.fitstreak.app/product/fitstreak_pro_lifetime/purchase/life%20tok"
   );
+});
+
+test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006", () => {
+  assert.equal(SHOP_PRICES.freeze, 250);
+  assert.equal(SHOP_PRICES.xp_boost, 150);
+  assert.equal(SHOP_PRICES.frame_ember, 600);
+  assert.equal(SHOP_PRICES.frame_aurora, 1200);
+  assert.equal(SHOP_PRICES.badge_iron_will, 1800);
 });

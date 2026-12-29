@@ -12,6 +12,9 @@ export const MAX_PRO_FREEZES = 4;
 export const SHOP_PRICES: Record<string, number> = {
   freeze: 250,
   xp_boost: 150,
+  frame_ember: 600,
+  frame_aurora: 1200,
+  badge_iron_will: 1800,
 };
 
 export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {

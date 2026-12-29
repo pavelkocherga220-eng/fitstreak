@@ -89,12 +89,14 @@ class LegalConfig {
   static const String supportEmail = 'pavelkocherga220@gmail.com';
   static const String moderationEmail = 'pavelkocherga220@gmail.com';
 
-  static Uri get bugReportUri => Uri(
-        scheme: 'mailto',
-        path: supportEmail,
-        queryParameters: {
-          'subject': 'FitStreak v$displayVersion — Сообщение об ошибке',
-          'body': 'Опишите проблему и шаги для её воспроизведения:\n',
-        },
-      );
+  static Uri get bugReportUri {
+    final subject = 'FitStreak v$displayVersion — Сообщение об ошибке';
+    const body = 'Опишите проблему и шаги для её воспроизведения:\n';
+    return Uri(
+      scheme: 'mailto',
+      path: supportEmail,
+      query:
+          'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}',
+    );
+  }
 }

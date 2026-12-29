@@ -313,12 +313,16 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                   builder: (_) {
                     final repairCost =
                         RemoteConfigService.current.streakRepairCost;
+                    final hasFreeProRepair = ref
+                        .read(streakProvider.notifier)
+                        .hasFreeProRepairAvailable();
                     return AppCard(
                       padding: const EdgeInsets.all(14),
                       borderColor: c.primary,
                       backgroundColor: c.primary.withValues(alpha: 0.08),
                       onTap: () async {
-                        if (state.crystals < repairCost &&
+                        if (!hasFreeProRepair &&
+                            state.crystals < repairCost &&
                             ref.read(storeConfigProvider).billingEnabled &&
                             !ref.read(subscriptionProvider).isPro) {
                           final opened = await PaywallNavigator.open(
@@ -376,10 +380,15 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  s.t(
-                                    'Восстановить за $repairCost (48 ч)',
-                                    'Repair for $repairCost (48h)',
-                                  ),
+                                  hasFreeProRepair
+                                      ? s.t(
+                                          'Бесплатно (Pro) · 48 ч',
+                                          'Free (Pro) · 48h',
+                                        )
+                                      : s.t(
+                                          'Восстановить за $repairCost (48 ч)',
+                                          'Repair for $repairCost (48h)',
+                                        ),
                                   style: TextStyle(
                                     color: c.textSecondary,
                                     fontSize: 12,

@@ -480,12 +480,11 @@ Uri buildUgcReportUri({
     '',
   ].join('\n');
 
+  final query =
+      'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}';
   return Uri(
     scheme: 'mailto',
     path: email,
-    queryParameters: {
-      'subject': subject,
-      'body': body,
-    },
+    query: query,
   );
 }

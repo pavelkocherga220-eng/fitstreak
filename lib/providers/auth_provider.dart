@@ -1,10 +1,15 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/store_config.dart';
+import '../l10n/app_strings.dart';
+import '../models/streak_state.dart';
 import '../services/account_cleanup_service.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/firebase_auth_gateway.dart';
+import '../services/home_widget_sync_service.dart';
 import '../services/storage_service.dart';
 import '../services/streak_repository.dart';
 import '../services/subscription_service.dart';
@@ -34,6 +39,16 @@ final accountCleanupServiceProvider = Provider<AccountCleanupService>((ref) {
       await ref.read(billingAdapterProvider)?.syncUser(null);
     },
     onClearAvatar: () => ref.read(userAvatarProvider.notifier).clearLocal(),
+    onResetWidget: () async {
+      final loc = ref.read(localeProvider);
+      final localeCode =
+          loc?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
+      await ref.read(homeWidgetSyncServiceProvider).sync(
+            const StreakState(),
+            localeCode: localeCode,
+            force: true,
+          );
+    },
     onResetLocalState: ({required bool clearOwner}) =>
         ref.read(streakProvider.notifier).resetLocalData(clearOwner: clearOwner),
   );

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/streak_logic.dart' as logic;
+import '../models/cosmetic_item.dart';
 import '../providers/streak_provider.dart';
 import '../services/ad_service.dart';
 import '../services/paywall_navigator.dart';
@@ -109,6 +110,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final atFreezeCap = state.streakFreezes >= freezeCap;
     final boostActive = state.isXpBoostActive(DateTime.now());
     final canRepair = notifier.canRepairStreak;
+    final hasFreeProRepair = notifier.hasFreeProRepairAvailable();
     final adsLeft = notifier.remainingAdRewardsToday;
     final rc = RemoteConfigService.current;
 
@@ -171,17 +173,26 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 state.lostStreakCount,
                 isWeekly: state.isWeeklyStreak,
               ),
-              description: s.t(
-                'Верните прерванную серию в течение 48 часов.',
-                'Restore your lost streak within 48 hours.',
-              ),
-              priceLabel: '${rc.streakRepairCost}',
+              description: hasFreeProRepair
+                  ? s.t(
+                      '1 бесплатная починка в месяц по подписке FitStreak Pro.',
+                      '1 free monthly repair included with FitStreak Pro.',
+                    )
+                  : s.t(
+                      'Верните прерванную серию в течение 48 часов.',
+                      'Restore your lost streak within 48 hours.',
+                    ),
+              priceLabel: hasFreeProRepair
+                  ? s.t('Бесплатно (Pro)', 'Free (Pro)')
+                  : '${rc.streakRepairCost}',
+              hideCrystalIcon: hasFreeProRepair,
               icon: Icons.restore_rounded,
               iconColor: c.primary,
               isBought: false,
               isBusy: _isBuying,
               onBuy: () => _runPurchase(() async {
-                if (state.crystals < rc.streakRepairCost &&
+                if (!hasFreeProRepair &&
+                    state.crystals < rc.streakRepairCost &&
                     storeConfig.billingEnabled &&
                     !isRealPro) {
                   final opened = await PaywallNavigator.open(
@@ -342,6 +353,56 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 18),
+          Text(
+            s.t('Оформление профиля', 'Profile Cosmetics'),
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: c.textSecondary,
+              letterSpacing: 0.2,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final item in kCosmeticItems) ...[
+            Builder(
+              builder: (_) {
+                final owned = state.ownedCosmetics.contains(item.id);
+                final equipped = item.slot == CosmeticSlot.frame
+                    ? state.equippedFrameId == item.id
+                    : state.equippedBadgeId == item.id;
+                return _ShopItemCard(
+                  title: item.title(s),
+                  description: item.description(s),
+                  priceLabel: owned
+                      ? (equipped
+                            ? s.t('Надето', 'Equipped')
+                            : s.t('Надеть', 'Equip'))
+                      : '${item.price}',
+                  hideCrystalIcon: owned,
+                  icon: item.icon,
+                  iconColor: item.gradientColors.first,
+                  isBought: false,
+                  isBusy: _isBuying,
+                  onBuy: owned
+                      ? () => notifier.equipCosmetic(item.id)
+                      : () => _runPurchase(() async {
+                            final ok = await notifier.buyItem(item.id);
+                            if (!context.mounted) return;
+                            _showMessage(
+                              context,
+                              ok,
+                              s.t(
+                                '${item.title(s)} — куплено и надето',
+                                '${item.title(s)} — unlocked & equipped',
+                              ),
+                            );
+                          }),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
         ],
       ),
     );
@@ -483,6 +544,7 @@ class _ShopItemCard extends StatelessWidget {
   final String title;
   final String description;
   final String priceLabel;
+  final bool hideCrystalIcon;
   final IconData icon;
   final Color iconColor;
   final bool isBought;
@@ -494,6 +556,7 @@ class _ShopItemCard extends StatelessWidget {
     required this.title,
     required this.description,
     required this.priceLabel,
+    this.hideCrystalIcon = false,
     required this.icon,
     required this.iconColor,
     required this.isBought,
@@ -560,6 +623,7 @@ class _ShopItemCard extends StatelessWidget {
           const SizedBox(width: 10),
           _TactilePriceButton(
             priceLabel: priceLabel,
+            hideCrystalIcon: hideCrystalIcon,
             isBought: isBought,
             isBusy: isBusy,
             boughtLabel: boughtLabel,
@@ -573,6 +637,7 @@ class _ShopItemCard extends StatelessWidget {
 
 class _TactilePriceButton extends StatefulWidget {
   final String priceLabel;
+  final bool hideCrystalIcon;
   final bool isBought;
   final bool isBusy;
   final String? boughtLabel;
@@ -580,6 +645,7 @@ class _TactilePriceButton extends StatefulWidget {
 
   const _TactilePriceButton({
     required this.priceLabel,
+    this.hideCrystalIcon = false,
     required this.isBought,
     this.isBusy = false,
     this.boughtLabel,
@@ -618,12 +684,14 @@ class _TactilePriceButtonState extends State<_TactilePriceButton> {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.diamond_rounded,
-                size: 13,
-                color: Colors.white,
-              ),
-              const SizedBox(width: 4),
+              if (!widget.hideCrystalIcon) ...[
+                const Icon(
+                  Icons.diamond_rounded,
+                  size: 13,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 4),
+              ],
               Text(
                 widget.priceLabel,
                 style: const TextStyle(

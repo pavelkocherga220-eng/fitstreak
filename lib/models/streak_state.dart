@@ -29,6 +29,8 @@ class StreakState {
   final String selectedWorkoutType;
   final List<CustomInterval> customCircuit;
   final int customLaps;
+  final List<CustomCircuitPreset> circuitPresets;
+  final String? activeCircuitPresetId;
   final List<WorkoutSession> sessions;
   final List<WorkoutNote> notes;
   final Map<int, String> plannedWorkouts;
@@ -51,6 +53,10 @@ class StreakState {
   final String? pendingLeagueDivision;
   final int lostStreakCount;
   final DateTime? streakLostAt;
+  final String? lastFreeRepairMonth;
+  final List<String> ownedCosmetics;
+  final String? equippedFrameId;
+  final String? equippedBadgeId;
   final String adRewardsDate;
   final int adRewardsCount;
   final GoalConfig goalConfig;
@@ -78,6 +84,8 @@ class StreakState {
     this.selectedWorkoutType = 'Силовая',
     this.customCircuit = CustomInterval.defaults,
     this.customLaps = 1,
+    this.circuitPresets = const [],
+    this.activeCircuitPresetId,
     this.sessions = const [],
     this.notes = const [],
     this.plannedWorkouts = const {},
@@ -100,6 +108,10 @@ class StreakState {
     this.pendingLeagueDivision,
     this.lostStreakCount = 0,
     this.streakLostAt,
+    this.lastFreeRepairMonth,
+    this.ownedCosmetics = const [],
+    this.equippedFrameId,
+    this.equippedBadgeId,
     this.adRewardsDate = '',
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
@@ -108,6 +120,30 @@ class StreakState {
   });
 
   bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
+
+  /// Список пресетов кругов (для v1.0 сохранений синтезируется 1 пресет из `customCircuit`).
+  List<CustomCircuitPreset> get effectiveCircuitPresets {
+    if (circuitPresets.isNotEmpty) return circuitPresets;
+    return [
+      CustomCircuitPreset(
+        id: CustomCircuitPreset.defaultId,
+        name: 'Мой круг',
+        exercises: customCircuit,
+        laps: customLaps.clamp(1, 20),
+      ),
+    ];
+  }
+
+  CustomCircuitPreset get activeCircuitPreset {
+    final presets = effectiveCircuitPresets;
+    final activeId = activeCircuitPresetId;
+    if (activeId != null) {
+      for (final p in presets) {
+        if (p.id == activeId) return p;
+      }
+    }
+    return presets.first;
+  }
 
   bool isXpBoostActive(DateTime now) {
     if (xpBoostExpiresAt != null) {
@@ -146,6 +182,8 @@ class StreakState {
     String? selectedWorkoutType,
     List<CustomInterval>? customCircuit,
     int? customLaps,
+    List<CustomCircuitPreset>? circuitPresets,
+    String? activeCircuitPresetId,
     List<WorkoutSession>? sessions,
     List<WorkoutNote>? notes,
     Map<int, String>? plannedWorkouts,
@@ -171,6 +209,13 @@ class StreakState {
     int? lostStreakCount,
     DateTime? streakLostAt,
     bool clearStreakLostAt = false,
+    String? lastFreeRepairMonth,
+    bool clearLastFreeRepairMonth = false,
+    List<String>? ownedCosmetics,
+    String? equippedFrameId,
+    bool clearEquippedFrameId = false,
+    String? equippedBadgeId,
+    bool clearEquippedBadgeId = false,
     String? adRewardsDate,
     int? adRewardsCount,
     GoalConfig? goalConfig,
@@ -200,6 +245,9 @@ class StreakState {
       selectedWorkoutType: selectedWorkoutType ?? this.selectedWorkoutType,
       customCircuit: customCircuit ?? this.customCircuit,
       customLaps: customLaps ?? this.customLaps,
+      circuitPresets: circuitPresets ?? this.circuitPresets,
+      activeCircuitPresetId:
+          activeCircuitPresetId ?? this.activeCircuitPresetId,
       sessions: sessions ?? this.sessions,
       notes: notes ?? this.notes,
       plannedWorkouts: plannedWorkouts ?? this.plannedWorkouts,
@@ -230,6 +278,16 @@ class StreakState {
           : (pendingLeagueDivision ?? this.pendingLeagueDivision),
       lostStreakCount: lostStreakCount ?? this.lostStreakCount,
       streakLostAt: clearStreakLostAt ? null : (streakLostAt ?? this.streakLostAt),
+      lastFreeRepairMonth: clearLastFreeRepairMonth
+          ? null
+          : (lastFreeRepairMonth ?? this.lastFreeRepairMonth),
+      ownedCosmetics: ownedCosmetics ?? this.ownedCosmetics,
+      equippedFrameId: clearEquippedFrameId
+          ? null
+          : (equippedFrameId ?? this.equippedFrameId),
+      equippedBadgeId: clearEquippedBadgeId
+          ? null
+          : (equippedBadgeId ?? this.equippedBadgeId),
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
       adRewardsCount: adRewardsCount ?? this.adRewardsCount,
       goalConfig: goalConfig ?? this.goalConfig,
@@ -273,6 +331,11 @@ class StreakState {
           'pending_league_division': pendingLeagueDivision,
         'lost_streak_count': lostStreakCount,
         'streak_lost_at': streakLostAt?.toIso8601String(),
+        if (lastFreeRepairMonth != null)
+          'last_free_repair_month': lastFreeRepairMonth,
+        if (ownedCosmetics.isNotEmpty) 'owned_cosmetics': ownedCosmetics,
+        if (equippedFrameId != null) 'equipped_frame_id': equippedFrameId,
+        if (equippedBadgeId != null) 'equipped_badge_id': equippedBadgeId,
         'ad_rewards_date': adRewardsDate,
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
@@ -284,6 +347,10 @@ class StreakState {
         'selected_workout_type': selectedWorkoutType,
         'custom_circuit': customCircuit.map((e) => e.toJson()).toList(),
         'custom_laps': customLaps,
+        if (circuitPresets.isNotEmpty)
+          'circuit_presets': circuitPresets.map((p) => p.toJson()).toList(),
+        if (activeCircuitPresetId != null)
+          'active_circuit_preset_id': activeCircuitPresetId,
         'sessions': sessions.map((s) => s.toJson()).toList(),
         'notes': notes.map((n) => n.toJson()).toList(),
         'planned_workouts': plannedWorkouts.map((k, v) => MapEntry(k.toString(), v)),
@@ -351,6 +418,8 @@ class StreakState {
 
     final parsedCircuit =
         _parseItems(data['custom_circuit'], CustomInterval.fromJson);
+    final parsedPresets =
+        _parseItems(data['circuit_presets'], CustomCircuitPreset.fromJson);
 
     final plannedWorkouts = <int, String>{};
     if (data['planned_workouts'] is Map) {
@@ -422,6 +491,10 @@ class StreakState {
       customCircuit:
           parsedCircuit.isEmpty ? CustomInterval.defaults : parsedCircuit,
       customLaps: (_asInt(data['custom_laps']) ?? 1).clamp(1, 20),
+      circuitPresets: parsedPresets,
+      activeCircuitPresetId: data['active_circuit_preset_id'] is String
+          ? data['active_circuit_preset_id'] as String
+          : null,
       sessions: _parseItems(data['sessions'], WorkoutSession.fromJson),
       notes: _parseItems(data['notes'], WorkoutNote.fromJson),
       plannedWorkouts: plannedWorkouts,
@@ -459,6 +532,21 @@ class StreakState {
       lostStreakCount: (_asInt(data['lost_streak_count']) ?? 0).clamp(0, 10000),
       streakLostAt: data['streak_lost_at'] != null
           ? DateTime.tryParse(data['streak_lost_at'].toString())
+          : null,
+      lastFreeRepairMonth: data['last_free_repair_month'] is String
+          ? data['last_free_repair_month'] as String
+          : null,
+      ownedCosmetics: data['owned_cosmetics'] is List
+          ? (data['owned_cosmetics'] as List)
+              .where((e) => e != null)
+              .map((e) => e.toString())
+              .toList()
+          : const [],
+      equippedFrameId: data['equipped_frame_id'] is String
+          ? data['equipped_frame_id'] as String
+          : null,
+      equippedBadgeId: data['equipped_badge_id'] is String
+          ? data['equipped_badge_id'] as String
           : null,
       adRewardsDate: data['ad_rewards_date'] is String
           ? data['ad_rewards_date'] as String

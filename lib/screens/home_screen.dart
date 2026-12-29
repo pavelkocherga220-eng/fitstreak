@@ -10,10 +10,12 @@ import '../l10n/app_strings.dart';
 import '../models/achievement.dart';
 import '../models/app_theme.dart';
 import '../models/custom_interval.dart';
+import '../models/exercise.dart';
 import '../models/streak_state.dart';
 import '../models/workout_type.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../services/error_reporter.dart';
 import '../services/paywall_helper.dart';
 import '../services/paywall_navigator.dart';
 import '../services/review_service.dart';
@@ -493,8 +495,12 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
           );
         }
       }
-    } catch (e) {
-      debugPrint('launchQuickTwoMinute error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'HomeScreen.launchQuickTwoMinute',
+      );
     }
   }
 

@@ -494,8 +494,7 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
   String _note = '';
   bool _sharing = false;
   bool _isFinishing = false;
-  bool _suggestEasierPace = false;
-  bool _suggestHarderPace = false;
+  List<WorkoutEffort> _recentEfforts = const [];
   String? _bgPath;
 
   @override
@@ -519,12 +518,7 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
         : await EffortTracker.loadRecent();
     if (!mounted) return;
     setState(() {
-      _suggestEasierPace =
-          recent.isNotEmpty && recent.last == WorkoutEffort.hard;
-      _suggestHarderPace =
-          recent.length >= 2 &&
-          recent[recent.length - 1] == WorkoutEffort.easy &&
-          recent[recent.length - 2] == WorkoutEffort.easy;
+      _recentEfforts = recent;
     });
   }
 
@@ -642,8 +636,12 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
           'Workout completed in FitStreak! ${widget.xpValue}',
         ),
       );
-    } catch (e) {
-      debugPrint('sharePoster error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'VictoryStoryCard.sharePoster',
+      );
       if (mounted) {
         messenger.showSnackBar(
           SnackBar(
@@ -685,8 +683,9 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final hasProAccess = ref.watch(hasProAccessProvider);
-    final showHardHint = _effort == WorkoutEffort.hard && _suggestEasierPace;
-    final showEasyHint = _effort == WorkoutEffort.easy && _suggestHarderPace;
+    final projectedEfforts = [..._recentEfforts, _effort];
+    final showHardHint = EffortTracker.shouldSuggestEasierPace(projectedEfforts);
+    final showEasyHint = EffortTracker.shouldSuggestHarderPace(projectedEfforts);
 
     return PopScope(
       canPop: false,

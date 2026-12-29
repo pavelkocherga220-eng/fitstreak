@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../config/store_config.dart';
 import '../screens/paywall_screen.dart';
 import '../theme/app_theme.dart';
 import 'subscription_service.dart';
@@ -37,9 +36,7 @@ class PaywallNavigator {
     Color primaryColor = AppColors.primary,
   }) async {
     if (!context.mounted) return false;
-    final storeConfig = ref.read(storeConfigProvider);
-    if (!storeConfig.billingEnabled) return false;
-    if (ref.read(subscriptionProvider).isPro) return false;
+    if (ref.read(hasProAccessProvider)) return false;
 
     final result = await Navigator.push<bool>(
       context,

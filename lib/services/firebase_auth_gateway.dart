@@ -379,7 +379,13 @@ class FirebaseAuthGateway implements AuthGateway {
     } catch (_) {
       try {
         await _googleSignIn.signOut();
-      } catch (_) {}
+      } catch (e, stack) {
+        ErrorReporter.record(
+          e,
+          stack,
+          reason: 'FirebaseAuthGateway.disconnectGoogleSafely.signOut',
+        );
+      }
     }
   }
 

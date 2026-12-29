@@ -46,6 +46,73 @@ class CustomInterval {
   ];
 }
 
+/// Именованный пресет пользовательского круга (Free: 1 пресет / 3 упр., Pro: 10 / 20).
+class CustomCircuitPreset {
+  static const int maxFreePresets = 1;
+  static const int maxProPresets = 10;
+  static const int maxFreeExercises = 3;
+  static const int maxProExercises = 20;
+  static const int maxNameLength = 30;
+  static const String defaultId = 'default';
+
+  final String id;
+  final String name;
+  final List<CustomInterval> exercises;
+  final int laps;
+
+  const CustomCircuitPreset({
+    required this.id,
+    required this.name,
+    required this.exercises,
+    this.laps = 1,
+  });
+
+  CustomCircuitPreset copyWith({
+    String? id,
+    String? name,
+    List<CustomInterval>? exercises,
+    int? laps,
+  }) =>
+      CustomCircuitPreset(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        exercises: exercises ?? this.exercises,
+        laps: laps ?? this.laps,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'exercises': exercises.map((e) => e.toJson()).toList(),
+        'laps': laps,
+      };
+
+  factory CustomCircuitPreset.fromJson(Map<String, dynamic> json) {
+    final rawId = (json['id'] as String?)?.trim() ?? '';
+    final rawName = (json['name'] as String?)?.trim() ?? '';
+    final rawExercises = (json['exercises'] as List?) ?? const [];
+    final parsedExercises = <CustomInterval>[];
+    for (final item in rawExercises) {
+      if (item is Map) {
+        try {
+          parsedExercises.add(
+            CustomInterval.fromJson(Map<String, dynamic>.from(item)),
+          );
+        } catch (_) {}
+      }
+    }
+    return CustomCircuitPreset(
+      id: rawId.isEmpty ? defaultId : rawId,
+      name: rawName.length > maxNameLength
+          ? rawName.substring(0, maxNameLength)
+          : (rawName.isEmpty ? 'Мой круг' : rawName),
+      exercises:
+          parsedExercises.isEmpty ? CustomInterval.defaults : parsedExercises,
+      laps: ((json['laps'] as num?)?.toInt() ?? 1).clamp(1, 20),
+    );
+  }
+}
+
 /// Одна фаза интервальной тренировки (работа или отдых).
 class IntervalPhase {
   final String label; // название упражнения (может быть пустым)

@@ -198,9 +198,9 @@ class _MainShellState extends ConsumerState<MainShell>
     if (!mounted) return;
     unawaited(AnalyticsService.logHomeWidgetOpened());
     final host = uri?.host.toLowerCase() ?? '';
-    if (host == 'rescue' || host == 'workout') {
+    if (host == 'rescue') {
       unawaited(_launchIntroLesson());
-    } else if (host == 'repair') {
+    } else if (host == 'workout' || host == 'repair') {
       _selectTab(0);
     } else {
       _selectTab(0);
