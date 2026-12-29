@@ -432,6 +432,7 @@ class _MainShellState extends ConsumerState<MainShell>
                   activeIcon: Icons.emoji_events_rounded,
                   label: s.tabLeague,
                   selected: _tabIndex == 3,
+                  showBadge: state.hasUnreadLeagueSummary,
                   onTap: () => _selectTab(3),
                 ),
                 _NavTabItem(

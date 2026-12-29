@@ -21,6 +21,8 @@ class StreakCloudSync {
     'streak_freezes',
     'has_xp_boost',
     'league_division',
+    'season_week',
+    'processed_season_week',
     'last_league_summary',
     '_daily_xp_date',
     '_daily_xp_earned',
@@ -67,6 +69,11 @@ class StreakCloudSync {
     final data = Map<String, dynamic>.from(s.toJson());
     data.remove('is_pro');
     data.remove('pro_updated_at');
+    // Локальные поля UI и оффлайн-снапшота не отправляются на сервер.
+    data.remove('seen_league_summary_week');
+    data.remove('pending_league_week');
+    data.remove('pending_league_xp');
+    data.remove('pending_league_division');
 
     if (!includeEconomy) {
       for (final field in serverEconomyFields) {
@@ -85,6 +92,15 @@ class StreakCloudSync {
       data['streak_freezes'] = s.streakFreezes.clamp(0, 99);
       data['has_xp_boost'] = s.hasXpBoost;
       data['league_division'] = safeDivision(s.leagueDivision);
+      if (s.seasonWeek.isNotEmpty) {
+        data['season_week'] = s.seasonWeek;
+      }
+      if (s.processedSeasonWeek.isNotEmpty) {
+        data['processed_season_week'] = s.processedSeasonWeek;
+      }
+      if (s.lastLeagueSummary != null) {
+        data['last_league_summary'] = s.lastLeagueSummary!.toJson();
+      }
     } else if (isCreate) {
       data['xp'] = 0;
       data['weekly_xp'] = 0;
@@ -220,6 +236,9 @@ class StreakCloudSync {
           'weekly_xp': state.weeklyXp.clamp(0, 1000000),
           'avatar_index': state.avatarIndex.clamp(0, 20),
           'division': safeDivision(state.leagueDivision),
+          if (state.seasonWeek.isNotEmpty) 'season_week': state.seasonWeek,
+          if (state.processedSeasonWeek.isNotEmpty)
+            'processed_season_week': state.processedSeasonWeek,
           'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       } catch (e, stack) {

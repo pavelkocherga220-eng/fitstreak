@@ -33,6 +33,25 @@ enum LeagueDivision {
   String localizedShortTitle(AppStrings s) =>
       s.isEn ? shortTitleEn : shortTitleRu;
 
+  /// Путь к металлическому SVG-щиту дивизиона (из пакета ассетов v2.0).
+  String get badgeAssetPath => 'assets/badges/league_$id.svg';
+
+  /// Контрастный акцент дивизиона для тёмной и светлой тем.
+  Color displayColor({required bool isDark}) {
+    switch (this) {
+      case LeagueDivision.bronze:
+        return isDark ? const Color(0xFFD97736) : const Color(0xFF9A3412);
+      case LeagueDivision.silver:
+        return isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569);
+      case LeagueDivision.gold:
+        return isDark ? const Color(0xFFF5B731) : const Color(0xFFB45309);
+      case LeagueDivision.sapphire:
+        return isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1);
+      case LeagueDivision.diamond:
+        return isDark ? const Color(0xFF67E8F9) : const Color(0xFF0E7490);
+    }
+  }
+
   static const int promotionCount = 5;
   static const int demotionCount = 5;
 
