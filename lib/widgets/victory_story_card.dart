@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../l10n/app_strings.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
+import '../services/remote_config_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import 'mascot_companion.dart';
@@ -1061,16 +1062,27 @@ class _ProCourseDay1UpsellCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  s.t(
-                    'Открой остальные $remainingDays дн. курса · 7 дней бесплатно',
-                    'Unlock the remaining $remainingDays days · 7 days free',
-                  ),
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
+                Builder(
+                  builder: (_) {
+                    final trialDays =
+                        RemoteConfigService.current.paywallTrialDays;
+                    return Text(
+                      trialDays > 0
+                          ? s.t(
+                              'Открой остальные $remainingDays дн. курса · $trialDays дней бесплатно',
+                              'Unlock the remaining $remainingDays days · $trialDays days free',
+                            )
+                          : s.t(
+                              'Открой остальные $remainingDays дн. курса с FitStreak Pro',
+                              'Unlock the remaining $remainingDays days with FitStreak Pro',
+                            ),
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

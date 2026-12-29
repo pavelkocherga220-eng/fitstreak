@@ -7,6 +7,7 @@ class _CourseShowcaseCard extends StatelessWidget {
   final String? coverPath;
   final bool isActive;
   final bool isProUser;
+  final bool showProBadges;
   final int doneCount;
   final VoidCallback onTap;
 
@@ -15,6 +16,7 @@ class _CourseShowcaseCard extends StatelessWidget {
     required this.coverPath,
     required this.isActive,
     required this.isProUser,
+    this.showProBadges = true,
     required this.doneCount,
     required this.onTap,
   });
@@ -39,7 +41,7 @@ class _CourseShowcaseCard extends StatelessWidget {
       badgeBg = c.success.withValues(alpha: onPhoto ? 0.22 : 0.14);
       badgeBorder = c.success.withValues(alpha: 0.55);
       badgeText = onPhoto ? Color.lerp(c.success, Colors.white, 0.25)! : c.success;
-    } else if (!course.isPro) {
+    } else if (!showProBadges || !course.isPro) {
       badgeLabel = s.t('Бесплатно', 'Free');
       badgeBg = onPhoto
           ? Colors.white.withValues(alpha: 0.12)

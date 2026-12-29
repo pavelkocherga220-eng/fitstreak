@@ -9,6 +9,7 @@ import '../models/workout_lesson.dart';
 import '../models/workout_session.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../services/paywall_helper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import 'workout_player_screen.dart';
@@ -536,9 +537,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               if (linkedLesson != null && catalog != null) ...[
                 const SizedBox(height: 20),
                 ElevatedButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
                     Navigator.pop(sheetCtx);
-                    Navigator.push(
+                    final completed = await Navigator.push<bool>(
                       context,
                       MaterialPageRoute(
                         builder: (_) => WorkoutPlayerScreen(
@@ -549,6 +550,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         ),
                       ),
                     );
+                    if (completed == true && mounted) {
+                      await maybeShowPostFirstWorkoutPaywall(context, ref);
+                    }
                   },
                   icon: const Icon(Icons.play_arrow_rounded, size: 22),
                   label: Text(s.t('Повторить тренировку', 'Repeat Workout')),

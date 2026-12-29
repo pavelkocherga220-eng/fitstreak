@@ -77,7 +77,10 @@ extension _PathScreenSheets on _PathScreenState {
                                     ),
                                   ),
                                 ),
-                                if (course.isPro) ...[
+                                if (course.isPro &&
+                                    ref
+                                        .read(storeConfigProvider)
+                                        .billingEnabled) ...[
                                   const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(

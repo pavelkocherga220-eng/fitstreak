@@ -52,6 +52,23 @@ class SubscriptionState {
     this.errorMessage,
   });
 
+  /// Реальная цена из стора для [plan], либо `null`, если оферта ещё не загружена.
+  String? realPriceFor(ProPlan plan) {
+    final raw = switch (plan) {
+      ProPlan.yearly => yearlyPrice,
+      ProPlan.monthly => monthlyPrice,
+      ProPlan.lifetime => lifetimePrice,
+    };
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw;
+  }
+
+  /// Есть ли реальная оферта стора для [plan].
+  bool hasOfferingsFor(ProPlan plan) => realPriceFor(plan) != null;
+
+  /// Есть ли хотя бы одна реальная оферта стора.
+  bool get hasAnyOfferings => ProPlan.values.any(hasOfferingsFor);
+
   String priceFor(ProPlan plan, AppStrings s) {
     switch (plan) {
       case ProPlan.yearly:
@@ -139,6 +156,15 @@ final subscriptionProvider =
       SubscriptionNotifier.new,
     );
 
+/// Единый флаг доступа к функциям FitStreak Pro для UI-гейтов.
+/// При Спящем биллинге (`BILLING_ENABLED=false`) открывает доступ бесплатно,
+/// оставляя реальный статус оплаты `subscription.isPro` равным `false`.
+final hasProAccessProvider = Provider<bool>((ref) {
+  final storeConfig = ref.watch(storeConfigProvider);
+  if (!storeConfig.billingEnabled) return true;
+  return ref.watch(subscriptionProvider.select((s) => s.isPro));
+});
+
 class SubscriptionNotifier extends Notifier<SubscriptionState> {
   static const String entitlementId = RevenueCatBillingAdapter.entitlementId;
   static const String cachedProKey = 'subscription_is_pro';
@@ -224,7 +250,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   void _syncProPerks(bool isPro) {
-    if (!isPro) return;
+    if (!_storeConfig.billingEnabled || !isPro) return;
     unawaited(
       ref.read(streakProvider.notifier).grantMonthlyProFreezesIfNeeded(),
     );
@@ -270,6 +296,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<void> init() async {
+    if (!_storeConfig.billingEnabled) return;
     if (!state.isConfigured) {
       await loadCachedProStatus();
     }
@@ -434,10 +461,17 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<bool> purchase(ProPlan plan, {bool isEn = false}) async {
+    if (!_storeConfig.billingEnabled) return false;
     final s = AppStrings.forCode(isEn ? 'en' : 'ru');
     final adapter = _adapter;
     if (kIsWeb || !state.isConfigured || adapter == null) {
       state = state.copyWith(errorMessage: _unconfiguredMessage(s));
+      return false;
+    }
+    if (!state.hasOfferingsFor(plan)) {
+      state = state.copyWith(
+        errorMessage: _purchaseErrorMessage('no_offerings', s),
+      );
       return false;
     }
 
@@ -472,6 +506,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<bool> restorePurchases({bool isEn = false}) async {
+    if (!_storeConfig.billingEnabled) return false;
     final s = AppStrings.forCode(isEn ? 'en' : 'ru');
     final adapter = _adapter;
     if (kIsWeb || !state.isConfigured || adapter == null) {

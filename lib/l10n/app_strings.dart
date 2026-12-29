@@ -96,8 +96,14 @@ class AppStrings {
   String get shopTitle => isEn ? 'Shop' : 'Магазин';
   String get proActive =>
       isEn ? 'FitStreak Pro active' : 'FitStreak Pro активен';
-  String get proOffer =>
-      isEn ? 'FitStreak Pro (7 days free)' : 'FitStreak Pro (7 дней бесплатно)';
+  String proOfferFor(int trialDays) {
+    if (trialDays > 0) {
+      return isEn ? '$trialDays-day free trial' : '$trialDays дней бесплатно';
+    }
+    return isEn ? 'Unlock all courses & perks' : 'Все курсы и преимущества';
+  }
+
+  String get proOffer => proOfferFor(7);
   String get privacyPolicy =>
       isEn ? 'Privacy Policy' : 'Политика конфиденциальности';
   String get termsOfUse => isEn ? 'Terms of Use' : 'Условия использования';

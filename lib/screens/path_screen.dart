@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
 import '../logic/streak_logic.dart' as logic;
@@ -13,6 +14,7 @@ import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/paywall_helper.dart';
+import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mascot_companion.dart';
@@ -20,7 +22,6 @@ import '../widgets/storage_failure_banner.dart';
 import '../widgets/tactile_button.dart';
 import 'course_detail_screen.dart';
 import 'lesson_preview_screen.dart';
-import 'paywall_screen.dart';
 import 'shop_screen.dart';
 import 'workout_player_screen.dart';
 
@@ -127,16 +128,13 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     }
   }
 
-  void _openPaywall(BuildContext context) {
+  Future<void> _openPaywall(BuildContext context, {String? courseTitle}) async {
     HapticFeedback.selectionClick();
-    Navigator.push(
+    await PaywallNavigator.open(
       context,
-      MaterialPageRoute(
-        builder: (_) => const PaywallScreen(
-          primaryColor: AppColors.primary,
-          trigger: PaywallTrigger.homeBanner,
-        ),
-      ),
+      ref,
+      trigger: PaywallTrigger.lockedCourseDay,
+      courseTitle: courseTitle,
     );
   }
 
@@ -163,7 +161,8 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final state = ref.watch(streakProvider);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final isPro = ref.watch(hasProAccessProvider);
+    final showProBadges = ref.watch(storeConfigProvider).billingEnabled;
     final catalogAsync = ref.watch(courseCatalogProvider);
     final now = DateTime.now();
 
@@ -381,7 +380,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                     lockedByPro: nextProLocked,
                   ),
                   onStart: nextProLocked
-                      ? () => _openPaywall(context)
+                      ? () => _openPaywall(context, courseTitle: course.title)
                       : () => _openLesson(context, displayLesson, catalog),
                 ),
 
@@ -541,6 +540,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                   coverPath: _courseCovers[item.id],
                   isActive: item.id == state.activeCourseId,
                   isProUser: isPro,
+                  showProBadges: showProBadges,
                   doneCount: item.lessons
                       .where((l) => state.completedLessonIds.contains(l.id))
                       .length,
