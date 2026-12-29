@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/league_engine.dart' as league_engine;
 import '../logic/quest_logic.dart' as quest_logic;
 import '../logic/streak_logic.dart' as logic;
 import '../logic/workout_session_logic.dart' as session_logic;
@@ -84,6 +86,7 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _claimingWeeklyGoal = false;
   bool _claimingMonthlyGoal = false;
   bool _claimingMilestone = false;
+  bool _settlingLeague = false;
   String? _lastGrantedProFreezesMonth;
 
   Future<void> _awaitReadyIfLoading() async {
@@ -127,13 +130,138 @@ class StreakNotifier extends Notifier<StreakState> {
   // НЕДЕЛЬНЫЙ СБРОС И УРОВНИ
   // ============================================================
 
-  DateTime _currentWeekStart() => logic.weekStart(DateTime.now());
+  DateTime _currentWeekStart() => logic.weekStart(clock.now());
 
   void _checkWeekReset() {
-    final currentWeek = _currentWeekStart();
-    if (logic.needsWeekReset(state.weekStartDate, currentWeek)) {
-      state = state.copyWith(weeklyXp: 0, weekStartDate: currentWeek);
+    final now = clock.now();
+    final nowUtc = now.toUtc();
+    final currentWeek = logic.weekStart(now);
+    final currentSeasonWeek = league_engine.utcSeasonWeekKey(nowUtc);
+
+    final hasExistingSeason = state.seasonWeek.isNotEmpty;
+    if (hasExistingSeason && state.seasonWeek != currentSeasonWeek) {
+      final shouldSnapshot = state.pendingLeagueWeek == null &&
+          state.processedSeasonWeek != state.seasonWeek &&
+          state.weeklyXp > 0;
+      state = state.copyWith(
+        weeklyXp: 0,
+        weekStartDate: currentWeek,
+        seasonWeek: currentSeasonWeek,
+        pendingLeagueWeek:
+            shouldSnapshot ? state.seasonWeek : state.pendingLeagueWeek,
+        pendingLeagueXp:
+            shouldSnapshot ? state.weeklyXp : state.pendingLeagueXp,
+        pendingLeagueDivision: shouldSnapshot
+            ? state.leagueDivision
+            : state.pendingLeagueDivision,
+      );
+      return;
     }
+
+    if (!hasExistingSeason &&
+        logic.needsWeekReset(state.weekStartDate, currentWeek)) {
+      final savedStart = state.weekStartDate;
+      final inferredOldSeason = savedStart != null
+          ? league_engine.utcSeasonWeekKey(savedStart.toUtc())
+          : '';
+      final shouldSnapshot = savedStart != null &&
+          inferredOldSeason.isNotEmpty &&
+          inferredOldSeason != currentSeasonWeek &&
+          state.pendingLeagueWeek == null &&
+          state.processedSeasonWeek != inferredOldSeason &&
+          state.weeklyXp > 0;
+      state = state.copyWith(
+        weeklyXp: 0,
+        weekStartDate: currentWeek,
+        seasonWeek: currentSeasonWeek,
+        pendingLeagueWeek:
+            shouldSnapshot ? inferredOldSeason : state.pendingLeagueWeek,
+        pendingLeagueXp:
+            shouldSnapshot ? state.weeklyXp : state.pendingLeagueXp,
+        pendingLeagueDivision: shouldSnapshot
+            ? state.leagueDivision
+            : state.pendingLeagueDivision,
+      );
+      return;
+    }
+
+    if (!hasExistingSeason) {
+      state = state.copyWith(
+        seasonWeek: currentSeasonWeek,
+        weekStartDate: state.weekStartDate ?? currentWeek,
+      );
+    }
+  }
+
+  /// Идемпотентно рассчитывает итоги завершённого UTC-сезона (Spark).
+  /// Не трогает XP новой недели, набранный оффлайн в понедельник утром.
+  Future<league_engine.LeagueSeasonSummary?> settlePendingLeagueSeason({
+    List<league_engine.LeagueMember> finishedSeasonMembers = const [],
+    String? userUid,
+    bool useCloudFunctions = false,
+  }) async {
+    if (useCloudFunctions || _settlingLeague) return null;
+    _settlingLeague = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return null;
+      _checkWeekReset();
+
+      final pendingWeek = state.pendingLeagueWeek;
+      if (pendingWeek == null || pendingWeek.isEmpty) return null;
+
+      // Идемпотентность: если сезон уже обработан, чистим зависший снапшот без повторной награды.
+      if (state.processedSeasonWeek == pendingWeek ||
+          state.lastLeagueSummary?.effectiveKey == pendingWeek) {
+        state = state.copyWith(clearPendingLeague: true);
+        await saveAll();
+        return null;
+      }
+
+      final finishedXp = state.pendingLeagueXp ?? 0;
+      final finishedDiv = state.pendingLeagueDivision ?? state.leagueDivision;
+      if (finishedXp <= 0) {
+        state = state.copyWith(
+          processedSeasonWeek: pendingWeek,
+          clearPendingLeague: true,
+        );
+        await saveAll();
+        return null;
+      }
+
+      final summary = league_engine.computeUserSeasonSettlement(
+        seasonWeek: pendingWeek,
+        divisionId: finishedDiv,
+        userWeeklyXp: finishedXp,
+        userUid: userUid ?? 'local_user',
+        userName: state.userName,
+        realMembersFromFinishedSeason: finishedSeasonMembers,
+        settledAtUtc: clock.now().toUtc(),
+      );
+
+      state = state.copyWith(
+        leagueDivision: summary.newDivision,
+        crystals: (state.crystals + summary.rewardCrystals).clamp(0, 1000000),
+        processedSeasonWeek: pendingWeek,
+        lastLeagueSummary: summary,
+        clearPendingLeague: true,
+      );
+      await saveAll();
+      return summary;
+    } finally {
+      _settlingLeague = false;
+    }
+  }
+
+  /// Помечает итоги последнего сезона как просмотренные (убирает бейдж вкладки «Лига»).
+  Future<void> markLeagueSummarySeen() async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final summary = state.lastLeagueSummary;
+    if (summary == null) return;
+    if (state.seenLeagueSummaryWeek == summary.effectiveKey) return;
+    state = state.copyWith(seenLeagueSummaryWeek: summary.effectiveKey);
+    await saveAll();
   }
 
   ({int level, int currentXp, int requiredXp}) get levelInfo =>
@@ -495,7 +623,7 @@ class StreakNotifier extends Notifier<StreakState> {
       _checkWeekReset();
       await _processGapIfNeeded(persist: false);
       final oldLevel = level;
-      final now = DateTime.now();
+      final now = clock.now();
 
       final outcome = session_logic.applyFinishedWorkout(
         state: state,

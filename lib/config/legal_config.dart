@@ -68,6 +68,7 @@ class LegalConfig {
   );
 
   static const String supportEmail = 'support@fitstreak.app';
+  static const String moderationEmail = 'pavelkocherga220@gmail.com';
 
   static Uri get bugReportUri => Uri(
         scheme: 'mailto',

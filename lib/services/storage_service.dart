@@ -51,6 +51,8 @@ class StorageService {
     'intro_paywall_shown_v1',
     'intro_paywall_shown',
     'in_app_review_requested',
+    'ugc_hidden_photo_uids',
+    'ugc_hidden_name_uids',
     migrationDoneKey,
   };
 

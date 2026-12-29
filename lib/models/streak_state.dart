@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../logic/league_engine.dart' show LeagueSeasonSummary;
 import 'custom_interval.dart';
 import 'daily_quest.dart';
 import 'goal_config.dart';
@@ -39,6 +40,13 @@ class StreakState {
   final Set<String> completedLessonIds;
   final UserProfile userProfile;
   final String leagueDivision;
+  final String seasonWeek;
+  final String processedSeasonWeek;
+  final LeagueSeasonSummary? lastLeagueSummary;
+  final String seenLeagueSummaryWeek;
+  final String? pendingLeagueWeek;
+  final int? pendingLeagueXp;
+  final String? pendingLeagueDivision;
   final int lostStreakCount;
   final DateTime? streakLostAt;
   final String adRewardsDate;
@@ -79,6 +87,13 @@ class StreakState {
     this.completedLessonIds = const {},
     this.userProfile = const UserProfile(),
     this.leagueDivision = 'bronze',
+    this.seasonWeek = '',
+    this.processedSeasonWeek = '',
+    this.lastLeagueSummary,
+    this.seenLeagueSummaryWeek = '',
+    this.pendingLeagueWeek,
+    this.pendingLeagueXp,
+    this.pendingLeagueDivision,
     this.lostStreakCount = 0,
     this.streakLostAt,
     this.adRewardsDate = '',
@@ -88,6 +103,12 @@ class StreakState {
   });
 
   bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
+
+  bool get hasUnreadLeagueSummary {
+    final summary = lastLeagueSummary;
+    if (summary == null) return false;
+    return seenLeagueSummaryWeek != summary.effectiveKey;
+  }
 
   StreakState copyWith({
     int? streakCount,
@@ -124,6 +145,15 @@ class StreakState {
     Set<String>? completedLessonIds,
     UserProfile? userProfile,
     String? leagueDivision,
+    String? seasonWeek,
+    String? processedSeasonWeek,
+    LeagueSeasonSummary? lastLeagueSummary,
+    bool clearLastLeagueSummary = false,
+    String? seenLeagueSummaryWeek,
+    String? pendingLeagueWeek,
+    int? pendingLeagueXp,
+    String? pendingLeagueDivision,
+    bool clearPendingLeague = false,
     int? lostStreakCount,
     DateTime? streakLostAt,
     bool clearStreakLostAt = false,
@@ -165,6 +195,21 @@ class StreakState {
       completedLessonIds: completedLessonIds ?? this.completedLessonIds,
       userProfile: userProfile ?? this.userProfile,
       leagueDivision: leagueDivision ?? this.leagueDivision,
+      seasonWeek: seasonWeek ?? this.seasonWeek,
+      processedSeasonWeek: processedSeasonWeek ?? this.processedSeasonWeek,
+      lastLeagueSummary: clearLastLeagueSummary
+          ? null
+          : (lastLeagueSummary ?? this.lastLeagueSummary),
+      seenLeagueSummaryWeek:
+          seenLeagueSummaryWeek ?? this.seenLeagueSummaryWeek,
+      pendingLeagueWeek: clearPendingLeague
+          ? null
+          : (pendingLeagueWeek ?? this.pendingLeagueWeek),
+      pendingLeagueXp:
+          clearPendingLeague ? null : (pendingLeagueXp ?? this.pendingLeagueXp),
+      pendingLeagueDivision: clearPendingLeague
+          ? null
+          : (pendingLeagueDivision ?? this.pendingLeagueDivision),
       lostStreakCount: lostStreakCount ?? this.lostStreakCount,
       streakLostAt: clearStreakLostAt ? null : (streakLostAt ?? this.streakLostAt),
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
@@ -196,6 +241,15 @@ class StreakState {
         'completed_lesson_ids': completedLessonIds.toList(),
         'user_profile': userProfile.toJson(),
         'league_division': leagueDivision,
+        'season_week': seasonWeek,
+        'processed_season_week': processedSeasonWeek,
+        if (lastLeagueSummary != null)
+          'last_league_summary': lastLeagueSummary!.toJson(),
+        'seen_league_summary_week': seenLeagueSummaryWeek,
+        if (pendingLeagueWeek != null) 'pending_league_week': pendingLeagueWeek,
+        if (pendingLeagueXp != null) 'pending_league_xp': pendingLeagueXp,
+        if (pendingLeagueDivision != null)
+          'pending_league_division': pendingLeagueDivision,
         'lost_streak_count': lostStreakCount,
         'streak_lost_at': streakLostAt?.toIso8601String(),
         'ad_rewards_date': adRewardsDate,
@@ -360,6 +414,23 @@ class StreakState {
       leagueDivision: data['league_division'] is String
           ? data['league_division'] as String
           : 'bronze',
+      seasonWeek:
+          data['season_week'] is String ? data['season_week'] as String : '',
+      processedSeasonWeek: data['processed_season_week'] is String
+          ? data['processed_season_week'] as String
+          : '',
+      lastLeagueSummary:
+          LeagueSeasonSummary.fromJson(data['last_league_summary']),
+      seenLeagueSummaryWeek: data['seen_league_summary_week'] is String
+          ? data['seen_league_summary_week'] as String
+          : '',
+      pendingLeagueWeek: data['pending_league_week'] is String
+          ? data['pending_league_week'] as String
+          : null,
+      pendingLeagueXp: _asInt(data['pending_league_xp'])?.clamp(0, 1000000),
+      pendingLeagueDivision: data['pending_league_division'] is String
+          ? data['pending_league_division'] as String
+          : null,
       lostStreakCount: (_asInt(data['lost_streak_count']) ?? 0).clamp(0, 10000),
       streakLostAt: data['streak_lost_at'] != null
           ? DateTime.tryParse(data['streak_lost_at'].toString())
