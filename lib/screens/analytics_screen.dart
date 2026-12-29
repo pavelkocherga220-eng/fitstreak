@@ -1306,7 +1306,12 @@ class _MonthlyHeatmapGrid extends StatelessWidget {
                   color: bg,
                   borderRadius: BorderRadius.circular(8),
                   border: isSelected
-                      ? Border.all(color: Colors.white, width: 2)
+                      ? Border.all(
+                          color: context.isDarkTheme
+                              ? Colors.white
+                              : c.textPrimary,
+                          width: 2,
+                        )
                       : (isToday
                           ? Border.all(color: c.primary, width: 1.5)
                           : null),

@@ -1,7 +1,8 @@
 part of 'path_screen.dart';
 
 class _CourseShowcaseCard extends StatelessWidget {
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
 
   final Course course;
   final String? coverPath;
@@ -49,15 +50,17 @@ class _CourseShowcaseCard extends StatelessWidget {
       badgeBorder = onPhoto ? Colors.white.withValues(alpha: 0.22) : c.border;
       badgeText = onPhoto ? Colors.white : c.textSecondary;
     } else if (!isProUser) {
+      final proGold = onPhoto ? _proGoldDark : _proGoldLight;
       badgeLabel = s.t('День 1 бесплатно · PRO', 'Day 1 Free · PRO');
-      badgeBg = _proGold.withValues(alpha: 0.18);
-      badgeBorder = _proGold.withValues(alpha: 0.50);
-      badgeText = _proGold;
+      badgeBg = proGold.withValues(alpha: 0.18);
+      badgeBorder = proGold.withValues(alpha: 0.50);
+      badgeText = proGold;
     } else {
+      final proGold = onPhoto ? _proGoldDark : _proGoldLight;
       badgeLabel = 'PRO';
-      badgeBg = _proGold.withValues(alpha: 0.18);
-      badgeBorder = _proGold.withValues(alpha: 0.50);
-      badgeText = _proGold;
+      badgeBg = proGold.withValues(alpha: 0.18);
+      badgeBorder = proGold.withValues(alpha: 0.50);
+      badgeText = proGold;
     }
 
     return Container(

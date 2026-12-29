@@ -49,14 +49,14 @@ const List<Achievement> defaultAchievements = [
   ),
   Achievement(
     id: 'night_owl',
-    title: '🌙 Ночная мотивация',
+    title: 'Ночная мотивация',
     description: 'Выполните тренировку с 22:00 до 04:00',
     icon: Icons.nightlight_round,
     isSecret: true,
   ),
   Achievement(
     id: 'marathoner',
-    title: '🚀 Марафонец',
+    title: 'Марафонец',
     description: 'Выполните 2 тренировки за один день',
     icon: Icons.flash_on,
     isSecret: true,

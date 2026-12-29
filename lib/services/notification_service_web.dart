@@ -63,7 +63,7 @@ Future<bool> sendTestNotification({bool isEn = false}) async {
       enabled = await requestNotificationPermission();
     }
     if (!enabled) return false;
-    final title = isEn ? '🔥 FitStreak — test' : '🔥 FitStreak — тест';
+    final title = isEn ? 'FitStreak — test' : 'FitStreak — тест';
     final body = isEn
         ? 'Notifications are active! We will remind you before your streak is at risk.'
         : 'Уведомления работают! Напомним вовремя, чтобы ты не потерял стрик.';

@@ -90,10 +90,13 @@ class _HeroAthleteCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      GestureDetector(
-                        onTap: onTapName,
-                        behavior: HitTestBehavior.opaque,
-                        child: Row(
+                      Semantics(
+                        button: true,
+                        label: s.t('Изменить имя профиля', 'Edit profile name'),
+                        child: GestureDetector(
+                          onTap: onTapName,
+                          behavior: HitTestBehavior.opaque,
+                          child: Row(
                           children: [
                             Flexible(
                               child: Text(
@@ -123,6 +126,7 @@ class _HeroAthleteCard extends StatelessWidget {
                               ),
                             ),
                           ],
+                        ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -258,9 +262,12 @@ class _XpAvatarRing extends StatelessWidget {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
+    return Semantics(
+      button: true,
+      label: AppStrings.of(context).t('Изменить фото профиля', 'Change profile photo'),
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
         width: 86,
         height: 94,
         child: Stack(
@@ -335,6 +342,7 @@ class _XpAvatarRing extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -411,9 +419,12 @@ class _ProPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return Semantics(
+      button: true,
+      label: isPro ? 'FitStreak Pro' : s.t('Базовый план', 'Free plan'),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
           gradient: isPro
@@ -448,6 +459,7 @@ class _ProPill extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -461,27 +473,32 @@ class _LeaguePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkTheme;
+    final divColor = division.displayColor(isDark: isDark);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: division.color.withValues(alpha: isDark ? 0.14 : 0.12),
+        color: divColor.withValues(alpha: isDark ? 0.14 : 0.12),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: division.color.withValues(alpha: isDark ? 0.35 : 0.45),
+          color: divColor.withValues(alpha: isDark ? 0.35 : 0.45),
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.shield_rounded, size: 12, color: division.color),
+          Icon(Icons.shield_rounded, size: 12, color: divColor),
           const SizedBox(width: 4),
-          Text(
-            division.localizedTitle(s),
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: isDark ? division.color : Color.lerp(division.color, Colors.black, 0.35),
+          Flexible(
+            child: Text(
+              division.localizedTitle(s),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: divColor,
+              ),
             ),
           ),
         ],

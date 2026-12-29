@@ -538,49 +538,58 @@ class GoalsScreen extends ConsumerWidget {
               return Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => _openDayScheduleSheet(
-                      context,
-                      ref,
-                      dayIdx,
-                      dayLabels[dayIdx],
-                      planned,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isActive
-                            ? c.primary.withValues(alpha: 0.14)
-                            : c.surfaceElevated,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isActive
-                              ? c.primary
-                              : (isToday ? c.textSecondary : c.border),
-                          width: isToday ? 1.5 : 1,
-                        ),
+                  child: Semantics(
+                    button: true,
+                    selected: isActive,
+                    label: isActive
+                        ? '${dayLabels[dayIdx]}: $planned'
+                        : '${dayLabels[dayIdx]}: ${s.t("День отдыха", "Rest day")}',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _openDayScheduleSheet(
+                        context,
+                        ref,
+                        dayIdx,
+                        dayLabels[dayIdx],
+                        planned,
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            dayLabels[dayIdx],
-                            style: TextStyle(
-                              color: isActive ? c.primary : c.textSecondary,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? c.primary.withValues(alpha: 0.14)
+                              : c.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isActive
+                                ? c.primary
+                                : (isToday ? c.textSecondary : c.border),
+                            width: isToday ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              dayLabels[dayIdx],
+                              style: TextStyle(
+                                color: isActive ? c.primary : c.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Icon(
-                            isActive
-                                ? Icons.fitness_center_rounded
-                                : Icons.bedtime_outlined,
-                            size: 14,
-                            color: isActive ? c.primary : c.textMuted,
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Icon(
+                              isActive
+                                  ? Icons.fitness_center_rounded
+                                  : Icons.bedtime_outlined,
+                              size: 14,
+                              color: isActive ? c.primary : c.textMuted,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

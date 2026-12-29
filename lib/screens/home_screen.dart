@@ -48,7 +48,6 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
   final List<AppThemeData> themes;
   final int selectedThemeIndex;
   final ValueChanged<int> onThemeChanged;
-  final bool autoStartIntroWorkout;
   final ValueNotifier<int>? pauseSignal;
 
   const StreakHomeScreen({
@@ -57,7 +56,6 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
     required this.themes,
     required this.selectedThemeIndex,
     required this.onThemeChanged,
-    this.autoStartIntroWorkout = false,
     this.pauseSignal,
   });
 
@@ -82,11 +80,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
   void initState() {
     super.initState();
     VoiceService.instance.load();
-    if (widget.autoStartIntroWorkout) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _startIntroTwoMinuteWorkout();
-      });
-    }
   }
 
   @override
@@ -112,44 +105,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
       ),
       1,
     );
-  }
-
-  void _startIntroTwoMinuteWorkout() {
-    final s = AppStrings.of(context);
-    final introCircuit = [
-      CustomInterval(
-        name: s.t('Вращения плечами', 'Shoulder circles'),
-        workSeconds: 25,
-        restSeconds: 5,
-      ),
-      CustomInterval(
-        name: s.t('Шаг на месте с высоким коленом', 'High-knee march'),
-        workSeconds: 30,
-        restSeconds: 5,
-      ),
-      CustomInterval(
-        name: s.t('Полуприседания', 'Half squats'),
-        workSeconds: 30,
-        restSeconds: 5,
-      ),
-      CustomInterval(
-        name: s.t('Махи руками и раскрытие груди', 'Arm swings & chest opener'),
-        workSeconds: 25,
-        restSeconds: 0,
-      ),
-    ];
-    ref.read(streakProvider.notifier).selectWorkoutType('Растяжка');
-    setState(() {
-      _workoutMode = 'Свои раунды';
-      _activePhases = IntervalPhase.build(introCircuit, 1);
-      _activeLaps = 1;
-      _activeTitle = s.t('Быстрая 2-минутка', 'Quick 2-Min Warm-Up');
-      _activeExerciseIds = introCircuit
-          .map((e) => e.name.trim())
-          .where((n) => n.isNotEmpty)
-          .toList();
-      _isWorkoutActive = true;
-    });
   }
 
   void _startWorkout() {

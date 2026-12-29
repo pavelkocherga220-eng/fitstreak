@@ -269,15 +269,15 @@ List<PlannedNotification> buildNotificationPlan({
     final day7At = DateTime(now.year, now.month, now.day + 7, 19, 0);
 
     final day3Title = isEn
-        ? '🐻 Bear misses your workouts'
-        : '🐻 Медведь скучает по твоим тренировкам';
+        ? 'Bear misses your workouts'
+        : 'Медведь скучает по твоим тренировкам';
     final day3Body = isEn
         ? 'Just 2 minutes for a gentle comeback — ready?'
         : 'Всего 2 минуты на мягкое возвращение — начнём прямо сейчас?';
 
     final day7Title = isEn
-        ? '🔥 Start a fresh streak with a quick warm-up'
-        : '🔥 Собери новую серию с короткой разминки';
+        ? 'Start a fresh streak with a quick warm-up'
+        : 'Собери новую серию с короткой разминки';
     final day7Body = isEn
         ? 'Zero pressure: one 2-minute session brings your rhythm back.'
         : 'Без давления: одна 2-минутная зарядка вернёт ритм.';
@@ -320,8 +320,8 @@ PlannedNotification buildTrialReminderNotification({
   final offsetDays = (trialDays - 2).clamp(1, 30);
   final scheduledAt = DateTime(now.year, now.month, now.day + offsetDays, 11, 0);
   final title = isEn
-      ? '⏳ FitStreak Pro trial reminder'
-      : '⏳ Напоминание о пробном периоде FitStreak Pro';
+      ? 'FitStreak Pro trial reminder'
+      : 'Напоминание о пробном периоде FitStreak Pro';
   final body = isEn
       ? 'Your $trialDays-day free trial ends in 2 days. Manage or cancel anytime in your store settings.'
       : 'Через 2 дня закончится $trialDays-дневный триал. Управлять подпиской можно в настройках магазина в любой момент.';

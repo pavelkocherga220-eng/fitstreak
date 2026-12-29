@@ -163,8 +163,12 @@ extension _PathScreenSheets on _PathScreenState {
         initialChildSize: 0.72,
         minChildSize: 0.45,
         maxChildSize: 0.92,
-        builder: (_, scrollCtrl) => SafeArea(
-          child: Column(
+        builder: (_, scrollCtrl) => ScaffoldMessenger(
+          child: Builder(
+            builder: (sheetInnerCtx) => Scaffold(
+              backgroundColor: Colors.transparent,
+              body: SafeArea(
+                child: Column(
             children: [
               const SizedBox(height: 12),
               Container(
@@ -313,7 +317,9 @@ extension _PathScreenSheets on _PathScreenState {
                                     return;
                                   }
                                   if (!isUnlocked) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
+                                    ScaffoldMessenger.of(
+                                      sheetInnerCtx,
+                                    ).showSnackBar(
                                       SnackBar(
                                         content: Text(
                                           s.t(
@@ -368,27 +374,39 @@ extension _PathScreenSheets on _PathScreenState {
                                       ),
                                     ),
                                     if (requiresPro)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: _PathScreenState._proGold.withValues(alpha: 0.16),
-                                          borderRadius:
-                                              BorderRadius.circular(7),
-                                          border: Border.all(
-                                            color: _PathScreenState._proGold.withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                        child: const Text(
-                                          'PRO',
-                                          style: TextStyle(
-                                            color: _PathScreenState._proGold,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
+                                      Builder(
+                                        builder: (badgeCtx) {
+                                          final proGold =
+                                              _PathScreenState._proGoldFor(
+                                                badgeCtx,
+                                              );
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: proGold.withValues(
+                                                alpha: 0.16,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(7),
+                                              border: Border.all(
+                                                color: proGold.withValues(
+                                                  alpha: 0.5,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'PRO',
+                                              style: TextStyle(
+                                                color: proGold,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       )
                                     else if (isCurrent)
                                       Container(
@@ -428,6 +446,9 @@ extension _PathScreenSheets on _PathScreenState {
                 ),
               ),
             ],
+          ),
+        ),
+            ),
           ),
         ),
       ),
