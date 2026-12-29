@@ -1,11 +1,34 @@
 import 'dart:io';
 
-/// Обязательные разрешения для non-GMS сборок (`rustore`, `appGallery`).
-const Set<String> kAllowedNonPlayPermissions = {
+/// Обязательные app-declared разрешения для non-GMS сборок (`rustore`, `appGallery`).
+const Set<String> kRequiredNonPlayPermissions = {
   'android.permission.INTERNET',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.VIBRATE',
   'android.permission.RECEIVE_BOOT_COMPLETED',
+};
+
+/// Разрешённые runtime-разрешения платформы (AndroidX / WorkManager / Network),
+/// которые допустимы в итоговом merged non-Play манифесте.
+const Set<String> kAllowedAndroidXRuntimePermissions = {
+  'android.permission.ACCESS_NETWORK_STATE',
+  'android.permission.WAKE_LOCK',
+  'android.permission.FOREGROUND_SERVICE',
+  'com.fitstreak.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+};
+
+/// Явно запрещённые разрешения для non-GMS сборок (`rustore`, `appGallery`).
+const Set<String> kForbiddenNonPlayPermissions = {
+  kAdIdPermission,
+  'android.permission.ACCESS_ADSERVICES_AD_ID',
+  'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+  'android.permission.ACCESS_ADSERVICES_TOPICS',
+  'com.android.vending.BILLING',
+  'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
+  'com.google.android.c2dm.permission.RECEIVE',
+  'com.google.android.providers.gsf.permission.READ_GSERVICES',
+  'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.USE_EXACT_ALARM',
 };
 
 const String kAdIdPermission = 'com.google.android.gms.permission.AD_ID';
@@ -102,12 +125,20 @@ ManifestValidationResult validateMergedManifest(
     if (metaData.any((m) => m.attributes['android:name'] == kAdmobAppIdMeta)) {
       errors.add('[$flavor] Forbidden meta-data present: $kAdmobAppIdMeta');
     }
-    if (permissions.contains(kAdIdPermission)) {
-      errors.add('[$flavor] Forbidden permission present: $kAdIdPermission');
+    for (final forbidden in kForbiddenNonPlayPermissions) {
+      if (permissions.contains(forbidden)) {
+        errors.add('[$flavor] Forbidden permission present: $forbidden');
+      }
     }
 
-    final missing = kAllowedNonPlayPermissions.difference(permissions);
-    final extra = permissions.difference(kAllowedNonPlayPermissions);
+    final allowed = {
+      ...kRequiredNonPlayPermissions,
+      ...kAllowedAndroidXRuntimePermissions,
+    };
+    final missing = kRequiredNonPlayPermissions.difference(permissions);
+    final extra = permissions
+        .difference(allowed)
+        .difference(kForbiddenNonPlayPermissions);
     if (missing.isNotEmpty) {
       errors.add('[$flavor] Missing required permissions: ${missing.join(', ')}');
     }
