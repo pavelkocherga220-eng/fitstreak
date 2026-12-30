@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../logic/mascot_phrases.dart';
 import '../logic/streak_logic.dart' as logic;
 import '../models/cosmetic_item.dart';
 import '../models/streak_state.dart';
@@ -226,7 +227,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
             child: _ShopSegmentedTabs(
               selectedIndex: _tabIndex,
               onSelect: (index) {
@@ -234,6 +235,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 setState(() => _tabIndex = index);
               },
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+            child: _ShopkeeperBanner(s: s, tabIndex: _tabIndex),
           ),
           Expanded(
             child: switch (_tabIndex) {
@@ -582,8 +587,6 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
             children: [
-              _ShopkeeperBanner(s: s),
-              const SizedBox(height: 10),
               for (final item in filtered) ...[
                 _buildCosmeticCard(
                   context,
@@ -861,17 +864,57 @@ class _ShopSegmentedTabs extends StatelessWidget {
   }
 }
 
-class _ShopkeeperBanner extends StatelessWidget {
+class _ShopkeeperBanner extends StatefulWidget {
   final AppStrings s;
+  final int tabIndex;
 
-  const _ShopkeeperBanner({required this.s});
+  const _ShopkeeperBanner({
+    required this.s,
+    required this.tabIndex,
+  });
+
+  @override
+  State<_ShopkeeperBanner> createState() => _ShopkeeperBannerState();
+}
+
+class _ShopkeeperBannerState extends State<_ShopkeeperBanner> {
+  final Map<int, int> _lineIndexByTab = {};
+
+  MascotPhraseContext _contextForTab(int tabIndex) {
+    return switch (tabIndex) {
+      0 => MascotPhraseContext.shopBonuses,
+      1 => MascotPhraseContext.shopCosmetics,
+      _ => MascotPhraseContext.shopWardrobe,
+    };
+  }
+
+  void _rotateLine() {
+    final ctx = _contextForTab(widget.tabIndex);
+    final pool = mascotPhrasesFor(ctx, widget.s);
+    setState(() {
+      final prev = _lineIndexByTab[widget.tabIndex] ?? 0;
+      _lineIndexByTab[widget.tabIndex] = (prev + 1) % pool.length;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
+    final ctx = _contextForTab(widget.tabIndex);
+    final pool = mascotPhrasesFor(ctx, widget.s);
+    final idx = (_lineIndexByTab[widget.tabIndex] ?? 0) % pool.length;
+    final line = pool[idx];
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final roleTitle = switch (widget.tabIndex) {
+      0 => widget.s.t('Лавка бонусов', 'Bonus Shop'),
+      1 => widget.s.t('Витрина стиля', 'Style Showcase'),
+      _ => widget.s.t('Ваш гардероб', 'Your Wardrobe'),
+    };
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      key: const Key('shopkeeper_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(16),
@@ -887,38 +930,85 @@ class _ShopkeeperBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const MascotCompanion(
-            pose: 'bear_icon',
+          MascotCompanion(
+            key: const Key('shopkeeper_mascot'),
+            pose: 'bear_ready',
             size: 46,
-            animate: false,
-            fallback: SizedBox(width: 4, height: 46),
+            animate: !disableAnim,
+            enableIdle: !disableAnim,
+            interactive: true,
+            showFloatingBubble: false,
+            phraseContext: ctx,
+            customPhrases: pool,
+            onTapReaction: (_) => _rotateLine(),
+            fallback: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: c.primary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                Icons.storefront_rounded,
+                size: 20,
+                color: c.primary,
+              ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.t('Витрина стиля', 'Style Showcase'),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                _rotateLine();
+              },
+              child: Container(
+                key: const Key('shopkeeper_speech_bubble'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? c.surfaceElevated.withValues(alpha: 0.85)
+                      : c.bg.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: c.primary.withValues(alpha: isDark ? 0.28 : 0.22),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  s.t(
-                    'Нажмите на предмет, чтобы примерить его до покупки.',
-                    'Tap any item to preview it before unlocking.',
-                  ),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: c.textSecondary,
-                    height: 1.25,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      roleTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: c.primary,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      line,
+                      key: const Key('shopkeeper_speech_text'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
+                        height: 1.22,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],

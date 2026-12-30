@@ -369,9 +369,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('crystal_shop_indicator_dot')), findsOneWidget);
 
-      // 1-tap opens ShopScreen
+      // 1-tap opens ShopScreen (live idle mascot loops, so pump past transition)
       await tester.tap(find.byKey(const Key('crystal_shop_pill')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
       expect(find.byType(ShopScreen), findsOneWidget);
 
       // Case 3: unclaimed quest chest -> dot visible even at 0 crystals
@@ -437,14 +438,16 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       // Default tab is Bonuses
       expect(find.text('Заморозка стрика'), findsOneWidget);
 
       // Switch to Cosmetics tab
       await tester.tap(find.byKey(const Key('shop_tab_cosmetics')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Живой предпросмотр'), findsOneWidget);
 
       // Tap a cosmetic card to update live preview
@@ -456,12 +459,14 @@ void main() {
         ),
       );
       await tester.tap(find.text('Титул «Первая искра»'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.byKey(const Key('cosmetic_live_preview_badge_first_spark')), findsOneWidget);
 
       // Switch to Wardrobe tab — owned frame, free coral, and Pro gold_champion are available
       await tester.tap(find.byKey(const Key('shop_tab_wardrobe')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byKey(const Key('cosmetic_card_coral')), findsOneWidget);
       expect(find.byKey(const Key('cosmetic_card_gold_champion')), findsOneWidget);
       expect(find.byKey(const Key('cosmetic_card_frame_ember')), findsOneWidget);
@@ -562,15 +567,18 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
             expect(tester.takeException(), isNull);
 
             await tester.tap(find.byKey(const Key('shop_tab_cosmetics')));
-            await tester.pumpAndSettle();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
             expect(tester.takeException(), isNull);
 
             await tester.tap(find.byKey(const Key('shop_tab_wardrobe')));
-            await tester.pumpAndSettle();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
             expect(tester.takeException(), isNull);
           },
         );
