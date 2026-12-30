@@ -8,6 +8,7 @@ library;
 import 'dart:math' as math;
 
 import '../config/legal_config.dart';
+import '../models/cosmetic_item.dart';
 import '../models/league_division.dart';
 
 /// Размер комнаты в каждом дивизионе (совпадает с `ROOM_SIZE` в `functions/src/logic.ts`).
@@ -145,6 +146,8 @@ class LeagueMember {
   final String? avatarB64;
   final String? avatarMime;
   final DateTime? avatarUpdatedAt;
+  final String? equippedFrameId;
+  final String? equippedBadgeId;
   final bool isBot;
   final bool isMe;
 
@@ -156,6 +159,8 @@ class LeagueMember {
     this.avatarB64,
     this.avatarMime,
     this.avatarUpdatedAt,
+    this.equippedFrameId,
+    this.equippedBadgeId,
     this.isBot = false,
     this.isMe = false,
   });
@@ -168,6 +173,10 @@ class LeagueMember {
     String? avatarB64,
     String? avatarMime,
     DateTime? avatarUpdatedAt,
+    String? equippedFrameId,
+    bool clearEquippedFrameId = false,
+    String? equippedBadgeId,
+    bool clearEquippedBadgeId = false,
     bool? isBot,
     bool? isMe,
   }) {
@@ -179,6 +188,12 @@ class LeagueMember {
       avatarB64: avatarB64 ?? this.avatarB64,
       avatarMime: avatarMime ?? this.avatarMime,
       avatarUpdatedAt: avatarUpdatedAt ?? this.avatarUpdatedAt,
+      equippedFrameId: clearEquippedFrameId
+          ? null
+          : (equippedFrameId ?? this.equippedFrameId),
+      equippedBadgeId: clearEquippedBadgeId
+          ? null
+          : (equippedBadgeId ?? this.equippedBadgeId),
       isBot: isBot ?? this.isBot,
       isMe: isMe ?? this.isMe,
     );
@@ -275,6 +290,71 @@ int _fnv1a32(String input) {
   }
 }
 
+/// Назначает детерминированную магазинную косметику боту по ID и дивизиону.
+/// В Бронзе и Серебре косметика отсутствует; от Золота до Алмаза — часть каталога.
+({String? frameId, String? badgeId}) _deterministicBotCosmetics({
+  required LeagueDivision division,
+  required String botUid,
+}) {
+  final int framePct;
+  final int badgePct;
+  final int maxFrameTier;
+  final int maxBadgeTier;
+  switch (division) {
+    case LeagueDivision.bronze:
+    case LeagueDivision.silver:
+      return (frameId: null, badgeId: null);
+    case LeagueDivision.gold:
+      framePct = 40;
+      badgePct = 35;
+      maxFrameTier = 3;
+      maxBadgeTier = 3;
+    case LeagueDivision.sapphire:
+      framePct = 60;
+      badgePct = 50;
+      maxFrameTier = 4;
+      maxBadgeTier = 4;
+    case LeagueDivision.diamond:
+      framePct = 80;
+      badgePct = 70;
+      maxFrameTier = 4;
+      maxBadgeTier = 4;
+  }
+
+  final frames = kCosmeticItems
+      .where((item) => item.slot == CosmeticSlot.frame && item.wave == 1)
+      .take(maxFrameTier)
+      .toList(growable: false);
+  final badges = kCosmeticItems
+      .where((item) => item.slot == CosmeticSlot.badge && item.wave == 1)
+      .take(maxBadgeTier)
+      .toList(growable: false);
+
+  String? frameId;
+  if (frames.isNotEmpty) {
+    final hash = _fnv1a32('$botUid|frame');
+    if (hash % 100 < framePct) {
+      final index = division == LeagueDivision.diamond && frames.length > 1
+          ? ((hash ~/ 100) % (frames.length - 1)) + 1
+          : (hash ~/ 100) % frames.length;
+      frameId = frames[index].id;
+    }
+  }
+
+  String? badgeId;
+  if (badges.isNotEmpty) {
+    final hash = _fnv1a32('$botUid|badge');
+    if (hash % 100 < badgePct) {
+      final index = division == LeagueDivision.diamond && badges.length > 1
+          ? ((hash ~/ 100) % (badges.length - 1)) + 1
+          : (hash ~/ 100) % badges.length;
+      badgeId = badges[index].id;
+    }
+  }
+
+  return (frameId: frameId, badgeId: badgeId);
+}
+
 /// Генерирует детерминированный список адаптивных ботов-соперников.
 /// При одинаковых `division` и `seasonWeek` состав и прогресс идентичны между перезапусками.
 List<LeagueMember> generateDivisionBots({
@@ -285,7 +365,8 @@ List<LeagueMember> generateDivisionBots({
   int referenceUserWeeklyXp = 0,
 }) {
   if (count <= 0) return const [];
-  final safeDiv = LeagueDivision.fromId(division).id;
+  final divisionEnum = LeagueDivision.fromId(division);
+  final safeDiv = divisionEnum.id;
   final seed = _fnv1a32('$safeDiv|$seasonWeek|fitstreak_hybrid_v2');
   final rng = math.Random(seed);
 
@@ -322,13 +403,20 @@ List<LeagueMember> generateDivisionBots({
     final xp = ((targetFullWeek * paceScale).round() + adaptiveBonus)
         .clamp(0, 100000);
     final avatarIdx = rng.nextInt(8);
+    final botUid = 'bot_${safeDiv}_${seasonWeek}_$i';
+    final cosmetics = _deterministicBotCosmetics(
+      division: divisionEnum,
+      botUid: botUid,
+    );
 
     bots.add(
       LeagueMember(
-        uid: 'bot_${safeDiv}_${seasonWeek}_$i',
+        uid: botUid,
         userName: namePool[i % namePool.length],
         weeklyXp: xp,
         avatarIndex: avatarIdx,
+        equippedFrameId: cosmetics.frameId,
+        equippedBadgeId: cosmetics.badgeId,
         isBot: true,
       ),
     );
