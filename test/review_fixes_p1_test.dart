@@ -93,6 +93,7 @@ class _RecordingWidgetSyncService extends HomeWidgetSyncService {
     StreakState state, {
     required String localeCode,
     DateTime? now,
+    String? accentThemeId,
     bool force = false,
   }) async {
     syncedStates.add(state);

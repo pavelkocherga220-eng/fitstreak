@@ -1,13 +1,16 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:fitstreak/logic/goal_logic.dart' as goal_logic;
 import 'package:fitstreak/logic/streak_logic.dart' as streak_logic;
+import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
 import 'package:fitstreak/services/home_widget_sync_service.dart';
+import 'package:fitstreak/services/streak_repository.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +24,58 @@ class _StubStreakNotifier extends StreakNotifier {
 
   @override
   StreakState build() => _initial;
+}
+
+class _InMemoryRepo implements StreakRepository {
+  Map<String, dynamic>? raw;
+  dynamic backup;
+  String? owner;
+  String? proMonth;
+
+  @override
+  Future<void> clearAll({bool clearOwner = true}) async {
+    raw = null;
+    backup = null;
+    if (clearOwner) owner = null;
+  }
+
+  @override
+  Future<dynamic> readBackupState() async => backup;
+
+  @override
+  Future<String?> readLastOwner() async => owner;
+
+  @override
+  Future<String?> readProFreezesMonth() async => proMonth;
+
+  @override
+  Future<dynamic> readRawState() async => raw;
+
+  @override
+  Future<void> writeBackupState(dynamic data) async {
+    backup = data;
+  }
+
+  @override
+  Future<void> writeLastOwner(String uid) async {
+    owner = uid;
+  }
+
+  @override
+  Future<void> writePrevOwnerBackup([dynamic data]) async {
+    backup = data ?? raw;
+  }
+
+  @override
+  Future<void> writeProFreezesMonth(String monthKey) async {
+    proMonth = monthKey;
+  }
+
+  @override
+  Future<void> writeStateWithBackup(Map<String, dynamic> data) async {
+    backup = raw == null ? null : Map<String, dynamic>.from(raw!);
+    raw = Map<String, dynamic>.from(data);
+  }
 }
 
 void main() {
@@ -80,7 +135,7 @@ void main() {
       );
       final map = jsonDecode(raw) as Map<String, dynamic>;
 
-      expect(map['v'], 2);
+      expect(map['v'], 3);
       expect(map['locale'], 'en');
       expect(map['streakMode'], 'daily');
       expect(map['streakCount'], 7);
@@ -99,6 +154,13 @@ void main() {
       expect(map['workoutLabel'], 'Stretch');
       expect(map['eveningHour'], 19);
       expect(map['updatedAtMs'], now.millisecondsSinceEpoch);
+      // Backward-compatible v3 fields have clean defaults when unset.
+      expect(map['accentThemeId'], 'coral');
+      expect(map['mascotLookId'], isNull);
+      expect(map['dailyQuestsDone'], 0);
+      expect(map['dailyQuestsTotal'], 0);
+      expect(map['mascotPhraseKey'], startsWith('victory_'));
+      expect((map['mascotPhrase'] as String).isNotEmpty, isTrue);
 
       final weekCounts = map['weekCounts'] as Map<String, dynamic>;
       expect(weekCounts.length, 8);
@@ -149,6 +211,100 @@ void main() {
       expect(lost['weeklyWorkoutsTarget'], 3);
       expect(lost['repairWindowHours'], 48);
     });
+
+    test('serializes accentThemeId, mascotLookId, daily quests, and deterministic emoji-free mascot phrases',
+        () {
+      final emojiRegex = RegExp(
+        r'[\u2600-\u27BF\uFE0F\u200D\u23E9-\u23FA\u2B50\u2B55\u25AA-\u25FE'
+        r'\u203C\u2049\u2139]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]'
+        r'|\uD83E[\uDC00-\uDFFF]',
+      );
+
+      withClock(Clock.fixed(DateTime(2026, 12, 29, 14, 0)), () {
+        final now = clock.now();
+        final state = StreakState(
+          streakCount: 5,
+          totalWorkoutsCompleted: 5,
+          lastCompletionDate: DateTime(2026, 12, 28, 10, 0),
+          equippedAccentThemeId: 'emerald',
+          equippedMascotLookId: 'mascot_fire_warrior',
+          questDate: '2026-12-29',
+          dailyQuests: [
+            DailyQuest(id: 'lesson_1', title: 'Lesson', xpReward: 60, isCompleted: true),
+            DailyQuest(id: 'min_15', title: '15 min', xpReward: 50, isCompleted: true),
+            DailyQuest(id: 'double', title: 'Double', xpReward: 150, isCompleted: false),
+          ],
+        );
+
+        final ruMap = jsonDecode(
+          buildWidgetStateV2Json(
+            state,
+            localeCode: 'ru',
+            now: now,
+            accentThemeId: 'emerald',
+          ),
+        ) as Map<String, dynamic>;
+
+        expect(ruMap['v'], 3);
+        expect(ruMap['accentThemeId'], 'emerald');
+        expect(ruMap['mascotLookId'], 'fire_warrior');
+        expect(ruMap['dailyQuestsDone'], 2);
+        expect(ruMap['dailyQuestsTotal'], 3);
+        expect(ruMap['questDate'], '2026-12-29');
+        expect(ruMap['mascotPhraseKey'], startsWith('ready_'));
+        expect((ruMap['mascotPhrase'] as String).isNotEmpty, isTrue);
+        expect(emojiRegex.hasMatch(ruMap['mascotPhrase'] as String), isFalse);
+
+        // Same day produces identical deterministic phrase; next day rotates.
+        final sameDayAgain = jsonDecode(
+          buildWidgetStateV2Json(
+            state,
+            localeCode: 'ru',
+            now: DateTime(2026, 12, 29, 17, 45),
+            accentThemeId: 'emerald',
+          ),
+        ) as Map<String, dynamic>;
+        expect(sameDayAgain['mascotPhraseKey'], ruMap['mascotPhraseKey']);
+        expect(sameDayAgain['mascotPhrase'], ruMap['mascotPhrase']);
+
+        // Evening (>= 19:00) switches phrase context to urgent.
+        final eveningMap = jsonDecode(
+          buildWidgetStateV2Json(
+            state,
+            localeCode: 'en',
+            now: DateTime(2026, 12, 29, 19, 5),
+            accentThemeId: 'emerald',
+          ),
+        ) as Map<String, dynamic>;
+        expect(eveningMap['mascotPhraseKey'], startsWith('urgent_'));
+        expect(emojiRegex.hasMatch(eveningMap['mascotPhrase'] as String), isFalse);
+
+        // Stale questDate from yesterday resets dailyQuestsDone to 0.
+        final staleQuestsMap = jsonDecode(
+          buildWidgetStateV2Json(
+            state.copyWith(questDate: '2026-12-28'),
+            localeCode: 'ru',
+            now: now,
+          ),
+        ) as Map<String, dynamic>;
+        expect(staleQuestsMap['dailyQuestsDone'], 0);
+        expect(staleQuestsMap['dailyQuestsTotal'], 3);
+
+        // Unknown accent theme and mascot look fall back safely.
+        final unknownMap = jsonDecode(
+          buildWidgetStateV2Json(
+            state.copyWith(
+              equippedAccentThemeId: 'non_existent_theme',
+              equippedMascotLookId: 'mascot_unknown',
+            ),
+            localeCode: 'ru',
+            now: now,
+          ),
+        ) as Map<String, dynamic>;
+        expect(unknownMap['accentThemeId'], 'coral');
+        expect(unknownMap['mascotLookId'], isNull);
+      });
+    });
   });
 
   group('HomeWidgetSyncService MethodChannel contract', () {
@@ -180,7 +336,7 @@ void main() {
       expect(calls[0].arguments['data'], isA<String>());
       final saved =
           jsonDecode(calls[0].arguments['data'] as String) as Map<String, dynamic>;
-      expect(saved['v'], 2);
+      expect(saved['v'], 3);
       expect(saved['streakCount'], 5);
 
       expect(calls[1].method, 'updateWidget');
@@ -207,6 +363,85 @@ void main() {
       );
       expect(forced, isTrue);
       expect(calls.length, 3);
+
+      // Cosmetic or quest progress change breaks deduplication without force.
+      calls.clear();
+      final cosmeticChanged = await service.sync(
+        state.copyWith(
+          equippedAccentThemeId: 'ultraviolet',
+          equippedMascotLookId: 'mascot_neon_sprinter',
+        ),
+        localeCode: 'ru',
+        now: DateTime(2026, 12, 29, 10, 6),
+      );
+      expect(cosmeticChanged, isTrue);
+      final updatedPayload =
+          jsonDecode(calls[0].arguments['data'] as String) as Map<String, dynamic>;
+      expect(updatedPayload['accentThemeId'], 'ultraviolet');
+      expect(updatedPayload['mascotLookId'], 'neon_sprinter');
+    });
+
+    test('StreakNotifier triggers HomeWidgetSyncService when Accent Theme or Mascot Look changes',
+        () async {
+      final savedPayloads = <Map<String, dynamic>>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'saveWidgetData' &&
+            call.arguments['id'] == kWidgetStateV2Key) {
+          savedPayloads.add(
+            jsonDecode(call.arguments['data'] as String) as Map<String, dynamic>,
+          );
+        }
+        return true;
+      });
+
+      final repo = _InMemoryRepo()
+        ..raw = const StreakState(
+          crystals: 3000,
+          streakCount: 5,
+          totalWorkoutsCompleted: 5,
+        ).toJson();
+
+      final container = ProviderContainer(
+        overrides: [
+          streakRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await withClock(Clock.fixed(DateTime(2026, 12, 29, 12, 0)), () async {
+        final notifier = container.read(streakProvider.notifier);
+        await notifier.ready;
+        savedPayloads.clear();
+
+        // Buying an accent theme equips it and syncs the widget immediately.
+        final boughtTheme = await notifier.buyItem('emerald');
+        expect(boughtTheme, isTrue);
+        await pumpEventQueue();
+        expect(savedPayloads, isNotEmpty);
+        expect(savedPayloads.last['accentThemeId'], 'emerald');
+
+        // Switching back to coral via equipCosmetic triggers another widget sync.
+        savedPayloads.clear();
+        notifier.equipCosmetic('coral');
+        await pumpEventQueue();
+        expect(savedPayloads, isNotEmpty);
+        expect(savedPayloads.last['accentThemeId'], 'coral');
+
+        // Buying and toggling a mascot look syncs mascotLookId -> null.
+        savedPayloads.clear();
+        final boughtLook = await notifier.buyItem('mascot_arctic_athlete');
+        expect(boughtLook, isTrue);
+        await pumpEventQueue();
+        expect(savedPayloads, isNotEmpty);
+        expect(savedPayloads.last['mascotLookId'], 'arctic_athlete');
+
+        savedPayloads.clear();
+        notifier.equipCosmetic('mascot_arctic_athlete');
+        await pumpEventQueue();
+        expect(savedPayloads, isNotEmpty);
+        expect(savedPayloads.last['mascotLookId'], isNull);
+      });
     });
 
     test('requestPinWidget checks support and pins requested 2x2 or 4x2 provider',
