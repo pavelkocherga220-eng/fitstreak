@@ -30,7 +30,6 @@ import 'services/secure_key_store.dart';
 import 'services/storage_service.dart';
 import 'services/subscription_service.dart';
 import 'services/voice_service.dart';
-import 'sound/sound_player.dart';
 import 'theme/app_theme.dart';
 import 'widgets/exercise_visual.dart';
 
@@ -122,24 +121,33 @@ void main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
-      await activateAppCheckIfSupported(
-        storeConfig: storeConfig,
-        activate: () => FirebaseAppCheck.instance.activate(
-          androidProvider: kDebugMode
-              ? AndroidProvider.debug
-              : AndroidProvider.playIntegrity,
-        ),
+      unawaited(
+        activateAppCheckIfSupported(
+          storeConfig: storeConfig,
+          activate: () => FirebaseAppCheck.instance.activate(
+            androidProvider: kDebugMode
+                ? AndroidProvider.debug
+                : AndroidProvider.playIntegrity,
+          ),
+        ).catchError((Object e, StackTrace stack) {
+          ErrorReporter.record(e, stack, reason: 'main.appCheckInit');
+        }),
       );
-      await RemoteConfigService.init();
+      unawaited(
+        RemoteConfigService.init().catchError((Object e, StackTrace stack) {
+          ErrorReporter.record(e, stack, reason: 'main.remoteConfigInit');
+        }),
+      );
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'main.firebaseInit');
     }
-    try {
-      await initNotifications(requestPermission: false);
-    } catch (e, stack) {
-      ErrorReporter.record(e, stack, reason: 'main.notificationsInit');
-    }
-    preloadSounds();
+    unawaited(
+      initNotifications(requestPermission: false).catchError(
+        (Object e, StackTrace stack) {
+          ErrorReporter.record(e, stack, reason: 'main.notificationsInit');
+        },
+      ),
+    );
   }
 
   final initialUid = (!kIsWeb && Firebase.apps.isNotEmpty)
@@ -149,6 +157,13 @@ void main() async {
     uid: initialUid,
     storeChannel: storeConfig.channel,
   );
+  bool? initialOnboardingCompleted;
+  if (Hive.isBoxOpen(StorageService.prefsBoxName)) {
+    initialOnboardingCompleted =
+        (Hive.box<dynamic>(StorageService.prefsBoxName)
+                .get('onboarding_completed') as bool?) ??
+        false;
+  }
 
   ExerciseVisual.preloadManifest();
   runApp(
@@ -158,13 +173,17 @@ void main() async {
         proCacheServiceProvider.overrideWithValue(proCache),
         preloadedProStatusProvider.overrideWithValue(preloadedIsPro),
       ],
-      child: const FitStreakApp(),
+      child: FitStreakApp(
+        initialOnboardingCompleted: initialOnboardingCompleted,
+      ),
     ),
   );
 }
 
 class FitStreakApp extends ConsumerStatefulWidget {
-  const FitStreakApp({super.key});
+  final bool? initialOnboardingCompleted;
+
+  const FitStreakApp({super.key, this.initialOnboardingCompleted});
 
   @override
   ConsumerState<FitStreakApp> createState() => _FitStreakAppState();
@@ -197,7 +216,12 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   @override
   void initState() {
     super.initState();
-    _loadAppPrefs();
+    if (widget.initialOnboardingCompleted != null) {
+      _onboardingCompleted = widget.initialOnboardingCompleted!;
+      _prefsLoaded = true;
+    } else {
+      _loadAppPrefs();
+    }
     final initialLocale = ref.read(localeProvider);
     VoiceService.instance.setLanguageCode(
       initialLocale?.languageCode ??

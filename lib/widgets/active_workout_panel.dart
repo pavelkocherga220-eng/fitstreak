@@ -73,6 +73,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   @override
   void initState() {
     super.initState();
+    unawaited(preloadSounds());
     widget.pauseSignal?.addListener(_onExternalPauseSignal);
     _initWorkout();
   }

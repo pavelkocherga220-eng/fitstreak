@@ -12,10 +12,67 @@ import 'remote_config_service.dart';
 final FlutterLocalNotificationsPlugin _localNotifications =
     FlutterLocalNotificationsPlugin();
 
+Future<void>? _initFuture;
+bool _initialized = false;
+bool _timeZonesReady = false;
+
+void _ensureTimeZonesReady() {
+  if (_timeZonesReady) return;
+  tz.initializeTimeZones();
+  _timeZonesReady = true;
+}
+
+bool _isManagedReminderId(int id) =>
+    (id >= 0 && id < 20) ||
+    id == kStreakRescueNotificationId ||
+    id == kChestReminderNotificationId ||
+    id == kStreakRescueLateNotificationId ||
+    id == kLeagueFinaleNotificationId ||
+    id == kWinBackDay3NotificationId ||
+    id == kWinBackDay7NotificationId;
+
+Future<void> _cancelManagedReminders() async {
+  try {
+    final pending = await _localNotifications.pendingNotificationRequests();
+    for (final req in pending) {
+      if (_isManagedReminderId(req.id)) {
+        await _localNotifications.cancel(req.id);
+      }
+    }
+    return;
+  } catch (e, stack) {
+    ErrorReporter.record(
+      e,
+      stack,
+      reason: 'NotificationService.pendingNotificationRequests',
+    );
+  }
+
+  for (var i = 0; i < 20; i++) {
+    await _localNotifications.cancel(i);
+  }
+  await _localNotifications.cancel(kStreakRescueNotificationId);
+  await _localNotifications.cancel(kChestReminderNotificationId);
+  await _localNotifications.cancel(kStreakRescueLateNotificationId);
+  await _localNotifications.cancel(kLeagueFinaleNotificationId);
+  await _localNotifications.cancel(kWinBackDay3NotificationId);
+  await _localNotifications.cancel(kWinBackDay7NotificationId);
+}
+
 Future<void> initNotifications({bool requestPermission = true}) async {
+  if (!_initialized) {
+    _initFuture ??= _doInitNotifications();
+    await _initFuture;
+  }
+  if (requestPermission && _initialized) {
+    await requestNotificationPermission();
+  }
+}
+
+Future<void> _doInitNotifications() async {
   try {
     // Инициализация часовых поясов
-    tz.initializeTimeZones();
+    _ensureTimeZonesReady();
     try {
       final timezoneInfo = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
@@ -57,11 +114,6 @@ Future<void> initNotifications({bool requestPermission = true}) async {
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
 
     if (androidImplementation != null) {
-      if (requestPermission) {
-        // Запрашиваем разрешение на уведомления (Android 13+)
-        await androidImplementation.requestNotificationsPermission();
-      }
-
       // Создаем канал для уведомлений
       const AndroidNotificationChannel channel = AndroidNotificationChannel(
         'fitstreak_channel',
@@ -72,7 +124,9 @@ Future<void> initNotifications({bool requestPermission = true}) async {
       );
       await androidImplementation.createNotificationChannel(channel);
     }
+    _initialized = true;
   } catch (e, stack) {
+    _initFuture = null;
     ErrorReporter.record(e, stack, reason: 'NotificationService.init');
   }
 }
@@ -190,17 +244,16 @@ Future<void> scheduleReminders(
   int weeklyXp = 0,
 }) async {
   try {
-    // Отменяем только ежедневные, спасательные, сундук, финал лиги и win-back уведомления,
-    // не затирая активное напоминание о триале (kTrialReminderNotificationId = 710).
-    for (var i = 0; i < 20; i++) {
-      await _localNotifications.cancel(i);
+    if (_initFuture != null) {
+      await _initFuture;
     }
-    await _localNotifications.cancel(kStreakRescueNotificationId);
-    await _localNotifications.cancel(kChestReminderNotificationId);
-    await _localNotifications.cancel(kStreakRescueLateNotificationId);
-    await _localNotifications.cancel(kLeagueFinaleNotificationId);
-    await _localNotifications.cancel(kWinBackDay3NotificationId);
-    await _localNotifications.cancel(kWinBackDay7NotificationId);
+    if (!_timeZonesReady) {
+      _ensureTimeZonesReady();
+      tz.setLocalLocation(tz.UTC);
+    }
+    // Отменяем только активные ежедневные, спасательные, сундук, финал лиги и win-back уведомления,
+    // не затирая активное напоминание о триале (kTrialReminderNotificationId = 710).
+    await _cancelManagedReminders();
 
     // Используем inexactAllowWhileIdle — разрешение SCHEDULE_EXACT_ALARM не требуется
     // и не вызывает отказ на модерации Google Play для фитнес-приложений.
@@ -298,6 +351,13 @@ Future<void> scheduleTrialReminder({
 }) async {
   if (trialDays < 3) return;
   try {
+    if (_initFuture != null) {
+      await _initFuture;
+    }
+    if (!_timeZonesReady) {
+      _ensureTimeZonesReady();
+      tz.setLocalLocation(tz.UTC);
+    }
     await _localNotifications.cancel(kTrialReminderNotificationId);
     final now = tz.TZDateTime.now(tz.local);
     final item = buildTrialReminderNotification(

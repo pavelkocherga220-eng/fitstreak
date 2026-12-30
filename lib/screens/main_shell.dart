@@ -51,6 +51,7 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   int _tabIndex = 0;
+  final Set<int> _mountedTabs = {0};
   final ValueNotifier<int> _pauseWorkoutSignal = ValueNotifier<int>(0);
   StreamSubscription<String>? _deepLinkSub;
   StreamSubscription<Uri?>? _homeWidgetSub;
@@ -315,7 +316,10 @@ class _MainShellState extends ConsumerState<MainShell>
       _pauseWorkoutSignal.value++;
     }
     HapticFeedback.selectionClick();
-    setState(() => _tabIndex = index);
+    setState(() {
+      _mountedTabs.add(index);
+      _tabIndex = index;
+    });
   }
 
   @override
@@ -323,10 +327,13 @@ class _MainShellState extends ConsumerState<MainShell>
     final s = AppStrings.of(context);
     final c = context.appColors;
     final isDark = context.isDarkTheme;
-    final state = ref.watch(streakProvider);
-    final hasGoalsBadge = goal_logic.hasPendingGoalsBadge(
-      state,
-      DateTime.now(),
+    final hasGoalsBadge = ref.watch(
+      streakProvider.select(
+        (st) => goal_logic.hasPendingGoalsBadge(st, DateTime.now()),
+      ),
+    );
+    final hasUnreadLeagueSummary = ref.watch(
+      streakProvider.select((st) => st.hasUnreadLeagueSummary),
     );
 
     if (!kIsWeb) {
@@ -359,29 +366,39 @@ class _MainShellState extends ConsumerState<MainShell>
       body: IndexedStack(
         index: _tabIndex,
         children: [
-          PathScreen(
-            primaryColor: AppColors.primary,
-            secondaryColor: AppColors.success,
-            onOpenGoals: () => _selectTab(2),
-          ),
-          StreakHomeScreen(
-            currentTheme: widget.currentTheme,
-            themes: widget.themes,
-            selectedThemeIndex: widget.selectedThemeIndex,
-            onThemeChanged: widget.onThemeChanged,
-            pauseSignal: _pauseWorkoutSignal,
-          ),
-          const GoalsScreen(showBackButton: false),
-          const LeagueScreen(
-            primaryColor: AppColors.primary,
-            secondaryColor: AppColors.success,
-          ),
-          ProfileScreen(
-            primaryColor: AppColors.primary,
-            secondaryColor: AppColors.success,
-            onExport: _exportData,
-            onImport: _importData,
-          ),
+          _mountedTabs.contains(0)
+              ? PathScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                  onOpenGoals: () => _selectTab(2),
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_0')),
+          _mountedTabs.contains(1)
+              ? StreakHomeScreen(
+                  currentTheme: widget.currentTheme,
+                  themes: widget.themes,
+                  selectedThemeIndex: widget.selectedThemeIndex,
+                  onThemeChanged: widget.onThemeChanged,
+                  pauseSignal: _pauseWorkoutSignal,
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_1')),
+          _mountedTabs.contains(2)
+              ? const GoalsScreen(showBackButton: false)
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_2')),
+          _mountedTabs.contains(3)
+              ? const LeagueScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_3')),
+          _mountedTabs.contains(4)
+              ? ProfileScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                  onExport: _exportData,
+                  onImport: _importData,
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_4')),
         ],
       ),
       bottomNavigationBar: Container(
@@ -431,7 +448,7 @@ class _MainShellState extends ConsumerState<MainShell>
                   activeIcon: Icons.emoji_events_rounded,
                   label: s.tabLeague,
                   selected: _tabIndex == 3,
-                  showBadge: state.hasUnreadLeagueSummary,
+                  showBadge: hasUnreadLeagueSummary,
                   onTap: () => _selectTab(3),
                 ),
                 _NavTabItem(

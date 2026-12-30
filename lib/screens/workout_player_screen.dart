@@ -95,6 +95,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(preloadSounds());
     _ringController = AnimationController(vsync: this, value: 1.0);
     _prepareLeft = widget.prepareSeconds;
     _isPreparing = _prepareLeft > 0;
