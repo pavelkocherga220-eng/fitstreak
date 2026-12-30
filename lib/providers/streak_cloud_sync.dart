@@ -42,6 +42,9 @@ class StreakCloudSync {
     'total_workouts_completed',
     'total_seconds_spent',
     'completed_lesson_ids',
+    'active_wager',
+    'early_bird_chest',
+    'night_owl_chest',
   };
 
   static const Set<String> _validDivisions = {

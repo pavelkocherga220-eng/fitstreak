@@ -8,6 +8,15 @@ export const REWARDED_AD_CRYSTALS = 10;
 export const MAX_REWARDED_ADS_PER_DAY = 2;
 export const MAX_FREE_FREEZES = 2;
 export const MAX_PRO_FREEZES = 4;
+export const WAGER_COST = 100;
+export const WAGER_REWARD = 200;
+export const WAGER_DAILY_TARGET_DAYS = 7;
+export const WAGER_WEEKLY_TARGET_WEEKS = 2;
+export const TIMED_CHEST_BOOST_MINUTES = 15;
+export const MORNING_WINDOW_START_HOUR = 6;
+export const MORNING_WINDOW_END_HOUR = 12;
+export const EVENING_WINDOW_START_HOUR = 18;
+export const EVENING_WINDOW_END_HOUR = 24;
 
 export const SHOP_PRICES: Record<string, number> = {
   freeze: 250,
@@ -569,4 +578,120 @@ export function buildRuStoreVerificationUrl(
     return `https://${RUSTORE_API_HOST}/public/payment/app/${packageName}/product/${encodeURIComponent(productId)}/purchase/${encodeURIComponent(purchaseToken)}`;
   }
   return `https://${RUSTORE_API_HOST}/public/v4/subscription/${packageName}/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`;
+}
+
+export function evaluateStartWager(params: {
+  crystals: number;
+  hasActiveOrUnclaimedWager: boolean;
+  mode: "daily" | "weekly";
+}): { ok: boolean; nextCrystals: number; targetCount: number } {
+  if (params.hasActiveOrUnclaimedWager || params.crystals < WAGER_COST) {
+    return { ok: false, nextCrystals: params.crystals, targetCount: 0 };
+  }
+  const targetCount =
+    params.mode === "weekly" ? WAGER_WEEKLY_TARGET_WEEKS : WAGER_DAILY_TARGET_DAYS;
+  return {
+    ok: true,
+    nextCrystals: params.crystals - WAGER_COST,
+    targetCount,
+  };
+}
+
+export function resolveTimedChestWindow(
+  now: Date,
+  tzOffsetMinutes: number
+): {
+  kind: "early_bird" | "night_owl";
+  availableFromIso: string;
+  availableUntilIso: string;
+} | null {
+  const clamped = clampTzOffsetMinutes(tzOffsetMinutes);
+  const shifted = new Date(now.getTime() + clamped * 60_000);
+  const localHour = shifted.getUTCHours();
+
+  if (localHour >= MORNING_WINDOW_START_HOUR && localHour < MORNING_WINDOW_END_HOUR) {
+    const fromUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate(),
+        EVENING_WINDOW_START_HOUR
+      ) -
+      clamped * 60_000;
+    const untilUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate() + 1,
+        0
+      ) -
+      clamped * 60_000;
+    return {
+      kind: "night_owl",
+      availableFromIso: new Date(fromUtcMs).toISOString(),
+      availableUntilIso: new Date(untilUtcMs).toISOString(),
+    };
+  }
+
+  if (localHour >= EVENING_WINDOW_START_HOUR && localHour < EVENING_WINDOW_END_HOUR) {
+    const fromUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate() + 1,
+        MORNING_WINDOW_START_HOUR
+      ) -
+      clamped * 60_000;
+    const untilUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate() + 1,
+        MORNING_WINDOW_END_HOUR
+      ) -
+      clamped * 60_000;
+    return {
+      kind: "early_bird",
+      availableFromIso: new Date(fromUtcMs).toISOString(),
+      availableUntilIso: new Date(untilUtcMs).toISOString(),
+    };
+  }
+
+  return null;
+}
+
+export function claimTimedChestBoost(params: {
+  now: Date;
+  availableFromIso: string;
+  availableUntilIso: string;
+  isClaimed: boolean;
+  currentBoostExpiresAtIso: string | null;
+}): { ok: boolean; nextBoostExpiresAtIso: string | null } {
+  if (params.isClaimed) {
+    return { ok: false, nextBoostExpiresAtIso: params.currentBoostExpiresAtIso };
+  }
+  const fromMs = Date.parse(params.availableFromIso);
+  const untilMs = Date.parse(params.availableUntilIso);
+  const nowMs = params.now.getTime();
+  if (
+    !Number.isFinite(fromMs) ||
+    !Number.isFinite(untilMs) ||
+    nowMs < fromMs ||
+    nowMs >= untilMs
+  ) {
+    return { ok: false, nextBoostExpiresAtIso: params.currentBoostExpiresAtIso };
+  }
+  const currentExpiryMs = params.currentBoostExpiresAtIso
+    ? Date.parse(params.currentBoostExpiresAtIso)
+    : Number.NaN;
+  const baseMs =
+    Number.isFinite(currentExpiryMs) && currentExpiryMs > nowMs
+      ? currentExpiryMs
+      : nowMs;
+  return {
+    ok: true,
+    nextBoostExpiresAtIso: new Date(
+      baseMs + TIMED_CHEST_BOOST_MINUTES * 60_000
+    ).toISOString(),
+  };
 }
