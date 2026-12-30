@@ -13,6 +13,7 @@ import '../logic/goal_logic.dart' as goal_logic;
 import '../logic/league_engine.dart' as league_engine;
 import '../logic/quest_logic.dart' as quest_logic;
 import '../logic/streak_logic.dart' as logic;
+import '../logic/wager_and_timed_chests_logic.dart' as wager_logic;
 import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
 import '../models/achievement_tier.dart';
@@ -22,6 +23,7 @@ import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
 import '../models/league_division.dart';
 import '../models/streak_state.dart';
+import '../models/streak_wager.dart';
 import '../models/user_profile.dart';
 import '../models/workout_effort.dart';
 import '../models/workout_note.dart';
@@ -96,6 +98,9 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _claimingMilestone = false;
   bool _claimingAchievementTier = false;
   bool _settlingLeague = false;
+  bool _startingWager = false;
+  bool _claimingWager = false;
+  bool _claimingTimedChest = false;
   String? _lastGrantedProFreezesMonth;
 
   Future<void> _awaitReadyIfLoading() async {
@@ -552,17 +557,42 @@ class StreakNotifier extends Notifier<StreakState> {
     bool unlockedSave = false,
     bool persist = true,
   }) async {
-    if (state.lastCompletionDate == null) return;
-
+    final now = clock.now();
     DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-    final today = dateOnly(clock.now());
+    final today = dateOnly(now);
 
+    if (state.lastCompletionDate == null) {
+      final currentWager = state.activeWager;
+      if (currentWager != null && currentWager.isActive) {
+        final nextWager = wager_logic.evaluateWagerOnGapOrFreeze(
+          wager: currentWager,
+          now: now,
+          gapMissed: 0,
+          freezesBefore: state.streakFreezes,
+          freezesAfter: state.streakFreezes,
+          streakLost: false,
+        );
+        if (nextWager.status != currentWager.status) {
+          state = state.copyWith(activeWager: nextWager);
+          if (persist) {
+            if (unlockedSave) {
+              await _saveAllUnlocked();
+            } else {
+              await saveAll();
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    final freezesBefore = state.streakFreezes;
     final gap = state.goalConfig.streakMode == StreakMode.weekly
         ? goal_logic.processWeeklyStreakGap(
             sessions: state.sessions,
             lastCompletion: state.lastCompletionDate!,
             lastGapProcessed: state.lastGapProcessedDate,
-            now: DateTime.now(),
+            now: now,
             streak: state.streakCount,
             freezes: state.streakFreezes,
             weeklyWorkoutsTarget: state.goalConfig.weeklyWorkoutsTarget,
@@ -570,12 +600,26 @@ class StreakNotifier extends Notifier<StreakState> {
         : logic.processGap(
             lastCompletion: state.lastCompletionDate!,
             lastGapProcessed: state.lastGapProcessedDate,
-            now: DateTime.now(),
+            now: now,
             streak: state.streakCount,
             freezes: state.streakFreezes,
           );
 
-    if (gap.missed > 0) {
+    final currentWager = state.activeWager;
+    final nextWager = (currentWager != null && currentWager.isActive)
+        ? wager_logic.evaluateWagerOnGapOrFreeze(
+            wager: currentWager,
+            now: now,
+            gapMissed: gap.missed,
+            freezesBefore: freezesBefore,
+            freezesAfter: gap.freezes,
+            streakLost: gap.streakLost,
+          )
+        : currentWager;
+    final wagerChanged =
+        currentWager != null && nextWager?.status != currentWager.status;
+
+    if (gap.missed > 0 || wagerChanged) {
       final newPlanned = Map<int, String>.from(state.plannedWorkouts);
       if (gap.streakLost) newPlanned.clear();
 
@@ -584,17 +628,18 @@ class StreakNotifier extends Notifier<StreakState> {
         unawaited(AnalyticsService.logStreakLost(lostStreak: prevStreak));
       }
       state = state.copyWith(
-        streakCount: gap.streak,
-        streakFreezes: gap.freezes,
+        streakCount: gap.missed > 0 ? gap.streak : state.streakCount,
+        streakFreezes: gap.missed > 0 ? gap.freezes : state.streakFreezes,
         plannedWorkouts: newPlanned,
         lastGapProcessedDate: today,
-        todayWorkoutsCount: 0,
+        todayWorkoutsCount: gap.missed > 0 ? 0 : state.todayWorkoutsCount,
         lostStreakCount: (gap.streakLost && prevStreak > 0)
             ? prevStreak
             : state.lostStreakCount,
         streakLostAt: (gap.streakLost && prevStreak > 0)
-            ? DateTime.now()
+            ? now
             : state.streakLostAt,
+        activeWager: nextWager,
       );
       if (persist) {
         if (unlockedSave) {
@@ -738,7 +783,23 @@ class StreakNotifier extends Notifier<StreakState> {
         laps: laps,
         exerciseIds: exerciseIds,
       );
-      state = outcome.state;
+      final nextWager = outcome.state.activeWager != null
+          ? wager_logic.advanceWagerAfterWorkout(
+              wager: outcome.state.activeWager!,
+              updatedState: outcome.state,
+              now: now,
+            )
+          : null;
+      final nextTimedChests = wager_logic.unlockTimedChestForWorkout(
+        now: now,
+        currentEarlyBird: outcome.state.earlyBirdChest,
+        currentNightOwl: outcome.state.nightOwlChest,
+      );
+      state = outcome.state.copyWith(
+        activeWager: nextWager,
+        earlyBirdChest: nextTimedChests.earlyBirdChest,
+        nightOwlChest: nextTimedChests.nightOwlChest,
+      );
 
       evaluateQuests(
         completedLesson: isLesson,
@@ -776,9 +837,14 @@ class StreakNotifier extends Notifier<StreakState> {
               (ref.read(localeProvider)?.languageCode ??
                   PlatformDispatcher.instance.locale.languageCode) ==
               'en';
-          final hasUnclaimedChest = state.dailyQuests.any(
-            (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
-          );
+          final hasUnclaimedChest =
+              state.dailyQuests.any(
+                (q) =>
+                    q.isCompleted &&
+                    !q.isRewardClaimed &&
+                    q.chestRarity != null,
+              ) ||
+              wager_logic.hasOpenTimedChest(state, now);
           await scheduleReminders(
             state.reminderTimes,
             skipToday: true,
@@ -1494,7 +1560,7 @@ class StreakNotifier extends Notifier<StreakState> {
     final modeChanged = prevMode != nextConfig.streakMode;
     var nextStreak = state.streakCount;
     if (modeChanged) {
-      final now = DateTime.now();
+      final now = clock.now();
       nextStreak = nextConfig.streakMode == StreakMode.weekly
           ? goal_logic.computeWeeklyGoalStreak(state.sessions, nextConfig, now)
           : goal_logic.computeDailyStreakFromSessions(state.sessions, now);
@@ -1522,7 +1588,7 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       await _awaitReadyIfLoading();
       if (!_guardWriteAllowed()) return empty;
-      final now = DateTime.now();
+      final now = clock.now();
       final progress = goal_logic.computeWeeklyProgress(
         state.sessions,
         state.goalConfig,
@@ -1589,7 +1655,7 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       await _awaitReadyIfLoading();
       if (!_guardWriteAllowed()) return empty;
-      final now = DateTime.now();
+      final now = clock.now();
       final progress = goal_logic.computeMonthlyProgress(
         state.sessions,
         state.goalConfig,
@@ -1678,7 +1744,7 @@ class StreakNotifier extends Notifier<StreakState> {
   ) async {
     await _awaitReadyIfLoading();
     if (!_guardWriteAllowed()) return;
-    final curKey = goal_logic.weekKey(DateTime.now());
+    final curKey = goal_logic.weekKey(clock.now());
     final next = state.goalConfig.copyWith(
       weeklyWorkoutsTarget: suggestion.suggestedWorkouts,
       weeklyMinutesTarget: suggestion.suggestedMinutes,
@@ -1690,11 +1756,80 @@ class StreakNotifier extends Notifier<StreakState> {
   Future<void> dismissGoalAdaptation() async {
     await _awaitReadyIfLoading();
     if (!_guardWriteAllowed()) return;
-    final curKey = goal_logic.weekKey(DateTime.now());
+    final curKey = goal_logic.weekKey(clock.now());
     state = state.copyWith(
       goalConfig: state.goalConfig.copyWith(dismissedAdaptationWeekKey: curKey),
     );
     await saveAll();
+  }
+
+  // ============================================================
+  // ПАРИ НА СТРИК И СУНДУКИ УТРА И ВЕЧЕРА
+  // ============================================================
+
+  Future<bool> startWager() async {
+    if (_startingWager) return false;
+    _startingWager = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      final res = wager_logic.startStreakWager(state, clock.now());
+      if (!res.started) return false;
+      state = res.state;
+      await saveAll();
+      unawaited(
+        BackendService.startStreakWager(mode: state.activeWager!.mode.id),
+      );
+      return true;
+    } finally {
+      _startingWager = false;
+    }
+  }
+
+  Future<int> claimWagerReward() async {
+    if (_claimingWager) return 0;
+    _claimingWager = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return 0;
+      final res = wager_logic.claimStreakWagerReward(state);
+      if (res.crystalsEarned == 0) return 0;
+      state = res.state;
+      await saveAll();
+      unawaited(BackendService.claimStreakWager());
+      return res.crystalsEarned;
+    } finally {
+      _claimingWager = false;
+    }
+  }
+
+  Future<void> dismissFailedWager() async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    if (state.activeWager?.isFailed != true) return;
+    state = state.copyWith(clearActiveWager: true);
+    await saveAll();
+  }
+
+  Future<bool> claimTimedChest(TimedChestKind kind) async {
+    if (_claimingTimedChest) return false;
+    _claimingTimedChest = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      final res = wager_logic.claimTimedChest(
+        state: state,
+        kind: kind,
+        now: clock.now(),
+      );
+      if (!res.claimed) return false;
+      state = res.state;
+      await saveAll();
+      unawaited(BackendService.claimTimedChest(kind: kind.id));
+      return true;
+    } finally {
+      _claimingTimedChest = false;
+    }
   }
 
   // ============================================================

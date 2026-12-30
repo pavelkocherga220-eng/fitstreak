@@ -13,6 +13,14 @@ import {
   resolveRevenueCatProChange,
   rollServerChestRarity,
   SHOP_PRICES,
+  TIMED_CHEST_BOOST_MINUTES,
+  WAGER_COST,
+  WAGER_DAILY_TARGET_DAYS,
+  WAGER_REWARD,
+  WAGER_WEEKLY_TARGET_WEEKS,
+  claimTimedChestBoost,
+  evaluateStartWager,
+  resolveTimedChestWindow,
   ACHIEVEMENT_TIER_REWARDS,
   ACHIEVEMENT_TRACKS,
   validateAchievementTierClaim,
@@ -491,4 +499,63 @@ test("ACHIEVEMENT_TRACKS & validateAchievementTierClaim enforce 7x5 tiers and 10
   });
   assert.equal(unknown.ok, false);
   if (!unknown.ok) assert.equal(unknown.code, "invalid-argument");
+});
+
+test("Streak wager & timed chest constants and rules match client economy", () => {
+  assert.equal(WAGER_COST, 100);
+  assert.equal(WAGER_REWARD, 200);
+  assert.equal(WAGER_DAILY_TARGET_DAYS, 7);
+  assert.equal(WAGER_WEEKLY_TARGET_WEEKS, 2);
+  assert.equal(TIMED_CHEST_BOOST_MINUTES, 15);
+
+  const deniedSecond = evaluateStartWager({
+    crystals: 500,
+    hasActiveOrUnclaimedWager: true,
+    mode: "daily",
+  });
+  assert.equal(deniedSecond.ok, false);
+
+  const started = evaluateStartWager({
+    crystals: 250,
+    hasActiveOrUnclaimedWager: false,
+    mode: "weekly",
+  });
+  assert.equal(started.ok, true);
+  assert.equal(started.nextCrystals, 150);
+  assert.equal(started.targetCount, 2);
+
+  // Morning workout (08:30 local = 05:30 UTC at +180 offset) unlocks evening chest 18:00-23:59 same day
+  const morningWin = resolveTimedChestWindow(
+    new Date("2026-04-01T05:30:00.000Z"),
+    180
+  );
+  assert.equal(morningWin?.kind, "night_owl");
+
+  // Evening workout (20:00 local = 17:00 UTC at +180 offset) unlocks morning chest 06:00-12:00 next day
+  const eveningWin = resolveTimedChestWindow(
+    new Date("2026-04-01T17:00:00.000Z"),
+    180
+  );
+  assert.equal(eveningWin?.kind, "early_bird");
+
+  // Claiming inside window extends active boost by 15 min
+  const boostRes = claimTimedChestBoost({
+    now: new Date("2026-04-01T16:00:00.000Z"),
+    availableFromIso: "2026-04-01T15:00:00.000Z",
+    availableUntilIso: "2026-04-01T21:00:00.000Z",
+    isClaimed: false,
+    currentBoostExpiresAtIso: "2026-04-01T16:20:00.000Z",
+  });
+  assert.equal(boostRes.ok, true);
+  assert.equal(boostRes.nextBoostExpiresAtIso, "2026-04-01T16:35:00.000Z");
+
+  // Expired window fails safely
+  const expiredRes = claimTimedChestBoost({
+    now: new Date("2026-04-01T21:01:00.000Z"),
+    availableFromIso: "2026-04-01T15:00:00.000Z",
+    availableUntilIso: "2026-04-01T21:00:00.000Z",
+    isClaimed: false,
+    currentBoostExpiresAtIso: null,
+  });
+  assert.equal(expiredRes.ok, false);
 });

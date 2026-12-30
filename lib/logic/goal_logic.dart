@@ -157,6 +157,10 @@ bool hasPendingGoalsBadge(StreakState state, DateTime now) {
   );
   if (hasQuestChest) return true;
 
+  if (state.activeWager?.canClaim == true) return true;
+  if (state.earlyBirdChest?.isOpenAt(now) ?? false) return true;
+  if (state.nightOwlChest?.isOpenAt(now) ?? false) return true;
+
   if (state.isWeeklyStreak) {
     final weekly = computeWeeklyProgress(state.sessions, state.goalConfig, now);
     final monthly = computeMonthlyProgress(state.sessions, state.goalConfig, now);

@@ -3,6 +3,7 @@ import '../logic/league_engine.dart' show LeagueSeasonSummary;
 import 'custom_interval.dart';
 import 'daily_quest.dart';
 import 'goal_config.dart';
+import 'streak_wager.dart';
 import 'user_profile.dart';
 import 'workout_effort.dart';
 import 'workout_note.dart';
@@ -65,6 +66,9 @@ class StreakState {
   final GoalConfig goalConfig;
   final bool streakRescueNotificationsEnabled;
   final List<WorkoutEffort> recentEfforts;
+  final StreakWager? activeWager;
+  final TimedChest? earlyBirdChest;
+  final TimedChest? nightOwlChest;
   final Map<String, int> claimedAchievementTiers;
   final int totalQuestsCompleted;
   final int highestLeagueDivision;
@@ -128,6 +132,9 @@ class StreakState {
     this.goalConfig = const GoalConfig(),
     this.streakRescueNotificationsEnabled = true,
     this.recentEfforts = const [],
+    this.activeWager,
+    this.earlyBirdChest,
+    this.nightOwlChest,
     this.claimedAchievementTiers = const {},
     this.totalQuestsCompleted = 0,
     this.highestLeagueDivision = 0,
@@ -243,6 +250,12 @@ class StreakState {
     GoalConfig? goalConfig,
     bool? streakRescueNotificationsEnabled,
     List<WorkoutEffort>? recentEfforts,
+    StreakWager? activeWager,
+    bool clearActiveWager = false,
+    TimedChest? earlyBirdChest,
+    bool clearEarlyBirdChest = false,
+    TimedChest? nightOwlChest,
+    bool clearNightOwlChest = false,
     Map<String, int>? claimedAchievementTiers,
     int? totalQuestsCompleted,
     int? highestLeagueDivision,
@@ -330,6 +343,14 @@ class StreakState {
       streakRescueNotificationsEnabled:
           streakRescueNotificationsEnabled ?? this.streakRescueNotificationsEnabled,
       recentEfforts: recentEfforts ?? this.recentEfforts,
+      activeWager:
+          clearActiveWager ? null : (activeWager ?? this.activeWager),
+      earlyBirdChest: clearEarlyBirdChest
+          ? null
+          : (earlyBirdChest ?? this.earlyBirdChest),
+      nightOwlChest: clearNightOwlChest
+          ? null
+          : (nightOwlChest ?? this.nightOwlChest),
       claimedAchievementTiers:
           claimedAchievementTiers ?? this.claimedAchievementTiers,
       totalQuestsCompleted: totalQuestsCompleted ?? this.totalQuestsCompleted,
@@ -391,6 +412,10 @@ class StreakState {
         'goal_config': goalConfig.toJson(),
         'streak_rescue_notifications': streakRescueNotificationsEnabled,
         'recent_efforts': recentEfforts.map((e) => e.id).toList(),
+        if (activeWager != null) 'active_wager': activeWager!.toJson(),
+        if (earlyBirdChest != null)
+          'early_bird_chest': earlyBirdChest!.toJson(),
+        if (nightOwlChest != null) 'night_owl_chest': nightOwlChest!.toJson(),
         'reminder_times': reminderTimes.map((t) => {'hour': t.hour, 'minute': t.minute}).toList(),
         'quest_date': questDate,
         'daily_quests': dailyQuests.map((q) => q.toJson()).toList(),
@@ -626,6 +651,15 @@ class StreakState {
               ? data['streak_rescue_notifications'] as bool
               : true,
       recentEfforts: _parseEfforts(data['recent_efforts']),
+      activeWager: StreakWager.fromJson(data['active_wager']),
+      earlyBirdChest: TimedChest.fromJson(
+        data['early_bird_chest'],
+        expectedKind: TimedChestKind.earlyBird,
+      ),
+      nightOwlChest: TimedChest.fromJson(
+        data['night_owl_chest'],
+        expectedKind: TimedChestKind.nightOwl,
+      ),
       claimedAchievementTiers:
           _parseClaimedAchievementTiers(data['claimed_achievement_tiers']),
       totalQuestsCompleted:
