@@ -33,6 +33,7 @@ import '../services/analytics_service.dart';
 import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
+import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
@@ -1124,6 +1125,10 @@ class StreakNotifier extends Notifier<StreakState> {
               : state.equippedMascotLookId,
         );
         await saveAll();
+        if (cosmetic.slot == CosmeticSlot.accentTheme ||
+            cosmetic.slot == CosmeticSlot.mascotLook) {
+          _syncHomeWidgetAppearance();
+        }
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
         return true;
       }
@@ -1132,6 +1137,30 @@ class StreakNotifier extends Notifier<StreakState> {
     } finally {
       _buyingItem = false;
     }
+  }
+
+  void _syncHomeWidgetAppearance() {
+    if (kIsWeb || _disposed) return;
+    final explicitCode = ref.exists(localeProvider)
+        ? ref.read(localeProvider)?.languageCode
+        : null;
+    final localeCode =
+        (explicitCode ?? PlatformDispatcher.instance.locale.languageCode) ==
+                'en'
+            ? 'en'
+            : 'ru';
+    final effectiveAccent = resolveEffectiveAccentThemeId(
+      state,
+      hasProAccess: ref.read(hasProAccessProvider),
+    );
+    unawaited(
+      ref.read(homeWidgetSyncServiceProvider).sync(
+            state,
+            localeCode: localeCode,
+            now: clock.now(),
+            accentThemeId: effectiveAccent,
+          ),
+    );
   }
 
   /// Надевает или снимает купленный косметический предмет профиля/темы/постера.
@@ -1185,6 +1214,10 @@ class StreakNotifier extends Notifier<StreakState> {
         return;
     }
     saveAll();
+    if (cosmetic.slot == CosmeticSlot.accentTheme ||
+        cosmetic.slot == CosmeticSlot.mascotLook) {
+      _syncHomeWidgetAppearance();
+    }
   }
 
   bool get canRepairStreak => logic.canRepairStreak(
