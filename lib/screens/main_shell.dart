@@ -64,11 +64,6 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
-  static bool _isSameDay(DateTime? a, DateTime? b) {
-    if (a == null || b == null) return false;
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
   Future<void> _onAppStart() async {
     await ref.read(streakProvider.notifier).ready;
     if (!mounted) return;
@@ -120,27 +115,12 @@ class _MainShellState extends ConsumerState<MainShell>
   Future<void> _rescheduleReminders() async {
     if (!mounted || kIsWeb) return;
     final state = ref.read(streakProvider);
-    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
     final isEn =
         (ref.read(localeProvider)?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) ==
         'en';
     try {
-      final hasUnclaimedChest = state.dailyQuests.any(
-        (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
-      );
-      await scheduleReminders(
-        state.reminderTimes,
-        skipToday: doneToday,
-        isEn: isEn,
-        streakCount: state.streakCount,
-        enableEveningRescue: state.streakRescueNotificationsEnabled,
-        streakFreezes: state.streakFreezes,
-        isWeeklyStreak: state.isWeeklyStreak,
-        plannedWorkouts: state.plannedWorkouts,
-        hasUnclaimedChest: hasUnclaimedChest,
-        weeklyXp: state.weeklyXp,
-      );
+      await scheduleRemindersForState(state, isEn: isEn);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');
     }

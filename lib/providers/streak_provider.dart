@@ -11,6 +11,7 @@ import '../l10n/app_strings.dart';
 import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
 import '../logic/goal_logic.dart' as goal_logic;
 import '../logic/league_engine.dart' as league_engine;
+import '../logic/notification_phrases.dart';
 import '../logic/quest_logic.dart' as quest_logic;
 import '../logic/streak_logic.dart' as logic;
 import '../logic/wager_and_timed_chests_logic.dart' as wager_logic;
@@ -623,6 +624,9 @@ class StreakNotifier extends Notifier<StreakState> {
       final newPlanned = Map<int, String>.from(state.plannedWorkouts);
       if (gap.streakLost) newPlanned.clear();
 
+      final freezeConsumed = gap.missed > 0 && gap.freezes < freezesBefore;
+      final freezeYesterdayUtc = DateTime.utc(now.year, now.month, now.day - 1);
+
       final prevStreak = state.streakCount;
       if (gap.streakLost && prevStreak > 0) {
         unawaited(AnalyticsService.logStreakLost(lostStreak: prevStreak));
@@ -632,6 +636,8 @@ class StreakNotifier extends Notifier<StreakState> {
         streakFreezes: gap.missed > 0 ? gap.freezes : state.streakFreezes,
         plannedWorkouts: newPlanned,
         lastGapProcessedDate: today,
+        lastFreezeUsedDate:
+            freezeConsumed ? freezeYesterdayUtc : state.lastFreezeUsedDate,
         todayWorkoutsCount: gap.missed > 0 ? 0 : state.todayWorkoutsCount,
         lostStreakCount: (gap.streakLost && prevStreak > 0)
             ? prevStreak
@@ -837,25 +843,10 @@ class StreakNotifier extends Notifier<StreakState> {
               (ref.read(localeProvider)?.languageCode ??
                   PlatformDispatcher.instance.locale.languageCode) ==
               'en';
-          final hasUnclaimedChest =
-              state.dailyQuests.any(
-                (q) =>
-                    q.isCompleted &&
-                    !q.isRewardClaimed &&
-                    q.chestRarity != null,
-              ) ||
-              wager_logic.hasOpenTimedChest(state, now);
-          await scheduleReminders(
-            state.reminderTimes,
-            skipToday: true,
+          await scheduleRemindersForState(
+            state,
             isEn: isEn,
-            streakCount: state.streakCount,
-            enableEveningRescue: state.streakRescueNotificationsEnabled,
-            streakFreezes: state.streakFreezes,
-            isWeeklyStreak: state.isWeeklyStreak,
-            plannedWorkouts: state.plannedWorkouts,
-            hasUnclaimedChest: hasUnclaimedChest,
-            weeklyXp: state.weeklyXp,
+            skipToday: true,
           );
         } catch (e, stack) {
           ErrorReporter.record(
@@ -1303,6 +1294,13 @@ class StreakNotifier extends Notifier<StreakState> {
     if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(streakRescueNotificationsEnabled: enabled);
     saveAll(cloud: false);
+  }
+
+  void setNotificationTone(NotificationTone tone) {
+    if (!_guardSyncWriteAllowed()) return;
+    if (state.notificationTone == tone) return;
+    state = state.copyWith(notificationTone: tone);
+    saveAll();
   }
 
   void setCustomCircuit(List<CustomInterval> circuit, int laps) {

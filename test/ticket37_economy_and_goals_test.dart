@@ -335,7 +335,22 @@ void main() {
       );
       expect(restDayAtRisk.any((n) => n.id == kStreakRescueNotificationId && n.scheduledAt.hour == 20), isTrue);
       expect(restDayAtRisk.any((n) => n.id == kStreakRescueLateNotificationId && n.scheduledAt.hour == 22), isTrue);
-      expect(restDayAtRisk.any((n) => n.id == kChestReminderNotificationId && n.scheduledAt.hour == 18), isTrue);
+      // Ticket #53: hard anti-spam cap <= 2 system notifications per day; chest still fires when rescue doesn't occupy both slots.
+      expect(restDayAtRisk.length, lessThanOrEqualTo(kMaxSystemNotificationsPerDay));
+      final restDayChest = buildNotificationPlan(
+        now: DateTime(2026, 12, 9, 10, 0), // Wednesday
+        dailyTimes: const [],
+        skipToday: false,
+        isEn: false,
+        streakCount: 5,
+        enableEveningRescue: false,
+        streakFreezes: 0,
+        isWeeklyStreak: false,
+        plannedWorkouts: const {0: 'Силовая'},
+        hasUnclaimedChest: true,
+        weeklyXp: 0,
+      );
+      expect(restDayChest.any((n) => n.id == kChestReminderNotificationId && n.scheduledAt.hour == 18), isTrue);
 
       // Sunday with weeklyXp > 0 -> league finale reminder ~4h before UTC 23:59 (19:59 UTC)
       final sundayUtc = DateTime.utc(2026, 12, 13, 12, 0);

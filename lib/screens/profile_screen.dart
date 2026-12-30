@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config/legal_config.dart';
 import '../config/store_config.dart';
+import '../logic/notification_phrases.dart';
 import '../providers/app_info_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/ad_service.dart';
@@ -42,11 +43,6 @@ part 'profile_screen_dialogs.dart';
 
 const Color _skyBlue = Color(0xFF38BDF8);
 const Color _violetAccent = Color(0xFFA78BFA);
-
-bool _isSameDay(DateTime? a, DateTime? b) {
-  if (a == null || b == null) return false;
-  return a.year == b.year && a.month == b.month && a.day == b.day;
-}
 
 class ProfileScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -95,24 +91,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required bool isEn,
     List<TimeOfDay>? overrideTimes,
     bool? overrideRescue,
+    NotificationTone? overrideTone,
   }) async {
     final st = ref.read(streakProvider);
-    final doneToday = _isSameDay(st.lastCompletionDate, DateTime.now());
-    final hasUnclaimedChest = st.dailyQuests.any(
-      (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
-    );
-    await scheduleReminders(
-      overrideTimes ?? st.reminderTimes,
-      skipToday: doneToday,
+    await scheduleRemindersForState(
+      st,
       isEn: isEn,
-      streakCount: st.streakCount,
-      enableEveningRescue:
-          overrideRescue ?? st.streakRescueNotificationsEnabled,
-      streakFreezes: st.streakFreezes,
-      isWeeklyStreak: st.isWeeklyStreak,
-      plannedWorkouts: st.plannedWorkouts,
-      hasUnclaimedChest: hasUnclaimedChest,
-      weeklyXp: st.weeklyXp,
+      overrideTimes: overrideTimes,
+      overrideRescue: overrideRescue,
+      overrideTone: overrideTone,
     );
   }
 
@@ -120,12 +107,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required bool isEn,
     List<TimeOfDay>? overrideTimes,
     bool? overrideRescue,
+    NotificationTone? overrideTone,
   }) async {
     try {
       await _rescheduleProfileReminders(
         isEn: isEn,
         overrideTimes: overrideTimes,
         overrideRescue: overrideRescue,
+        overrideTone: overrideTone,
       );
     } catch (e, stack) {
       ErrorReporter.record(
@@ -1171,8 +1160,91 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   },
                 ),
               ),
+              const _SettingsDivider(),
+              _SettingsRow(
+                icon: Icons.record_voice_over_rounded,
+                iconAccent: c.primary,
+                title: s.t('Тон уведомлений', 'Notification tone'),
+                subtitle: state.notificationTone.localizedDescription(s),
+              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(64, 2, 14, 14),
+                padding: const EdgeInsets.fromLTRB(64, 0, 14, 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final tone in NotificationTone.values)
+                        Semantics(
+                          button: true,
+                          selected: state.notificationTone == tone,
+                          label: tone.localizedLabel(s),
+                          child: InkWell(
+                            key: Key('notification_tone_${tone.id}'),
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () async {
+                              final isEn = s.isEn;
+                              ref
+                                  .read(streakProvider.notifier)
+                                  .setNotificationTone(tone);
+                              await _safeRescheduleReminders(
+                                isEn: isEn,
+                                overrideTone: tone,
+                              );
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              constraints: const BoxConstraints(
+                                minHeight: 48,
+                                minWidth: 48,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: state.notificationTone == tone
+                                    ? c.primary.withValues(alpha: 0.14)
+                                    : c.surfaceElevated,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: state.notificationTone == tone
+                                      ? c.primary
+                                      : c.border,
+                                  width: state.notificationTone == tone
+                                      ? 1.5
+                                      : 1,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    tone.localizedLabel(s),
+                                    style: TextStyle(
+                                      color: state.notificationTone == tone
+                                          ? c.primary
+                                          : c.textPrimary,
+                                      fontSize: 12.5,
+                                      fontWeight: state.notificationTone == tone
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const _SettingsDivider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(64, 12, 14, 14),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
