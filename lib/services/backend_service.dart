@@ -277,6 +277,40 @@ class BackendService {
         enqueueOnError: false,
       );
 
+  static Future<JsonMap?> startStreakWager({
+    required String mode,
+    int? tzOffsetMinutes,
+  }) =>
+      _call(
+        'startStreakWager',
+        {
+          'mode': mode,
+          'tzOffsetMinutes':
+              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        },
+        enqueueOnError: false,
+      );
+
+  static Future<JsonMap?> claimStreakWager() => _call(
+        'claimStreakWager',
+        const {},
+        enqueueOnError: false,
+      );
+
+  static Future<JsonMap?> claimTimedChest({
+    required String kind,
+    int? tzOffsetMinutes,
+  }) =>
+      _call(
+        'claimTimedChest',
+        {
+          'kind': kind,
+          'tzOffsetMinutes':
+              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        },
+        enqueueOnError: false,
+      );
+
   static Future<void> _enqueue(PendingSyncOp op) async {
     if (!Hive.isBoxOpen(StorageService.secureBoxName)) return;
     try {

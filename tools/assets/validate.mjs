@@ -133,6 +133,63 @@ async function checkImage(relPath, spec) {
       if (opaqueRatio < 0.08) {
         recordError(`${relPath}: image appears empty (opaqueRatio=${(opaqueRatio * 100).toFixed(1)}%)`);
       }
+
+      if (spec.checkAlphaHalo) {
+        let semiCount = 0;
+        let darkDesatCount = 0;
+        let veryDarkDesatCount = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 24 || a > 220) continue;
+          semiCount++;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const sat = Math.max(r, g, b) - Math.min(r, g, b);
+          if (lum < 58 && sat < 24) darkDesatCount++;
+          if (lum < 40 && sat < 24) veryDarkDesatCount++;
+        }
+        if (semiCount > 0) {
+          const darkRatio = darkDesatCount / semiCount;
+          const veryDarkRatio = veryDarkDesatCount / semiCount;
+          if (darkRatio > 0.12) {
+            recordError(
+              `${relPath}: dark desaturated alpha halo detected (${darkDesatCount}/${semiCount} = ${(darkRatio * 100).toFixed(2)}% > 12.0%)`,
+            );
+          }
+          if (veryDarkRatio > 0.04) {
+            recordError(
+              `${relPath}: very dark desaturated alpha halo detected (${veryDarkDesatCount}/${semiCount} = ${(veryDarkRatio * 100).toFixed(2)}% > 4.0%)`,
+            );
+          }
+        }
+        if (spec.flameHaloZone) {
+          const { x0, y0, x1, y1, maxLum, maxSat, maxPixels } = spec.flameHaloZone;
+          const sx = Math.floor(rawInfo.width * x0);
+          const ex = Math.floor(rawInfo.width * x1);
+          const sy = Math.floor(rawInfo.height * y0);
+          const ey = Math.floor(rawInfo.height * y1);
+          let blobPixels = 0;
+          for (let y = sy; y < ey; y++) {
+            for (let x = sx; x < ex; x++) {
+              const p = (y * rawInfo.width + x) * 4;
+              if (data[p + 3] <= 200) continue;
+              const r = data[p];
+              const g = data[p + 1];
+              const b = data[p + 2];
+              const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+              const sat = Math.max(r, g, b) - Math.min(r, g, b);
+              if (lum < maxLum && sat < maxSat) blobPixels++;
+            }
+          }
+          if (blobPixels > maxPixels) {
+            recordError(
+              `${relPath}: opaque dark halo around prop detected (${blobPixels} px > ${maxPixels} px)`,
+            );
+          }
+        }
+      }
     }
   }
   return info.bytes;
@@ -203,11 +260,19 @@ async function checkMascots() {
   let mascot512Total = 0;
   let mascot256Total = 0;
   for (const pose of MASCOT_POSES) {
+    const flameHalo512 = pose === 'urgent'
+      ? { x0: 0.04, y0: 0.35, x1: 0.31, y1: 0.68, maxLum: 72, maxSat: 68, maxPixels: 30 }
+      : undefined;
+    const flameHalo256 = pose === 'urgent'
+      ? { x0: 0.04, y0: 0.35, x1: 0.31, y1: 0.68, maxLum: 72, maxSat: 68, maxPixels: 12 }
+      : undefined;
     mascot512Total += await checkImage(`assets/mascot/bear_${pose}.webp`, {
       format: 'webp',
       width: 512,
       height: 512,
       requireAlpha: true,
+      checkAlphaHalo: true,
+      flameHaloZone: flameHalo512,
       minBytes: 20 * 1024,
       maxBytes: 65 * 1024,
     });
@@ -216,6 +281,8 @@ async function checkMascots() {
       width: 256,
       height: 256,
       requireAlpha: true,
+      checkAlphaHalo: true,
+      flameHaloZone: flameHalo256,
       minBytes: 8 * 1024,
       maxBytes: 30 * 1024,
     });

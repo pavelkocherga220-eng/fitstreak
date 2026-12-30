@@ -10,6 +10,7 @@ import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../logic/mascot_phrases.dart';
 import '../models/course.dart';
 import '../models/course_chest.dart';
 import '../models/exercise.dart';
@@ -27,6 +28,7 @@ import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
 import '../widgets/victory_ritual_overlay.dart';
 import '../widgets/victory_story_card.dart';
+import '../widgets/workout_encouragement_overlay.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -99,6 +101,13 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   int? _unlockedCourseChestCrystals;
   bool _skippedAnyStep = false;
   int _skippedWorkSteps = 0;
+
+  Timer? _encouragementTimer;
+  String? _encouragementPhrase;
+  String _encouragementPose = 'bear_ready';
+  bool _encouragementIsFinal = false;
+  bool _shownHalfwayEncouragement = false;
+  bool _shownFinalEncouragement = false;
 
   @override
   void initState() {
@@ -199,6 +208,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _encouragementTimer?.cancel();
     _ringController.dispose();
     VoiceService.instance.stop();
     WorkoutMusicService.instance.stop();
@@ -476,6 +486,50 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     WorkoutMusicService.instance.setRestPhase(_queue[_idx].isRest);
     _signalTransition();
     _speakCurrentStep();
+    if (!_queue[_idx].isRest) {
+      _maybeTriggerEncouragement(_queue[_idx].stepNumber);
+    }
+  }
+
+  void _maybeTriggerEncouragement(int stepNumber) {
+    final milestone = workoutEncouragementForStep(
+      stepNumber: stepNumber,
+      totalWorkSteps: _totalWorkSteps,
+    );
+    if (milestone == null) return;
+    if (milestone == WorkoutEncouragementMilestone.halfway &&
+        _shownHalfwayEncouragement) {
+      return;
+    }
+    if (milestone == WorkoutEncouragementMilestone.finalExercise &&
+        _shownFinalEncouragement) {
+      return;
+    }
+
+    final isFinal = milestone == WorkoutEncouragementMilestone.finalExercise;
+    if (isFinal) {
+      _shownFinalEncouragement = true;
+    } else {
+      _shownHalfwayEncouragement = true;
+    }
+    final s = AppStrings.of(context);
+    final pool = mascotPhrasesFor(
+      isFinal
+          ? MascotPhraseContext.workoutFinal
+          : MascotPhraseContext.workoutHalfway,
+      s,
+    );
+    final phrase = pool[widget.lesson.id.hashCode.abs() % pool.length];
+    _encouragementTimer?.cancel();
+    setState(() {
+      _encouragementPhrase = phrase;
+      _encouragementPose = isFinal ? 'bear_victory' : 'bear_ready';
+      _encouragementIsFinal = isFinal;
+    });
+    _encouragementTimer = Timer(const Duration(milliseconds: 3000), () {
+      if (!mounted) return;
+      setState(() => _encouragementPhrase = null);
+    });
   }
 
   void _togglePause() {
@@ -1229,6 +1283,23 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                     ),
                   );
                 },
+              ),
+            ),
+            // Неблокирующее мини-подбадривание от Маскота-компаньона (50% / финал).
+            Positioned(
+              top: 66,
+              left: 16,
+              right: 16,
+              child: SafeArea(
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: WorkoutEncouragementOverlay(
+                    phrase: _encouragementPhrase,
+                    pose: _encouragementPose,
+                    isFinal: _encouragementIsFinal,
+                  ),
+                ),
               ),
             ),
           ],

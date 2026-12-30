@@ -8,6 +8,7 @@ import 'package:fitstreak/models/custom_interval.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/exercise.dart';
 import 'package:fitstreak/models/streak_state.dart';
+import 'package:fitstreak/models/streak_wager.dart';
 import 'package:fitstreak/models/workout_lesson.dart';
 import 'package:fitstreak/providers/course_provider.dart';
 import 'package:fitstreak/providers/streak_cloud_sync.dart';
@@ -395,6 +396,83 @@ void main() {
 
       expect(find.byKey(const Key('crystal_shop_indicator_dot')), findsNothing);
     });
+
+    testWidgets(
+      'keeps CrystalShopPill indicator dot lit for both timed chests (#48) and course chests (#52)',
+      (tester) async {
+        final now = DateTime(2026, 4, 1, 19, 0);
+        final course = _buildTenLessonCourse(id: 'starter_habit');
+        final chest1 = chestsForCourse(course)[0];
+        final catalog = CourseCatalog(
+          exercises: const {
+            'ex1': Exercise(
+              id: 'ex1',
+              name: 'Squat',
+              muscleGroup: 'Legs',
+              tips: ['Tip'],
+            ),
+          },
+          courses: [course],
+          emergencyLesson: course.lessons.first,
+        );
+        final repo = _InMemoryRepo()
+          ..raw = StreakState(
+            crystals: 0,
+            completedLessonIds: {chest1.lessonId},
+            nightOwlChest: TimedChest(
+              kind: TimedChestKind.nightOwl,
+              unlockedAt: DateTime(2026, 4, 1, 8, 30),
+              availableFrom: DateTime(2026, 4, 1, 18, 0),
+              availableUntil: DateTime(2026, 4, 2, 0, 0),
+            ),
+          ).toJson();
+
+        await withClock(Clock.fixed(now), () async {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                streakRepositoryProvider.overrideWithValue(repo),
+                storeConfigProvider.overrideWithValue(
+                  const StoreConfig(channel: 'rustore', billingEnabled: false),
+                ),
+                courseCatalogProvider.overrideWith((ref) async => catalog),
+              ],
+              child: MaterialApp(
+                locale: const Locale('ru'),
+                supportedLocales: const [Locale('ru'), Locale('en')],
+                localizationsDelegates: const [
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  GlobalCupertinoLocalizations.delegate,
+                ],
+                theme: AppTheme.dark(),
+                home: const Scaffold(
+                  body: Center(child: CrystalShopPill()),
+                ),
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 200));
+
+          expect(find.byKey(const Key('crystal_shop_indicator_dot')), findsOneWidget);
+
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(CrystalShopPill)),
+          );
+          // Claiming only the course chest keeps dot lit because timed chest is still open
+          await container.read(streakProvider.notifier).claimCourseChest(chest1);
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(find.byKey(const Key('crystal_shop_indicator_dot')), findsOneWidget);
+
+          // Claiming the timed chest clears the dot completely
+          await container
+              .read(streakProvider.notifier)
+              .claimTimedChest(TimedChestKind.nightOwl);
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(find.byKey(const Key('crystal_shop_indicator_dot')), findsNothing);
+        });
+      },
+    );
   });
 
   group('Ticket #52 Slice 5: CourseDetailScreen & PathScreen mini-map chests', () {

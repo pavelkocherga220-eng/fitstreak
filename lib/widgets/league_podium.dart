@@ -5,6 +5,7 @@ import '../l10n/app_strings.dart';
 import '../logic/league_engine.dart';
 import '../models/league_division.dart';
 import '../theme/app_theme.dart';
+import 'cosmetic_backgrounds.dart';
 import 'user_avatar.dart';
 
 /// Металлический SVG-щит дивизиона с fallback-иконкой на случай отсутствия ассета.
@@ -176,6 +177,7 @@ class _PodiumColumn extends StatelessWidget {
                 accentColor: accent,
                 borderWidth: 1.4,
                 size: rank == 1 ? 48 : 40,
+                frameId: member.equippedFrameId,
               ),
               const SizedBox(height: 6),
               Text(
@@ -189,6 +191,14 @@ class _PodiumColumn extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              if (CosmeticTitleBadgePill.resolve(member.equippedBadgeId) !=
+                  null) ...[
+                const SizedBox(height: 3),
+                CosmeticTitleBadgePill(
+                  badgeId: member.equippedBadgeId,
+                  compact: true,
+                ),
+              ],
               const SizedBox(height: 2),
               Text(
                 '${member.weeklyXp} XP',

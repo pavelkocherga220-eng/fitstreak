@@ -16,6 +16,7 @@ import '../services/error_reporter.dart';
 import '../services/league_data_source.dart';
 import '../services/ugc_moderation_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/cosmetic_backgrounds.dart';
 import '../widgets/crystal_shop_pill.dart';
 import '../widgets/league_podium.dart';
 import '../widgets/league_results_sheet.dart';
@@ -482,6 +483,8 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                           ? myAvatar!.mime
                           : null,
                       avatarUpdatedAt: myAvatar?.updatedAt,
+                      equippedFrameId: state.equippedFrameId,
+                      equippedBadgeId: state.equippedBadgeId,
                       isMe: true,
                     );
 
@@ -719,54 +722,89 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                                                           const SizedBox(
                                                             width: 10,
                                                           ),
-                                                          UserAvatar(
-                                                            uid: member.uid,
-                                                            displayName:
-                                                                displayName,
-                                                            avatarIndex: member
-                                                                .avatarIndex,
-                                                            avatarB64: member
-                                                                .avatarB64,
-                                                            avatarMime: member
-                                                                .avatarMime,
-                                                            avatarUpdatedAt: member
-                                                                .avatarUpdatedAt,
-                                                            isMe: member.isMe,
-                                                            photoHidden:
-                                                                photoHidden,
-                                                            accentColor:
-                                                                podiumColor,
-                                                            borderWidth: 1.4,
-                                                            size: 34,
+                                                          SizedBox(
+                                                            width: 40,
+                                                            height: 40,
+                                                            child: Center(
+                                                              child: UserAvatar(
+                                                                uid: member.uid,
+                                                                displayName:
+                                                                    displayName,
+                                                                avatarIndex: member
+                                                                    .avatarIndex,
+                                                                avatarB64: member
+                                                                    .avatarB64,
+                                                                avatarMime: member
+                                                                    .avatarMime,
+                                                                avatarUpdatedAt:
+                                                                    member
+                                                                        .avatarUpdatedAt,
+                                                                isMe: member.isMe,
+                                                                photoHidden:
+                                                                    photoHidden,
+                                                                accentColor:
+                                                                    podiumColor,
+                                                                borderWidth: 1.4,
+                                                                size: 34,
+                                                                frameId: member
+                                                                    .equippedFrameId,
+                                                              ),
+                                                            ),
                                                           ),
                                                           const SizedBox(
-                                                            width: 12,
+                                                            width: 10,
                                                           ),
                                                           Expanded(
-                                                            child: Text(
-                                                              member.isMe
-                                                                  ? s.t(
-                                                                      '$displayName (вы)',
-                                                                      '$displayName (You)',
-                                                                    )
-                                                                  : displayName,
-                                                              style: TextStyle(
-                                                                color: c
-                                                                    .textPrimary,
-                                                                fontWeight: member
-                                                                            .isMe ||
-                                                                        podiumColor !=
-                                                                            null
-                                                                    ? FontWeight
-                                                                        .w700
-                                                                    : FontWeight
-                                                                        .w500,
-                                                                fontSize: 15,
-                                                              ),
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
+                                                            child: Column(
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .start,
+                                                              mainAxisSize:
+                                                                  MainAxisSize
+                                                                      .min,
+                                                              children: [
+                                                                Text(
+                                                                  member.isMe
+                                                                      ? s.t(
+                                                                          '$displayName (вы)',
+                                                                          '$displayName (You)',
+                                                                        )
+                                                                      : displayName,
+                                                                  style: TextStyle(
+                                                                    color: c
+                                                                        .textPrimary,
+                                                                    fontWeight: member
+                                                                                .isMe ||
+                                                                            podiumColor !=
+                                                                                null
+                                                                        ? FontWeight
+                                                                            .w700
+                                                                        : FontWeight
+                                                                            .w500,
+                                                                    fontSize:
+                                                                        15,
+                                                                  ),
+                                                                  maxLines: 1,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                ),
+                                                                if (CosmeticTitleBadgePill.resolve(
+                                                                      member
+                                                                          .equippedBadgeId,
+                                                                    ) !=
+                                                                    null) ...[
+                                                                  const SizedBox(
+                                                                    height: 3,
+                                                                  ),
+                                                                  CosmeticTitleBadgePill(
+                                                                    badgeId: member
+                                                                        .equippedBadgeId,
+                                                                    compact:
+                                                                        true,
+                                                                  ),
+                                                                ],
+                                                              ],
                                                             ),
                                                           ),
                                                           const SizedBox(

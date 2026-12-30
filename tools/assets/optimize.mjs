@@ -137,6 +137,7 @@ async function removeStudioBackground(inputPath, opts = {}) {
     onlyLargestComponent = false,
     darkHaloMaxLum = 0,
     darkHaloMaxSat = 22,
+    haloZones = [],
   } = opts;
 
   const { data: srcBuf, info } = await sharp(inputPath)
@@ -169,14 +170,27 @@ async function removeStudioBackground(inputPath, opts = {}) {
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
       const sat = maxC - minC;
-      // Protect warm reddish/orange fur, bright highlights, and saturated blue scarf/ice
-      if (sat > 24 && lum > 28) {
+      // Check pose-specific local glow zones (e.g. warm flame aura on studio backdrop)
+      let inHaloZone = false;
+      if (haloZones.length > 0) {
+        const px = (i % w) / w;
+        const py = ((i - (i % w)) / w) / h;
+        for (const z of haloZones) {
+          if (px >= z.x0 && px <= z.x1 && py >= z.y0 && py <= z.y1 && lum < z.maxLum && sat <= z.maxSat) {
+            inHaloZone = true;
+            break;
+          }
+        }
+      }
+      // Protect warm reddish/orange fur, bright highlights, and saturated blue scarf/ice,
+      // but classify connected low-luminance halo glow around flames/edges as background first.
+      if (inHaloZone || (darkHaloMaxLum > 0 && lum < darkHaloMaxLum && sat <= darkHaloMaxSat)) {
+        // Treat studio halo/glow directly connected to exterior as background
+        bgDist[i] = Math.min(d, lowThresh + 6);
+      } else if (sat > 24 && lum > 28) {
         bgDist[i] = d + sat * 1.3;
       } else if (lum > 76) {
         bgDist[i] = d + 48;
-      } else if (darkHaloMaxLum > 0 && lum < darkHaloMaxLum && sat <= darkHaloMaxSat) {
-        // Treat low-saturation grey/slate studio glow directly connected to exterior as background
-        bgDist[i] = Math.min(d, lowThresh + 8);
       } else {
         bgDist[i] = d;
       }
@@ -319,9 +333,11 @@ async function removeStudioBackground(inputPath, opts = {}) {
     // Unmix studio background color from semi-transparent edge pixels
     // C_obs = a * C_fg + (1 - a) * C_bg  =>  C_fg = (C_obs - (1 - a) * C_bg) / a
     if (a > 0.05 && a < 0.98) {
-      r = (r - (1 - a) * br) / a;
-      g = (g - (1 - a) * bg) / a;
-      b = (b - (1 - a) * bb) / a;
+      // Avoid crushing dark edge pixels to [0,0,0] on low-alpha fringe
+      const safeA = Math.max(a, 0.35);
+      r = (r - (1 - safeA) * br) / safeA;
+      g = (g - (1 - safeA) * bg) / safeA;
+      b = (b - (1 - safeA) * bb) / safeA;
     }
 
     out[p] = Math.max(0, Math.min(255, Math.round(r)));
@@ -367,10 +383,16 @@ async function removeStudioBackground(inputPath, opts = {}) {
             out[p + 2] = Math.round(nb);
           } else {
             // Blend semi-transparent edge RGB strongly toward clean interior fur color
-            const blend = 1.0 - a / 255;
-            out[p] = Math.round(rgbScratch[p] * (1 - blend * 0.72) + nr * (blend * 0.72));
-            out[p + 1] = Math.round(rgbScratch[p + 1] * (1 - blend * 0.72) + ng * (blend * 0.72));
-            out[p + 2] = Math.round(rgbScratch[p + 2] * (1 - blend * 0.72) + nb * (blend * 0.72));
+            // If pixel is darker than interior neighbor (dark studio halo), replace even more aggressively.
+            const curLum = 0.299 * rgbScratch[p] + 0.587 * rgbScratch[p + 1] + 0.114 * rgbScratch[p + 2];
+            const nbLum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+            const isDarkFringe = curLum < Math.min(82, nbLum - 18);
+            const blend = isDarkFringe
+              ? 0.92
+              : (1.0 - a / 255) * 0.84;
+            out[p] = Math.round(rgbScratch[p] * (1 - blend) + nr * blend);
+            out[p + 1] = Math.round(rgbScratch[p + 1] * (1 - blend) + ng * blend);
+            out[p + 2] = Math.round(rgbScratch[p + 2] * (1 - blend) + nb * blend);
           }
         }
       }
@@ -466,13 +488,17 @@ async function processMascots() {
     }
     const cutout = await removeStudioBackground(src, {
       chromaMode: 'dark_neutral',
-      lowThresh: pose === 'victory' ? 28 : pose === 'urgent' ? 24 : 22,
-      highThresh: pose === 'victory' ? 68 : pose === 'urgent' ? 60 : 58,
-      despillPasses: 4,
+      lowThresh: pose === 'victory' ? 28 : pose === 'urgent' ? 26 : 22,
+      highThresh: pose === 'victory' ? 68 : pose === 'urgent' ? 62 : 58,
+      despillPasses: pose === 'urgent' ? 5 : 4,
       keepFloatingParticles: false,
       onlyLargestComponent: pose === 'victory' || pose === 'welcome' || pose === 'ready' || pose === 'sad',
-      darkHaloMaxLum: pose === 'victory' ? 66 : pose === 'urgent' ? 48 : 42,
-      darkHaloMaxSat: pose === 'victory' ? 26 : 20,
+      darkHaloMaxLum: pose === 'victory' ? 66 : pose === 'urgent' ? 48 : pose === 'freeze' ? 56 : 48,
+      darkHaloMaxSat: pose === 'victory' ? 26 : pose === 'urgent' ? 22 : pose === 'freeze' ? 24 : 22,
+      // Clear warm studio glow cast by the floating flame without eating shadowed lower-arm fur.
+      haloZones: pose === 'urgent'
+        ? [{ x0: 0.04, y0: 0.34, x1: 0.32, y1: 0.68, maxLum: 76, maxSat: 72 }]
+        : [],
     });
 
     // Bottom-anchored 512x512 square matching original bust framing
@@ -784,10 +810,13 @@ async function processVictoryMilestones() {
 
 async function main() {
   console.log('FitStreak v2.0 Asset Optimization Pipeline');
+  const mascotsOnly = process.argv.includes('--mascots-only');
   await processMascots();
-  await processBearIcon();
-  await processIconSkins();
-  await processVictoryMilestones();
+  if (!mascotsOnly) {
+    await processBearIcon();
+    await processIconSkins();
+    await processVictoryMilestones();
+  }
   console.log('\nDone!');
 }
 

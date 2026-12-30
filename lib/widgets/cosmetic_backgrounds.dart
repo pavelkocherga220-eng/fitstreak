@@ -672,3 +672,74 @@ class _SemanticDot extends StatelessWidget {
     );
   }
 }
+
+/// Компактный локализованный бейдж титула для карточки профиля, подиума и строк лиги.
+/// При `null`, неизвестном ID или несоответствии слоту возвращает `SizedBox.shrink()`.
+class CosmeticTitleBadgePill extends StatelessWidget {
+  final String? badgeId;
+  final bool compact;
+
+  const CosmeticTitleBadgePill({
+    super.key,
+    required this.badgeId,
+    this.compact = false,
+  });
+
+  static CosmeticItem? resolve(String? badgeId) {
+    final item = cosmeticById(badgeId);
+    if (item == null || item.slot != CosmeticSlot.badge) return null;
+    return item;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = resolve(badgeId);
+    if (badge == null) return const SizedBox.shrink();
+    final s = AppStrings.of(context);
+    final accent = badge.gradientColors.first;
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 9,
+        vertical: compact ? 2 : 4,
+      ),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: badge.gradientColors),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: compact
+            ? null
+            : [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.25),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            badge.icon,
+            size: compact ? 10 : 12,
+            color: const Color(0xFF1F1600),
+          ),
+          SizedBox(width: compact ? 3 : 4),
+          Flexible(
+            child: Text(
+              badge.shortLabel(s),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 9.5 : 10.5,
+                fontWeight: FontWeight.w800,
+                color: const Color(0xFF1F1600),
+                height: compact ? 1.15 : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
