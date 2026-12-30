@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show InternetAddress, SocketException;
 
 import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/services/auth_service.dart';
@@ -416,6 +417,48 @@ void main() {
       final invalid = await service.sendPasswordResetEmail('bad');
       expect(invalid.status, AuthActionStatus.invalidEmail);
       gateway.dispose();
+    });
+  });
+
+  group('Slice 3: VPN-resilient online probe', () {
+    test('returns true when first host fails and another host resolves', () async {
+      final result = await AuthService.checkOnline(
+        hosts: const ['blocked.example', 'reachable.example'],
+        timeout: const Duration(seconds: 2),
+        lookup: (host) async {
+          if (host == 'blocked.example') {
+            throw const SocketException('DNS blocked');
+          }
+          return [InternetAddress.loopbackIPv4];
+        },
+      );
+
+      expect(result, isTrue);
+    });
+
+    test('returns false when all hosts throw or return empty results', () async {
+      final result = await AuthService.checkOnline(
+        hosts: const ['a.example', 'b.example'],
+        timeout: const Duration(seconds: 2),
+        lookup: (host) async {
+          if (host == 'a.example') {
+            throw const SocketException('failed');
+          }
+          return const <InternetAddress>[];
+        },
+      );
+
+      expect(result, isFalse);
+    });
+
+    test('returns false on timeout when lookups hang', () async {
+      final result = await AuthService.checkOnline(
+        hosts: const ['slow-a.example', 'slow-b.example'],
+        timeout: const Duration(milliseconds: 50),
+        lookup: (_) => Completer<List<InternetAddress>>().future,
+      );
+
+      expect(result, isFalse);
     });
   });
 }

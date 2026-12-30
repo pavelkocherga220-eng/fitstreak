@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +49,7 @@ class _TestStreakNotifier extends StreakNotifier {
 class _FakeLeagueDataSource implements LeagueDataSource {
   int watchCalls = 0;
   bool failNext = false;
+  Object? nextError;
   List<LeagueMember> members;
 
   _FakeLeagueDataSource(this.members);
@@ -58,9 +60,11 @@ class _FakeLeagueDataSource implements LeagueDataSource {
     required String seasonWeek,
   }) {
     watchCalls++;
-    if (failNext) {
+    if (failNext || nextError != null) {
+      final err = nextError ?? Exception('Network down');
       failNext = false;
-      return Stream<List<LeagueMember>>.error(Exception('Network down'));
+      nextError = null;
+      return Stream<List<LeagueMember>>.error(err);
     }
     return Stream<List<LeagueMember>>.value(members);
   }
@@ -188,6 +192,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.textContaining('Проверьте подключение к интернету'), findsOneWidget);
     expect(find.text('Повторить'), findsOneWidget);
     expect(ds.watchCalls, 1);
 
@@ -197,6 +202,86 @@ void main() {
     expect(ds.watchCalls, 2);
     expect(find.text('Повторить'), findsNothing);
     expect(find.text('Ольга Лидер'), findsOneWidget);
+  });
+
+  testWidgets('failed-precondition shows server updating message and code', (tester) async {
+    final ds = _FakeLeagueDataSource(realMembers)
+      ..nextError = FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'failed-precondition',
+        message: 'The query requires an index.',
+      );
+    await tester.pumpWidget(
+      _buildLeagueApp(
+        state: const StreakState(
+          leagueDivision: 'silver',
+          seasonWeek: '2026-12-07',
+          weeklyXp: 120,
+        ),
+        dataSource: ds,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Лига обновляется на сервере'), findsOneWidget);
+    expect(find.text('Код: failed-precondition'), findsOneWidget);
+    expect(find.textContaining('Проверьте подключение к интернету'), findsNothing);
+    expect(find.text('Повторить'), findsOneWidget);
+
+    await tester.tap(find.text('Повторить'));
+    await tester.pumpAndSettle();
+
+    expect(ds.watchCalls, 2);
+    expect(find.text('Ольга Лидер'), findsOneWidget);
+  });
+
+  testWidgets('permission-denied shows access error message and code', (tester) async {
+    final ds = _FakeLeagueDataSource(realMembers)
+      ..nextError = FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+        message: 'Missing or insufficient permissions.',
+      );
+    await tester.pumpWidget(
+      _buildLeagueApp(
+        state: const StreakState(
+          leagueDivision: 'silver',
+          seasonWeek: '2026-12-07',
+          weeklyXp: 120,
+        ),
+        dataSource: ds,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Нет доступа к таблице лиги'), findsOneWidget);
+    expect(find.text('Код: permission-denied'), findsOneWidget);
+    expect(find.textContaining('Проверьте подключение к интернету'), findsNothing);
+    expect(find.text('Повторить'), findsOneWidget);
+  });
+
+  testWidgets('unavailable FirebaseException keeps internet message with code', (tester) async {
+    final ds = _FakeLeagueDataSource(realMembers)
+      ..nextError = FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'unavailable',
+        message: 'Service unavailable.',
+      );
+    await tester.pumpWidget(
+      _buildLeagueApp(
+        state: const StreakState(
+          leagueDivision: 'silver',
+          seasonWeek: '2026-12-07',
+          weeklyXp: 120,
+        ),
+        dataSource: ds,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Проверьте подключение к интернету'), findsOneWidget);
+    expect(find.text('Код: unavailable'), findsOneWidget);
+    expect(find.text('Повторить'), findsOneWidget);
   });
 
   testWidgets('UGC moderation menu hides photo, hides name to Участник, and handles mailto + fallback', (tester) async {

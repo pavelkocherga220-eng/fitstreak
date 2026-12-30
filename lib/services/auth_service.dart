@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:io' show InternetAddress;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 import '../config/store_config.dart';
 import 'account_cleanup_service.dart';
@@ -41,15 +42,50 @@ class AuthService {
         _vkIdSlot = vkIdSlot ?? const VkIdAuthSlotStub(),
         _isOnline = isOnline ?? _defaultOnlineCheck;
 
+  static const List<String> _onlineProbeHosts = [
+    'firestore.googleapis.com',
+    'identitytoolkit.googleapis.com',
+    'www.gstatic.com',
+  ];
+
+  @visibleForTesting
+  static Future<bool> checkOnline({
+    Future<List<InternetAddress>> Function(String host)? lookup,
+    Duration timeout = const Duration(seconds: 5),
+    List<String> hosts = _onlineProbeHosts,
+  }) async {
+    if (hosts.isEmpty) return false;
+    final resolve = lookup ?? InternetAddress.lookup;
+    final completer = Completer<bool>();
+    var remaining = hosts.length;
+
+    for (final host in hosts) {
+      unawaited(() async {
+        try {
+          final result = await resolve(host);
+          final reachable =
+              result.isNotEmpty && result.first.rawAddress.isNotEmpty;
+          if (reachable && !completer.isCompleted) {
+            completer.complete(true);
+            return;
+          }
+        } catch (_) {
+          // Individual host lookup failed (e.g. split DNS / VPN block); wait for others.
+        } finally {
+          remaining--;
+          if (remaining == 0 && !completer.isCompleted) {
+            completer.complete(false);
+          }
+        }
+      }());
+    }
+
+    return completer.future.timeout(timeout, onTimeout: () => false);
+  }
+
   static Future<bool> _defaultOnlineCheck() async {
     if (kIsWeb) return true;
-    try {
-      final result = await InternetAddress.lookup('firebase.google.com')
-          .timeout(const Duration(seconds: 3));
-      return result.isNotEmpty && result.first.rawAddress.isNotEmpty;
-    } catch (_) {
-      return false;
-    }
+    return checkOnline();
   }
 
   AuthUserInfo? get currentUser => _gateway.currentUser;

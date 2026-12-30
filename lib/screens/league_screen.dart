@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -394,6 +395,10 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                           reason: 'LeagueScreen.leaderboardStream',
                         );
                       }
+                      final errorCode = _leagueErrorCode(error);
+                      final isServerError = errorCode == 'failed-precondition' ||
+                          errorCode == 'permission-denied' ||
+                          errorCode == 'unauthenticated';
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
@@ -401,22 +406,32 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                Icons.cloud_off_rounded,
+                                isServerError
+                                    ? Icons.sync_problem_rounded
+                                    : Icons.cloud_off_rounded,
                                 size: 48,
                                 color: c.textMuted,
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                s.t(
-                                  'Не удалось загрузить лигу.\nПроверьте подключение к интернету.',
-                                  'Failed to load leaderboard.\nCheck your internet connection.',
-                                ),
+                                _leagueErrorText(error, s),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: c.textSecondary,
                                   fontSize: 14,
                                 ),
                               ),
+                              if (errorCode != null && errorCode.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  s.t('Код: $errorCode', 'Code: $errorCode'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: c.textMuted,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 18),
                               SizedBox(
                                 width: 200,
@@ -800,6 +815,37 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
       ),
     );
   }
+}
+
+String? _leagueErrorCode(Object error) {
+  if (error is FirebaseException && error.code.isNotEmpty) {
+    return error.code;
+  }
+  return null;
+}
+
+String _leagueErrorText(Object error, AppStrings s) {
+  if (error is FirebaseException) {
+    switch (error.code) {
+      case 'failed-precondition':
+        return s.t(
+          'Лига обновляется на сервере.\nПопробуйте через пару минут.',
+          'Leaderboard is updating on the server.\nPlease try again shortly.',
+        );
+      case 'permission-denied':
+      case 'unauthenticated':
+        return s.t(
+          'Нет доступа к таблице лиги.\nПопробуйте перезайти в профиль или повторить позже.',
+          'Cannot access the leaderboard.\nTry signing in again or retry later.',
+        );
+      default:
+        break;
+    }
+  }
+  return s.t(
+    'Не удалось загрузить лигу.\nПроверьте подключение к интернету.',
+    'Failed to load leaderboard.\nCheck your internet connection.',
+  );
 }
 
 Color? _podiumAccentForRank(int index, {bool isDark = true}) {

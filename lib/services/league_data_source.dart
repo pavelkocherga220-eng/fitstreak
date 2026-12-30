@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,8 +61,25 @@ List<LeagueMember> _filterBySeason(
   return out;
 }
 
+List<LeagueMember> _sortAndTakeTop(List<LeagueMember> members) {
+  final sorted = List<LeagueMember>.from(members)
+    ..sort((a, b) {
+      final xpCmp = b.weeklyXp.compareTo(a.weeklyXp);
+      return xpCmp != 0 ? xpCmp : a.uid.compareTo(b.uid);
+    });
+  if (sorted.length <= leagueRoomSize) return sorted;
+  return sorted.sublist(0, leagueRoomSize);
+}
+
 class FirestoreLeagueDataSource implements LeagueDataSource {
   const FirestoreLeagueDataSource();
+
+  Query<Map<String, dynamic>> _fallbackQuery(String division) {
+    return FirebaseFirestore.instance
+        .collection('leaderboard')
+        .where('division', isEqualTo: division)
+        .limit(leagueRoomSize * 2);
+  }
 
   @override
   Stream<List<LeagueMember>> watchDivision({
@@ -70,13 +89,70 @@ class FirestoreLeagueDataSource implements LeagueDataSource {
     if (Firebase.apps.isEmpty) {
       return Stream<List<LeagueMember>>.value(const []);
     }
-    return FirebaseFirestore.instance
-        .collection('leaderboard')
-        .where('division', isEqualTo: division)
-        .orderBy('weekly_xp', descending: true)
-        .limit(leagueRoomSize)
-        .snapshots()
-        .map((snap) => _filterBySeason(snap.docs, seasonWeek));
+
+    late final StreamController<List<LeagueMember>> controller;
+    StreamSubscription<List<LeagueMember>>? activeSub;
+    var usingFallback = false;
+
+    void listenFallback() {
+      usingFallback = true;
+      activeSub = _fallbackQuery(division)
+          .snapshots()
+          .map((snap) => _sortAndTakeTop(_filterBySeason(snap.docs, seasonWeek)))
+          .listen(
+        (members) {
+          if (!controller.isClosed) controller.add(members);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (!controller.isClosed) controller.addError(error, stackTrace);
+        },
+      );
+    }
+
+    controller = StreamController<List<LeagueMember>>(
+      onListen: () {
+        activeSub = FirebaseFirestore.instance
+            .collection('leaderboard')
+            .where('division', isEqualTo: division)
+            .orderBy('weekly_xp', descending: true)
+            .limit(leagueRoomSize)
+            .snapshots()
+            .map((snap) => _filterBySeason(snap.docs, seasonWeek))
+            .listen(
+          (members) {
+            if (!controller.isClosed) controller.add(members);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!usingFallback &&
+                error is FirebaseException &&
+                error.code == 'failed-precondition') {
+              ErrorReporter.record(
+                error,
+                stackTrace,
+                reason: 'FirestoreLeagueDataSource.watchDivision.indexFallback',
+              );
+              final prev = activeSub;
+              activeSub = null;
+              if (prev != null) {
+                unawaited(prev.cancel());
+              }
+              if (!controller.isClosed) {
+                listenFallback();
+              }
+              return;
+            }
+            if (!controller.isClosed) controller.addError(error, stackTrace);
+          },
+        );
+      },
+      onCancel: () async {
+        final sub = activeSub;
+        activeSub = null;
+        await sub?.cancel();
+      },
+    );
+
+    return controller.stream;
   }
 
   @override
@@ -93,6 +169,31 @@ class FirestoreLeagueDataSource implements LeagueDataSource {
           .limit(leagueRoomSize)
           .get();
       return _filterBySeason(snap.docs, seasonWeek);
+    } on FirebaseException catch (e, stack) {
+      if (e.code == 'failed-precondition') {
+        ErrorReporter.record(
+          e,
+          stack,
+          reason: 'FirestoreLeagueDataSource.fetchDivision.indexFallback',
+        );
+        try {
+          final snap = await _fallbackQuery(division).get();
+          return _sortAndTakeTop(_filterBySeason(snap.docs, seasonWeek));
+        } catch (fallbackErr, fallbackStack) {
+          ErrorReporter.record(
+            fallbackErr,
+            fallbackStack,
+            reason: 'FirestoreLeagueDataSource.fetchDivision.fallback',
+          );
+          return const [];
+        }
+      }
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'FirestoreLeagueDataSource.fetchDivision',
+      );
+      return const [];
     } catch (e, stack) {
       ErrorReporter.record(
         e,
