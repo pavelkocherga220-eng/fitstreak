@@ -6,6 +6,7 @@ import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/mascot_phrases.dart';
 import '../logic/streak_logic.dart' as logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/cosmetic_item.dart';
 import '../models/streak_state.dart';
 import '../providers/streak_provider.dart';
@@ -196,6 +197,18 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   ) {
     if (item.isFreeDefault) return true;
     if (item.isProExclusive) return hasProAccess;
+    if (item.isRewardOnly) {
+      if (item.id == streak_society_logic.kStreakSocietyFrameId) {
+        return state.streakSocietyUnlocked ||
+            state.ownedCosmetics.contains(item.id);
+      }
+      if (item.slot == CosmeticSlot.iconSkin && item.iconSkinId != null) {
+        return state.streakSocietyUnlocked ||
+            state.ownedCosmetics.contains(item.id) ||
+            state.ownedIconSkinIds.contains(item.iconSkinId);
+      }
+      return state.ownedCosmetics.contains(item.id);
+    }
     if (item.slot == CosmeticSlot.iconSkin && item.iconSkinId != null) {
       return state.ownedCosmetics.contains(item.id) ||
           state.ownedIconSkinIds.contains(item.iconSkinId);
@@ -235,7 +248,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final visibleCosmetics = visibleShopCosmetics(
       includeIconSkins: storeConfig.iconSkinsSupported,
     );
-    final wardrobeItems = visibleCosmetics
+    final wardrobeCatalog = visibleShopCosmetics(
+      includeIconSkins: storeConfig.iconSkinsSupported,
+      includeRewardOnly: true,
+    );
+    final wardrobeItems = wardrobeCatalog
         .where((i) => _isItemUnlocked(state, i, hasProAccess))
         .toList(growable: false);
 
@@ -884,7 +901,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         boughtLabel: boughtLabel,
         badgeLabel: item.isProExclusive
             ? 'PRO'
-            : (item.isFreeDefault ? s.t('Базовая', 'Default') : null),
+            : (item.isRewardOnly
+                ? s.t('Клуб стрика', 'Streak Society')
+                : (item.isFreeDefault ? s.t('Базовая', 'Default') : null)),
         onBuy: onAction,
       ),
     );

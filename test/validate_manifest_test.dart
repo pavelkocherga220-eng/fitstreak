@@ -271,7 +271,7 @@ $permLines
       expect(combined, contains('targetActivity'));
     });
 
-    test('реальные манифесты разделяют MAIN/LAUNCHER между appGallery и 7 алиасами iconSkins', () {
+    test('реальные манифесты разделяют MAIN/LAUNCHER между appGallery и 8 алиасами iconSkins', () {
       final mainXml = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
       expect(mainXml, isNot(contains('android.intent.action.MAIN')));
       expect(mainXml, isNot(contains('android.intent.category.LAUNCHER')));
@@ -297,7 +297,7 @@ $permLines
 </manifest>
 ''',
         flavor: 'rustore',
-        expectedAliases: 7,
+        expectedAliases: 8,
       );
       expect(res.isValid, isTrue, reason: res.errors.join('\n'));
     });

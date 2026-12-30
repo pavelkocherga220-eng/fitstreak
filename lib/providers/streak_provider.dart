@@ -11,9 +11,11 @@ import '../l10n/app_strings.dart';
 import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
 import '../logic/goal_logic.dart' as goal_logic;
 import '../logic/league_engine.dart' as league_engine;
+import '../logic/monthly_challenge_logic.dart' as monthly_logic;
 import '../logic/notification_phrases.dart';
 import '../logic/quest_logic.dart' as quest_logic;
 import '../logic/streak_logic.dart' as logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../logic/wager_and_timed_chests_logic.dart' as wager_logic;
 import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
@@ -99,6 +101,7 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _completingOnboarding = false;
   bool _claimingWeeklyGoal = false;
   bool _claimingMonthlyGoal = false;
+  bool _claimingMonthlyChallenge = false;
   bool _claimingMilestone = false;
   bool _claimingAchievementTier = false;
   bool _settlingLeague = false;
@@ -364,7 +367,10 @@ class StreakNotifier extends Notifier<StreakState> {
       }
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
-      final migrated = achievement_tier_logic.migrateAchievementState(loaded);
+      final migrated = streak_society_logic.syncStreakSocietyRewards(
+        achievement_tier_logic.migrateAchievementState(loaded),
+        now: clock.now(),
+      );
       final didMigrate = !achievement_tier_logic
           .hasSameAchievementMigrationState(loaded, migrated);
       state = migrated;
@@ -401,7 +407,10 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
-      final migrated = achievement_tier_logic.migrateAchievementState(loaded);
+      final migrated = streak_society_logic.syncStreakSocietyRewards(
+        achievement_tier_logic.migrateAchievementState(loaded),
+        now: clock.now(),
+      );
       didMigrateAchievements = !achievement_tier_logic
           .hasSameAchievementMigrationState(loaded, migrated);
       state = migrated;
@@ -442,7 +451,10 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
-      state = achievement_tier_logic.migrateAchievementState(loaded);
+      state = streak_society_logic.syncStreakSocietyRewards(
+        achievement_tier_logic.migrateAchievementState(loaded),
+        now: clock.now(),
+      );
       _checkWeekReset();
       await _processGapIfNeeded();
       await _generateDailyQuests();
@@ -737,9 +749,18 @@ class StreakNotifier extends Notifier<StreakState> {
       final nextCompleted =
           result.quests.where((q) => q.isCompleted).length;
       final delta = (nextCompleted - prevCompleted).clamp(0, 10);
+      final now = clock.now();
       state = state.copyWith(
         dailyQuests: result.quests,
         totalQuestsCompleted: state.totalQuestsCompleted + delta,
+        monthlyQuestProgress: delta > 0
+            ? monthly_logic.recordCompletedDailyQuests(
+                state.monthlyQuestProgress,
+                delta,
+                now,
+                unlockedMonthlyBadges: state.unlockedMonthlyBadges,
+              )
+            : state.monthlyQuestProgress,
       );
       if (persist) {
         saveAll();
@@ -804,10 +825,13 @@ class StreakNotifier extends Notifier<StreakState> {
         currentEarlyBird: outcome.state.earlyBirdChest,
         currentNightOwl: outcome.state.nightOwlChest,
       );
-      state = outcome.state.copyWith(
-        activeWager: nextWager,
-        earlyBirdChest: nextTimedChests.earlyBirdChest,
-        nightOwlChest: nextTimedChests.nightOwlChest,
+      state = streak_society_logic.syncStreakSocietyRewards(
+        outcome.state.copyWith(
+          activeWager: nextWager,
+          earlyBirdChest: nextTimedChests.earlyBirdChest,
+          nightOwlChest: nextTimedChests.nightOwlChest,
+        ),
+        now: now,
       );
 
       evaluateQuests(
@@ -1076,7 +1100,11 @@ class StreakNotifier extends Notifier<StreakState> {
 
       final cosmetic = cosmeticById(itemId);
       if (cosmetic != null) {
-        if (cosmetic.isFreeDefault || cosmetic.isProExclusive) return false;
+        if (cosmetic.isFreeDefault ||
+            cosmetic.isProExclusive ||
+            cosmetic.isRewardOnly) {
+          return false;
+        }
         if (cosmetic.wave > 2) return false;
         if (cosmetic.slot == CosmeticSlot.iconSkin &&
             !ref.read(storeConfigProvider).iconSkinsSupported) {
@@ -1161,6 +1189,8 @@ class StreakNotifier extends Notifier<StreakState> {
     if (cosmetic == null) return;
     final unlocked = cosmetic.isFreeDefault ||
         (cosmetic.isProExclusive && ref.read(hasProAccessProvider)) ||
+        (cosmetic.id == streak_society_logic.kStreakSocietyFrameId &&
+            state.streakSocietyUnlocked) ||
         state.ownedCosmetics.contains(cosmetic.id);
     if (!unlocked) return;
 
@@ -1255,20 +1285,23 @@ class StreakNotifier extends Notifier<StreakState> {
         12,
       );
       final restoredStreak = state.lostStreakCount;
-      state = state.copyWith(
-        crystals: useFreeProRepair ? state.crystals : state.crystals - cost,
-        streakCount: restoredStreak,
-        lostStreakCount: 0,
-        clearStreakLostAt: true,
-        lastFreeRepairMonth: useFreeProRepair
-            ? goal_logic.monthKey(effectiveNow)
-            : state.lastFreeRepairMonth,
-        lastCompletionDate: yesterday,
-        lastGapProcessedDate: DateTime.utc(
-          effectiveNow.year,
-          effectiveNow.month,
-          effectiveNow.day,
+      state = streak_society_logic.syncStreakSocietyRewards(
+        state.copyWith(
+          crystals: useFreeProRepair ? state.crystals : state.crystals - cost,
+          streakCount: restoredStreak,
+          lostStreakCount: 0,
+          clearStreakLostAt: true,
+          lastFreeRepairMonth: useFreeProRepair
+              ? goal_logic.monthKey(effectiveNow)
+              : state.lastFreeRepairMonth,
+          lastCompletionDate: yesterday,
+          lastGapProcessedDate: DateTime.utc(
+            effectiveNow.year,
+            effectiveNow.month,
+            effectiveNow.day,
+          ),
         ),
+        now: effectiveNow,
       );
       await saveAll();
       unawaited(BackendService.repairStreak(lostStreak: restoredStreak));
@@ -1650,23 +1683,26 @@ class StreakNotifier extends Notifier<StreakState> {
     final prevMode = state.goalConfig.streakMode;
     final modeChanged = prevMode != nextConfig.streakMode;
     var nextStreak = state.streakCount;
+    final now = clock.now();
     if (modeChanged) {
-      final now = clock.now();
       nextStreak = nextConfig.streakMode == StreakMode.weekly
           ? goal_logic.computeWeeklyGoalStreak(state.sessions, nextConfig, now)
           : goal_logic.computeDailyStreakFromSessions(state.sessions, now);
     }
-    state = state.copyWith(
-      goalConfig: nextConfig,
-      streakCount: nextStreak,
-      clearLastGapProcessedDate: modeChanged,
-      maxStreak: modeChanged
-          ? state.maxStreak
-          : (nextStreak > state.maxStreak ? nextStreak : state.maxStreak),
-      userProfile: state.userProfile.copyWith(
-        streakMode: nextConfig.streakMode.id,
-        weeklyWorkoutsTarget: nextConfig.weeklyWorkoutsTarget,
+    state = streak_society_logic.syncStreakSocietyRewards(
+      state.copyWith(
+        goalConfig: nextConfig,
+        streakCount: nextStreak,
+        clearLastGapProcessedDate: modeChanged,
+        maxStreak: modeChanged
+            ? state.maxStreak
+            : (nextStreak > state.maxStreak ? nextStreak : state.maxStreak),
+        userProfile: state.userProfile.copyWith(
+          streakMode: nextConfig.streakMode.id,
+          weeklyWorkoutsTarget: nextConfig.weeklyWorkoutsTarget,
+        ),
       ),
+      now: now,
     );
     await saveAll();
   }
@@ -1778,6 +1814,36 @@ class StreakNotifier extends Notifier<StreakState> {
       );
     } finally {
       _claimingMonthlyGoal = false;
+    }
+  }
+
+  /// Единоразово забирает награду Месячного вызова (`+100` кристаллов и
+  /// постоянный коллекционный SVG-бейдж `YYYY-MM`) с синхронной защитой от двойного клика.
+  Future<({int crystals, String? badgeMonthKey})>
+  claimMonthlyChallengeReward() async {
+    const empty = (crystals: 0, badgeMonthKey: null);
+    if (_claimingMonthlyChallenge) return empty;
+    _claimingMonthlyChallenge = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      final res = monthly_logic.claimMonthlyChallenge(state, clock.now());
+      if (res.crystalsEarned <= 0 || res.unlockedBadgeMonthKey == null) {
+        return empty;
+      }
+      state = res.state;
+      await saveAll();
+      unawaited(
+        BackendService.claimMonthlyChallenge(
+          monthKey: res.unlockedBadgeMonthKey!,
+        ),
+      );
+      return (
+        crystals: res.crystalsEarned,
+        badgeMonthKey: res.unlockedBadgeMonthKey,
+      );
+    } finally {
+      _claimingMonthlyChallenge = false;
     }
   }
 

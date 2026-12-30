@@ -28,9 +28,19 @@ import {
   COURSE_CHEST_LESSONS,
   COURSE_CHEST_REWARDS,
   courseChestRewardForMilestone,
+  evaluateStreakSocietyStatus,
+  MONTHLY_CHALLENGE_REWARD_CRYSTALS,
+  MONTHLY_CHALLENGE_TARGET_QUESTS,
+  STREAK_SOCIETY_COSMETIC_ICON_ID,
+  STREAK_SOCIETY_DAILY_THRESHOLD,
+  STREAK_SOCIETY_FRAME_ID,
+  STREAK_SOCIETY_ICON_SKIN_ID,
+  STREAK_SOCIETY_REWARD_IDS,
+  STREAK_SOCIETY_WEEKLY_THRESHOLD,
   validateAchievementTierClaim,
   validateCourseChestClaim,
   validateGoalClaim,
+  validateMonthlyChallengeClaim,
   validateQuestClaim,
   verifyWebhookBearer,
 } from "../src/logic";
@@ -645,4 +655,113 @@ test("Streak wager & timed chest constants and rules match client economy", () =
     currentBoostExpiresAtIso: null,
   });
   assert.equal(expiredRes.ok, false);
+});
+
+test("Monthly Challenge & Streak Society constants, rewards, and server validators match client economy (#56)", () => {
+  assert.equal(MONTHLY_CHALLENGE_TARGET_QUESTS, 20);
+  assert.equal(MONTHLY_CHALLENGE_REWARD_CRYSTALS, 100);
+  assert.equal(STREAK_SOCIETY_DAILY_THRESHOLD, 30);
+  assert.equal(STREAK_SOCIETY_WEEKLY_THRESHOLD, 4);
+  assert.equal(STREAK_SOCIETY_FRAME_ID, "frame_streak_society");
+  assert.equal(STREAK_SOCIETY_ICON_SKIN_ID, "streak_society");
+  assert.equal(STREAK_SOCIETY_COSMETIC_ICON_ID, "skin_streak_society");
+  assert.deepEqual([...STREAK_SOCIETY_REWARD_IDS], [
+    "frame_streak_society",
+    "skin_streak_society",
+  ]);
+  // Reward-only Streak Society items must NOT be purchasable in SHOP_PRICES
+  assert.equal(SHOP_PRICES[STREAK_SOCIETY_FRAME_ID], undefined);
+  assert.equal(SHOP_PRICES[STREAK_SOCIETY_COSMETIC_ICON_ID], undefined);
+
+  const okClaim = validateMonthlyChallengeClaim({
+    monthKey: "2026-12",
+    currentMonthKey: "2026-12",
+    completedQuests: 20,
+    isClaimed: false,
+    unlockedMonthlyBadges: ["2026-11"],
+  });
+  assert.deepEqual(okClaim, {
+    ok: true,
+    monthKey: "2026-12",
+    rewardCrystals: 100,
+    unlockedBadgeMonthKey: "2026-12",
+  });
+
+  const dupClaim = validateMonthlyChallengeClaim({
+    monthKey: "2026-12",
+    currentMonthKey: "2026-12",
+    completedQuests: 22,
+    isClaimed: false,
+    unlockedMonthlyBadges: ["2026-12"],
+  });
+  assert.equal(dupClaim.ok, false);
+  if (!dupClaim.ok) assert.equal(dupClaim.code, "already-exists");
+
+  const staleMonth = validateMonthlyChallengeClaim({
+    monthKey: "2026-11",
+    currentMonthKey: "2026-12",
+    completedQuests: 20,
+    isClaimed: false,
+    unlockedMonthlyBadges: [],
+  });
+  assert.equal(staleMonth.ok, false);
+  if (!staleMonth.ok) assert.equal(staleMonth.code, "failed-precondition");
+
+  const notEnough = validateMonthlyChallengeClaim({
+    monthKey: "2026-12",
+    currentMonthKey: "2026-12",
+    completedQuests: 19,
+    isClaimed: false,
+    unlockedMonthlyBadges: [],
+  });
+  assert.equal(notEnough.ok, false);
+  if (!notEnough.ok) assert.equal(notEnough.code, "failed-precondition");
+
+  const invalidKey = validateMonthlyChallengeClaim({
+    monthKey: "2026-13",
+    currentMonthKey: "2026-12",
+    completedQuests: 20,
+    isClaimed: false,
+    unlockedMonthlyBadges: [],
+  });
+  assert.equal(invalidKey.ok, false);
+  if (!invalidKey.ok) assert.equal(invalidKey.code, "invalid-argument");
+
+  // Streak Society: daily 29 vs 30, weekly 3 vs 4, lost streak keeps rewards forever
+  assert.deepEqual(
+    evaluateStreakSocietyStatus({ streakCount: 29, mode: "daily", alreadyUnlocked: false }),
+    { isActive: false, unlocked: false, rewardCosmeticIds: [], rewardIconSkinIds: [] }
+  );
+  assert.deepEqual(
+    evaluateStreakSocietyStatus({ streakCount: 30, mode: "daily", alreadyUnlocked: false }),
+    {
+      isActive: true,
+      unlocked: true,
+      rewardCosmeticIds: ["frame_streak_society", "skin_streak_society"],
+      rewardIconSkinIds: ["streak_society"],
+    }
+  );
+  assert.deepEqual(
+    evaluateStreakSocietyStatus({ streakCount: 3, mode: "weekly", alreadyUnlocked: false }),
+    { isActive: false, unlocked: false, rewardCosmeticIds: [], rewardIconSkinIds: [] }
+  );
+  assert.deepEqual(
+    evaluateStreakSocietyStatus({ streakCount: 4, mode: "weekly", alreadyUnlocked: false }),
+    {
+      isActive: true,
+      unlocked: true,
+      rewardCosmeticIds: ["frame_streak_society", "skin_streak_society"],
+      rewardIconSkinIds: ["streak_society"],
+    }
+  );
+  // Lost streak: flame extinguishes (isActive=false), rewards remain permanently (unlocked=true)
+  assert.deepEqual(
+    evaluateStreakSocietyStatus({ streakCount: 0, mode: "daily", alreadyUnlocked: true }),
+    {
+      isActive: false,
+      unlocked: true,
+      rewardCosmeticIds: ["frame_streak_society", "skin_streak_society"],
+      rewardIconSkinIds: ["streak_society"],
+    }
+  );
 });

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,6 +12,8 @@ import '../providers/app_info_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/ad_service.dart';
 import '../l10n/app_strings.dart';
+import '../logic/monthly_challenge_logic.dart' as monthly_logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/cosmetic_item.dart';
 import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
@@ -29,6 +32,7 @@ import '../theme/app_theme.dart';
 import '../widgets/icon_skin_picker_sheet.dart';
 import '../widgets/cosmetic_backgrounds.dart';
 import '../widgets/crystal_shop_pill.dart';
+import '../widgets/monthly_badges_shelf.dart';
 import '../widgets/user_avatar.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
@@ -675,19 +679,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _BentoStatTile(
-                          icon: Icons.local_fire_department_rounded,
-                          accent: c.primary,
-                          highlightRim: true,
-                          label: s.t('Стрик', 'Streak'),
-                          value: s.streakShort(
-                            state.streakCount,
-                            isWeekly: state.isWeeklyStreak,
-                          ),
-                          subtitle: s.t(
-                            'Рекорд: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
-                            'Best: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
-                          ),
+                        child: Builder(
+                          builder: (_) {
+                            final societyActive =
+                                streak_society_logic.isStreakSocietyActive(
+                              state,
+                              now: clock.now(),
+                            );
+                            final streakAccent = societyActive
+                                ? (isDark
+                                    ? const Color(0xFFF5B731)
+                                    : const Color(0xFFB45309))
+                                : c.primary;
+                            final bestLabel = s.t(
+                              'Рекорд: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
+                              'Best: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
+                            );
+                            return _BentoStatTile(
+                              icon: Icons.local_fire_department_rounded,
+                              accent: streakAccent,
+                              highlightRim: true,
+                              label: societyActive
+                                  ? s.t('Клуб стрика', 'Streak Society')
+                                  : s.t('Стрик', 'Streak'),
+                              value: s.streakShort(
+                                state.streakCount,
+                                isWeekly: state.isWeeklyStreak,
+                              ),
+                              subtitle: bestLabel,
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -739,6 +760,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // 2.5. Collectible Monthly Badges Shelf (Wave 2 #56)
+          MonthlyBadgesShelf(
+            unlockedBadges: state.unlockedMonthlyBadges,
+            currentProgress: monthly_logic.resolveMonthlyChallenge(
+              state.monthlyQuestProgress,
+              clock.now(),
+              unlockedMonthlyBadges: state.unlockedMonthlyBadges,
             ),
           ),
           const SizedBox(height: 22),

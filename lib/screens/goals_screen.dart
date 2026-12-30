@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/monthly_challenge_logic.dart' as monthly_logic;
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
 import '../models/streak_wager.dart';
@@ -17,6 +18,7 @@ import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/crystal_shop_pill.dart';
+import '../widgets/monthly_challenge_card.dart';
 import '../widgets/wager_and_timed_chests_cards.dart';
 
 /// Вкладка «Цели» (FitStreak 2.0):
@@ -156,6 +158,24 @@ class GoalsScreen extends ConsumerWidget {
       context,
       rarity: ChestRarity.epic,
       gems: earned,
+      xpReward: 0,
+    );
+  }
+
+  Future<void> _claimMonthlyChallenge(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    HapticFeedback.mediumImpact();
+    final res = await ref
+        .read(streakProvider.notifier)
+        .claimMonthlyChallengeReward();
+    if (res.crystals <= 0 || !context.mounted) return;
+    playSound('achievement');
+    await showChestOpeningDialog(
+      context,
+      rarity: ChestRarity.legendary,
+      gems: res.crystals,
       xpReward: 0,
     );
   }
@@ -420,6 +440,16 @@ class GoalsScreen extends ConsumerWidget {
                 ],
               ),
             ),
+
+          const SizedBox(height: 18),
+          MonthlyChallengeCard(
+            progress: monthly_logic.resolveMonthlyChallenge(
+              state.monthlyQuestProgress,
+              now,
+              unlockedMonthlyBadges: state.unlockedMonthlyBadges,
+            ),
+            onClaim: () => _claimMonthlyChallenge(context, ref),
+          ),
 
           if (!isWeekly) ...[
             const SizedBox(height: 18),

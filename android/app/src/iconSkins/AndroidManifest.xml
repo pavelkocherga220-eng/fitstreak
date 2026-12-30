@@ -4,7 +4,7 @@
         android:name=".FitStreakApplication"
         tools:replace="android:name">
 
-        <!-- 7 ручных (opt-in) скинов иконки; активен по умолчанию classic. -->
+        <!-- 8 ручных (opt-in) скинов иконки; активен по умолчанию classic. -->
         <activity-alias
             android:name=".MainActivityClassic"
             android:enabled="true"
@@ -95,6 +95,20 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_neon_indigo"
             android:roundIcon="@mipmap/ic_launcher_neon_indigo"
+            android:label="FitStreak"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityStreakSociety"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_streak_society"
+            android:roundIcon="@mipmap/ic_launcher_streak_society"
             android:label="FitStreak"
             android:targetActivity=".MainActivity">
             <intent-filter>

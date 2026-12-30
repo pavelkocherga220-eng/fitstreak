@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/streak_state.dart';
 import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
@@ -50,6 +51,9 @@ class StreakCloudSync {
     'night_owl_chest',
     'claimed_achievement_tiers',
     'claimed_course_chest_ids',
+    'monthly_quest_progress',
+    'unlocked_monthly_badges',
+    'streak_society_unlocked',
   };
 
   static const Set<String> _validDivisions = {
@@ -368,49 +372,59 @@ class StreakCloudSync {
             mergedClaimedTiers[entry.key] = entry.value;
           }
         }
+        final mergedMonthlyBadges = {
+          ...cloudState.unlockedMonthlyBadges,
+          ...current.unlockedMonthlyBadges,
+        }.toList()
+          ..sort();
         setState(
-          achievement_tier_logic.migrateAchievementState(
-            cloudState.copyWith(
-              unlockedAchievements: {
-                ...cloudState.unlockedAchievements,
-                ...current.unlockedAchievements,
-              },
-              regularUnlocked: {
-                ...cloudState.regularUnlocked,
-                ...current.regularUnlocked,
-              },
-              completedLessonIds: {
-                ...cloudState.completedLessonIds,
-                ...current.completedLessonIds,
-              },
-              ownedCosmetics: {
-                ...cloudState.ownedCosmetics,
-                ...current.ownedCosmetics,
-              }.toList(),
-              ownedIconSkinIds: {
-                ...cloudState.ownedIconSkinIds,
-                ...current.ownedIconSkinIds,
-              }.toList(),
-              claimedCourseChestIds: {
-                ...cloudState.claimedCourseChestIds,
-                ...current.claimedCourseChestIds,
-              },
-              claimedAchievementTiers: mergedClaimedTiers,
-              totalQuestsCompleted: math.max(
-                cloudState.totalQuestsCompleted,
-                current.totalQuestsCompleted,
-              ),
-              highestLeagueDivision: math.max(
-                cloudState.highestLeagueDivision,
-                current.highestLeagueDivision,
-              ),
-              leaguePodiums: math.max(
-                cloudState.leaguePodiums,
-                current.leaguePodiums,
-              ),
-              morningEveningWorkoutsCount: math.max(
-                cloudState.morningEveningWorkoutsCount,
-                current.morningEveningWorkoutsCount,
+          streak_society_logic.syncStreakSocietyRewards(
+            achievement_tier_logic.migrateAchievementState(
+              cloudState.copyWith(
+                unlockedAchievements: {
+                  ...cloudState.unlockedAchievements,
+                  ...current.unlockedAchievements,
+                },
+                regularUnlocked: {
+                  ...cloudState.regularUnlocked,
+                  ...current.regularUnlocked,
+                },
+                completedLessonIds: {
+                  ...cloudState.completedLessonIds,
+                  ...current.completedLessonIds,
+                },
+                ownedCosmetics: {
+                  ...cloudState.ownedCosmetics,
+                  ...current.ownedCosmetics,
+                }.toList(),
+                ownedIconSkinIds: {
+                  ...cloudState.ownedIconSkinIds,
+                  ...current.ownedIconSkinIds,
+                }.toList(),
+                claimedCourseChestIds: {
+                  ...cloudState.claimedCourseChestIds,
+                  ...current.claimedCourseChestIds,
+                },
+                claimedAchievementTiers: mergedClaimedTiers,
+                unlockedMonthlyBadges: mergedMonthlyBadges,
+                streakSocietyUnlocked: cloudState.streakSocietyUnlocked ||
+                    current.streakSocietyUnlocked,
+                totalQuestsCompleted: math.max(
+                  cloudState.totalQuestsCompleted,
+                  current.totalQuestsCompleted,
+                ),
+                highestLeagueDivision: math.max(
+                  cloudState.highestLeagueDivision,
+                  current.highestLeagueDivision,
+                ),
+                leaguePodiums: math.max(
+                  cloudState.leaguePodiums,
+                  current.leaguePodiums,
+                ),
+                morningEveningWorkoutsCount: math.max(
+                  cloudState.morningEveningWorkoutsCount,
+                  current.morningEveningWorkoutsCount,
+                ),
               ),
             ),
           ),

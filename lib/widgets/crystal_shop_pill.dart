@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../logic/monthly_challenge_logic.dart';
 import '../logic/wager_and_timed_chests_logic.dart';
 import '../models/cosmetic_item.dart';
 import '../models/course_chest.dart';
@@ -17,7 +18,9 @@ import '../theme/app_theme.dart';
 /// (сундуки утра/вечера #48 и сундуки на карте курса #52).
 final extraUnclaimedChestProvider = Provider<bool>((ref) {
   final state = ref.watch(streakProvider);
-  if (hasOpenTimedChest(state, clock.now())) return true;
+  final now = clock.now();
+  if (hasOpenTimedChest(state, now)) return true;
+  if (hasClaimableMonthlyChallenge(state, now)) return true;
   final catalog = ref.watch(courseCatalogProvider).valueOrNull;
   if (catalog == null) return false;
   return hasUnclaimedCourseChest(catalog, state);

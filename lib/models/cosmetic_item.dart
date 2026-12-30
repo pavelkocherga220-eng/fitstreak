@@ -75,6 +75,7 @@ class CosmeticItem {
   final int wave;
   final bool isFreeDefault;
   final bool isProExclusive;
+  final bool isRewardOnly;
   final Color? accentPrimaryDark;
   final Color? accentPrimaryLight;
   final Color? accentPressed;
@@ -91,6 +92,7 @@ class CosmeticItem {
     this.wave = 1,
     this.isFreeDefault = false,
     this.isProExclusive = false,
+    this.isRewardOnly = false,
     this.accentPrimaryDark,
     this.accentPrimaryLight,
     this.accentPressed,
@@ -137,6 +139,8 @@ class CosmeticItem {
         return s.t('Рамка «Северное сияние»', 'Aurora Frame');
       case 'frame_solar_flare':
         return s.t('Рамка «Солнечный шторм»', 'Solar Flare Frame');
+      case 'frame_streak_society':
+        return s.t('Рамка «Клуб стрика»', 'Streak Society Frame');
       // Титулы (v2.0 + Wave 1)
       case 'badge_first_spark':
         return s.t('Титул «Первая искра»', 'First Spark Title');
@@ -187,6 +191,8 @@ class CosmeticItem {
         return s.t('Иконка «Арктический лёд»', 'Arctic Ice Icon');
       case 'skin_neon_indigo':
         return s.t('Иконка «Неон-индиго»', 'Neon Indigo Icon');
+      case 'skin_streak_society':
+        return s.t('Иконка «Клуб стрика»', 'Streak Society Icon');
       default:
         return id;
     }
@@ -213,6 +219,11 @@ class CosmeticItem {
         return s.t(
           'Легендарная золотисто-огненная рамка с ярким сиянием.',
           'Legendary solar-flare ring with radiant glow.',
+        );
+      case 'frame_streak_society':
+        return s.t(
+          'Почётная золотая рамка Клуба стрика навсегда за 30 дней или 4 недели серии.',
+          'Permanent golden Streak Society frame unlocked at a 30-day or 4-week streak.',
         );
       case 'badge_first_spark':
         return s.t(
@@ -324,6 +335,11 @@ class CosmeticItem {
           'Неоново-индиговая иконка на рабочий стол. Применяется вручную.',
           'Neon indigo home screen app icon. Applied manually with confirmation.',
         );
+      case 'skin_streak_society':
+        return s.t(
+          'Престижная иконка Клуба стрика навсегда. Применяется вручную.',
+          'Permanent prestigious Streak Society app icon. Applied manually with confirmation.',
+        );
       default:
         return '';
     }
@@ -361,6 +377,15 @@ const List<CosmeticItem> kCosmeticItems = [
     price: 2200,
     gradientColors: [Color(0xFFFDE047), Color(0xFFF97316), Color(0xFFE11D48)],
     icon: Icons.wb_sunny_rounded,
+  ),
+  CosmeticItem(
+    id: 'frame_streak_society',
+    slot: CosmeticSlot.frame,
+    wave: 2,
+    price: 0,
+    isRewardOnly: true,
+    gradientColors: [Color(0xFFFDE047), Color(0xFFF59E0B), Color(0xFFB45309)],
+    icon: Icons.local_fire_department_rounded,
   ),
 
   // --- Титулы (v2.0: badge_iron_will 1800) ---
@@ -566,6 +591,16 @@ const List<CosmeticItem> kCosmeticItems = [
     gradientColors: [Color(0xFF6366F1), Color(0xFF312E81)],
     icon: Icons.electric_bolt_rounded,
   ),
+  CosmeticItem(
+    id: 'skin_streak_society',
+    slot: CosmeticSlot.iconSkin,
+    wave: 2,
+    price: 0,
+    isRewardOnly: true,
+    iconSkinId: 'streak_society',
+    gradientColors: [Color(0xFFF59E0B), Color(0xFF4A320A)],
+    icon: Icons.local_fire_department_rounded,
+  ),
 ];
 
 /// Поиск косметического предмета по ID.
@@ -589,18 +624,22 @@ CosmeticItem? cosmeticByIconSkinId(String? skinId) {
 }
 
 /// Предметы, видимые на текущей витрине магазина (с учётом флагов Волны 2 и Стор-флавора).
+/// Наградные предметы (`isRewardOnly`) скрыты на витрине покупки и отображаются в Гардеробе
+/// при `includeRewardOnly: true`.
 List<CosmeticItem> visibleShopCosmetics({
   bool includeWave2 = true,
   bool includeIconSkins = true,
+  bool includeRewardOnly = false,
 }) {
   return kCosmeticItems.where((item) {
     if (!includeWave2 && item.wave > 1) return false;
     if (!includeIconSkins && item.slot == CosmeticSlot.iconSkin) return false;
+    if (!includeRewardOnly && item.isRewardOnly) return false;
     return true;
   }).toList(growable: false);
 }
 
-/// Предметы, которые можно купить за кристаллы (без бесплатных и Pro-эксклюзивов).
+/// Предметы, которые можно купить за кристаллы (без бесплатных, Pro-эксклюзивов и наградных).
 List<CosmeticItem> purchasableCosmetics({
   bool includeWave2 = true,
   bool includeIconSkins = true,
@@ -609,7 +648,13 @@ List<CosmeticItem> purchasableCosmetics({
     includeWave2: includeWave2,
     includeIconSkins: includeIconSkins,
   )
-      .where((item) => !item.isFreeDefault && !item.isProExclusive && item.price > 0)
+      .where(
+        (item) =>
+            !item.isFreeDefault &&
+            !item.isProExclusive &&
+            !item.isRewardOnly &&
+            item.price > 0,
+      )
       .toList(growable: false);
 }
 
