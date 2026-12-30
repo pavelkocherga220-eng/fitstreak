@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
@@ -356,24 +355,10 @@ void main() {
         streakCount: 7,
         goalConfig: GoalConfig(streakMode: StreakMode.daily),
       );
-      const themes = [
-        AppThemeData(
-          name: 'Default',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: AppColors.darkBg,
-        ),
-      ];
-
       await tester.pumpWidget(
         _wrap(
           state,
-          MainShell(
-            currentTheme: themes.first,
-            themes: themes,
-            selectedThemeIndex: 0,
-            onThemeChanged: (_) {},
-          ),
+          const MainShell(),
           catalog: catalog,
         ),
       );

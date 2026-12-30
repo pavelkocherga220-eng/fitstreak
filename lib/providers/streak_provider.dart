@@ -125,9 +125,15 @@ class StreakNotifier extends Notifier<StreakState> {
 
   final List<Achievement> achievements = session_logic.defaultAchievements;
 
+  bool _disposed = false;
+
   @override
   StreakState build() {
-    ref.onDispose(() => _cloudTimer?.cancel());
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _cloudTimer?.cancel();
+    });
     _loadData();
     return const StreakState();
   }
@@ -412,7 +418,7 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     await _repo.writeStateWithBackup(state.toJson());
-    if (!cloud) return;
+    if (!cloud || _disposed) return;
     _cloudTimer?.cancel();
     _cloudTimer = Timer(_cloudDelay, _pushToCloud);
   }
@@ -457,7 +463,7 @@ class StreakNotifier extends Notifier<StreakState> {
   );
 
   Future<void> _pushToCloud() async {
-    if (_loadFailed) return;
+    if (_loadFailed || _disposed) return;
     final avatarRecord = ref.read(userAvatarProvider);
     await StreakCloudSync.pushToCloud(
       state: state,
@@ -922,6 +928,12 @@ class StreakNotifier extends Notifier<StreakState> {
 
       final cosmetic = cosmeticById(itemId);
       if (cosmetic != null) {
+        if (cosmetic.isFreeDefault || cosmetic.isProExclusive) return false;
+        if (cosmetic.wave > 1) return false;
+        if (cosmetic.slot == CosmeticSlot.iconSkin &&
+            !ref.read(storeConfigProvider).iconSkinsSupported) {
+          return false;
+        }
         if (state.ownedCosmetics.contains(cosmetic.id) ||
             state.crystals < cosmetic.price) {
           return false;
@@ -936,6 +948,15 @@ class StreakNotifier extends Notifier<StreakState> {
           equippedBadgeId: cosmetic.slot == CosmeticSlot.badge
               ? cosmetic.id
               : state.equippedBadgeId,
+          equippedAccentThemeId: cosmetic.slot == CosmeticSlot.accentTheme
+              ? cosmetic.id
+              : state.equippedAccentThemeId,
+          equippedProfileBgId: cosmetic.slot == CosmeticSlot.profileBackground
+              ? cosmetic.id
+              : state.equippedProfileBgId,
+          equippedVictoryBgId: cosmetic.slot == CosmeticSlot.victoryBackground
+              ? cosmetic.id
+              : state.equippedVictoryBgId,
         );
         await saveAll();
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
@@ -948,23 +969,50 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
-  /// Надевает или снимает купленный косметический предмет профиля.
+  /// Надевает или снимает купленный косметический предмет профиля/темы/постера.
   void equipCosmetic(String itemId) {
     if (!_guardSyncWriteAllowed()) return;
     final cosmetic = cosmeticById(itemId);
-    if (cosmetic == null || !state.ownedCosmetics.contains(cosmetic.id)) return;
-    if (cosmetic.slot == CosmeticSlot.frame) {
-      final already = state.equippedFrameId == cosmetic.id;
-      state = state.copyWith(
-        equippedFrameId: already ? null : cosmetic.id,
-        clearEquippedFrameId: already,
-      );
-    } else {
-      final already = state.equippedBadgeId == cosmetic.id;
-      state = state.copyWith(
-        equippedBadgeId: already ? null : cosmetic.id,
-        clearEquippedBadgeId: already,
-      );
+    if (cosmetic == null) return;
+    final unlocked = cosmetic.isFreeDefault ||
+        (cosmetic.isProExclusive && ref.read(hasProAccessProvider)) ||
+        state.ownedCosmetics.contains(cosmetic.id);
+    if (!unlocked) return;
+
+    switch (cosmetic.slot) {
+      case CosmeticSlot.frame:
+        final already = state.equippedFrameId == cosmetic.id;
+        state = state.copyWith(
+          equippedFrameId: already ? null : cosmetic.id,
+          clearEquippedFrameId: already,
+        );
+      case CosmeticSlot.badge:
+        final already = state.equippedBadgeId == cosmetic.id;
+        state = state.copyWith(
+          equippedBadgeId: already ? null : cosmetic.id,
+          clearEquippedBadgeId: already,
+        );
+      case CosmeticSlot.accentTheme:
+        if (cosmetic.isFreeDefault) {
+          state = state.copyWith(clearEquippedAccentThemeId: true);
+        } else {
+          state = state.copyWith(equippedAccentThemeId: cosmetic.id);
+        }
+      case CosmeticSlot.profileBackground:
+        final already = state.equippedProfileBgId == cosmetic.id;
+        state = state.copyWith(
+          equippedProfileBgId: already ? null : cosmetic.id,
+          clearEquippedProfileBgId: already,
+        );
+      case CosmeticSlot.victoryBackground:
+        final already = state.equippedVictoryBgId == cosmetic.id;
+        state = state.copyWith(
+          equippedVictoryBgId: already ? null : cosmetic.id,
+          clearEquippedVictoryBgId: already,
+        );
+      case CosmeticSlot.iconSkin:
+      case CosmeticSlot.mascotLook:
+        return;
     }
     saveAll();
   }

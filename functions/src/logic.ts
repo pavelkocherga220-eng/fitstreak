@@ -12,9 +12,30 @@ export const MAX_PRO_FREEZES = 4;
 export const SHOP_PRICES: Record<string, number> = {
   freeze: 250,
   xp_boost: 150,
+  // v2.0 cosmetics (preserved verbatim)
   frame_ember: 600,
   frame_aurora: 1200,
   badge_iron_will: 1800,
+  // Wave 1 frames
+  frame_cobalt: 500,
+  frame_solar_flare: 2200,
+  // Wave 1 titles
+  badge_first_spark: 150,
+  badge_momentum: 300,
+  badge_legend: 2400,
+  // Wave 1 accent themes (450-900)
+  emerald: 500,
+  neon_indigo: 650,
+  ultraviolet: 750,
+  arctic_ice: 850,
+  // Wave 1 profile backgrounds (150-350)
+  profile_bg_graphite: 200,
+  profile_bg_ember: 280,
+  profile_bg_ocean: 350,
+  // Wave 1 victory backgrounds (500-1000)
+  victory_bg_neon_grid: 550,
+  victory_bg_aurora_veil: 800,
+  victory_bg_gold_horizon: 950,
 };
 
 export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {

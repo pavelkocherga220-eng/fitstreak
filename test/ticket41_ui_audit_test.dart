@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/models/achievement.dart';
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/custom_interval.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/models/workout_session.dart';
@@ -329,13 +328,6 @@ void main() {
       },
     );
 
-      final testTheme = AppThemeData(
-        name: 'Default',
-        primary: AppColors.primary,
-        secondary: AppColors.success,
-        background: AppColors.darkBg,
-      );
-
       testWidgets(
         'StreakHomeScreen saves free workout BEFORE pushing WorkoutSummaryScreen with title, laps and exerciseIds',
         (tester) async {
@@ -359,12 +351,7 @@ void main() {
                 ),
                 preloadedProStatusProvider.overrideWithValue(false),
               ],
-              child: StreakHomeScreen(
-                currentTheme: testTheme,
-                themes: [testTheme],
-                selectedThemeIndex: 0,
-                onThemeChanged: (_) {},
-              ),
+              child: const StreakHomeScreen(),
             ),
           );
         await tester.pumpAndSettle();
@@ -413,13 +400,6 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final testTheme = const AppThemeData(
-          name: 'Coral',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: Color(0xFF0F1115),
-        );
-
         for (final laps in [15, 20, 25]) {
           final notifier = _TestStreakNotifier(
             StreakState(
@@ -449,12 +429,7 @@ void main() {
                   GlobalCupertinoLocalizations.delegate,
                 ],
                 theme: AppTheme.dark(),
-                home: StreakHomeScreen(
-                  currentTheme: testTheme,
-                  themes: [testTheme],
-                  selectedThemeIndex: 0,
-                  onThemeChanged: (_) {},
-                ),
+                home: const StreakHomeScreen(),
               ),
             ),
           );
@@ -546,12 +521,6 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         final notifier = _TestStreakNotifier(const StreakState());
-        const testTheme = AppThemeData(
-          name: 'Coral',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: Color(0xFF0F1115),
-        );
 
         await tester.pumpWidget(
           _wrapApp(
@@ -562,12 +531,7 @@ void main() {
               ),
               preloadedProStatusProvider.overrideWithValue(false),
             ],
-            child: MainShell(
-              currentTheme: testTheme,
-              themes: const [testTheme],
-              selectedThemeIndex: 0,
-              onThemeChanged: (_) {},
-            ),
+            child: const MainShell(),
           ),
         );
         await tester.pump();

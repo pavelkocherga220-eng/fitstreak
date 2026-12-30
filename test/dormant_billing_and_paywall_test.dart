@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:fitstreak/config/store_config.dart';
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/custom_interval.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -796,25 +795,8 @@ void main() {
               GlobalCupertinoLocalizations.delegate,
             ],
             theme: AppTheme.dark(),
-            home: Scaffold(
-              body: StreakHomeScreen(
-                currentTheme: const AppThemeData(
-                  name: 'Coral',
-                  primary: AppColors.primary,
-                  secondary: AppColors.success,
-                  background: Color(0xFF0F1115),
-                ),
-                themes: const [
-                  AppThemeData(
-                    name: 'Coral',
-                    primary: AppColors.primary,
-                    secondary: AppColors.success,
-                    background: Color(0xFF0F1115),
-                  ),
-                ],
-                selectedThemeIndex: 0,
-                onThemeChanged: (_) {},
-              ),
+            home: const Scaffold(
+              body: StreakHomeScreen(),
             ),
           ),
         ),

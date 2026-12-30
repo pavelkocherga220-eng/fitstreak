@@ -14,6 +14,7 @@ import '../services/subscription_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chest_opening_dialog.dart';
+import '../widgets/crystal_shop_pill.dart';
 
 /// Вкладка «Цели» (FitStreak 2.0):
 /// - Переключатель режима «Ежедневный / Понедельный»
@@ -202,6 +203,8 @@ class GoalsScreen extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
           ],
+          const Center(child: CrystalShopPill()),
+          const SizedBox(width: 16),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -276,28 +279,36 @@ class GoalsScreen extends ConsumerWidget {
           // 3. Секция «КВЕСТЫ ДНЯ» с обратным отсчётом
           Row(
             children: [
-              Text(
-                s.t('КВЕСТЫ ДНЯ', 'DAILY QUESTS'),
-                style: TextStyle(
-                  color: c.textMuted,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
+              Flexible(
+                child: Text(
+                  s.t('КВЕСТЫ ДНЯ', 'DAILY QUESTS'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textMuted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               Icon(Icons.schedule_rounded, size: 13, color: c.textMuted),
               const SizedBox(width: 4),
-              Text(
-                resetCountdown,
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Expanded(
+                child: Text(
+                  resetCountdown,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 '$doneQuests / $totalQuests',
                 style: TextStyle(

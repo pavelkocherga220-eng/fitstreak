@@ -390,10 +390,33 @@ test("buildRuStoreVerificationUrl uses public-api-m.rustore.ru host for v4 and l
   );
 });
 
-test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006", () => {
+test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006 & ADR 0013 Wave 1", () => {
   assert.equal(SHOP_PRICES.freeze, 250);
   assert.equal(SHOP_PRICES.xp_boost, 150);
+  // v2.0 preserved IDs/prices
   assert.equal(SHOP_PRICES.frame_ember, 600);
   assert.equal(SHOP_PRICES.frame_aurora, 1200);
   assert.equal(SHOP_PRICES.badge_iron_will, 1800);
+  // Wave 1 frames
+  assert.equal(SHOP_PRICES.frame_cobalt, 500);
+  assert.equal(SHOP_PRICES.frame_solar_flare, 2200);
+  // Wave 1 titles
+  assert.equal(SHOP_PRICES.badge_first_spark, 150);
+  assert.equal(SHOP_PRICES.badge_momentum, 300);
+  assert.equal(SHOP_PRICES.badge_legend, 2400);
+  // Wave 1 accent themes (free coral and Pro gold_champion are NOT purchasable)
+  assert.equal(SHOP_PRICES.coral, undefined);
+  assert.equal(SHOP_PRICES.gold_champion, undefined);
+  assert.equal(SHOP_PRICES.emerald, 500);
+  assert.equal(SHOP_PRICES.neon_indigo, 650);
+  assert.equal(SHOP_PRICES.ultraviolet, 750);
+  assert.equal(SHOP_PRICES.arctic_ice, 850);
+  // Wave 1 profile backgrounds (150-350)
+  assert.equal(SHOP_PRICES.profile_bg_graphite, 200);
+  assert.equal(SHOP_PRICES.profile_bg_ember, 280);
+  assert.equal(SHOP_PRICES.profile_bg_ocean, 350);
+  // Wave 1 victory backgrounds (500-1000)
+  assert.equal(SHOP_PRICES.victory_bg_neon_grid, 550);
+  assert.equal(SHOP_PRICES.victory_bg_aurora_veil, 800);
+  assert.equal(SHOP_PRICES.victory_bg_gold_horizon, 950);
 });

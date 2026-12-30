@@ -18,6 +18,7 @@ import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/crystal_shop_pill.dart';
 import '../widgets/mascot_companion.dart';
 import '../widgets/storage_failure_banner.dart';
 import '../widgets/tactile_button.dart';
@@ -215,20 +216,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
             onTap: widget.onOpenGoals,
           ),
           const SizedBox(width: 8),
-          _HeaderPill(
-            icon: Icons.diamond_rounded,
-            color: const Color(0xFF38BDF8),
-            value: '${state.crystals}',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const ShopScreen(
-                  primaryColor: AppColors.primary,
-                  secondaryColor: AppColors.success,
-                ),
-              ),
-            ),
-          ),
+          const Center(child: CrystalShopPill()),
           const SizedBox(width: 16),
         ],
       ),

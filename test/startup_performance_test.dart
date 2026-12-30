@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:fitstreak/l10n/app_strings.dart';
 import 'package:fitstreak/main.dart';
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/goal_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -181,15 +180,6 @@ void main() {
           streakCount: 7,
           goalConfig: GoalConfig(streakMode: StreakMode.daily),
         );
-        const themes = [
-          AppThemeData(
-            name: 'Default',
-            primary: AppColors.primary,
-            secondary: AppColors.success,
-            background: AppColors.darkBg,
-          ),
-        ];
-
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -206,12 +196,7 @@ void main() {
                 GlobalCupertinoLocalizations.delegate,
               ],
               theme: AppTheme.dark(),
-              home: MainShell(
-                currentTheme: themes.first,
-                themes: themes,
-                selectedThemeIndex: 0,
-                onThemeChanged: (_) {},
-              ),
+              home: const MainShell(),
             ),
           ),
         );

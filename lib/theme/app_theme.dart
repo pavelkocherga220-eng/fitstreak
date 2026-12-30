@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/cosmetic_item.dart' show resolveAccentPalette;
+
 /// Цветовые токены дизайн-системы FitStreak.
 class AppColors {
   AppColors._();
@@ -58,6 +60,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
   final Color textSecondary;
   final Color textMuted;
   final Color primary;
+  final Color primaryPressed;
+  final Color accentGlow;
   final Color success;
   final Color warning;
   final Color danger;
@@ -71,6 +75,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     required this.textSecondary,
     required this.textMuted,
     required this.primary,
+    this.primaryPressed = AppColors.primaryPressed,
+    this.accentGlow = const Color(0xFFFF9F1C),
     required this.success,
     required this.warning,
     required this.danger,
@@ -85,6 +91,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     textSecondary: AppColors.darkTextSecondary,
     textMuted: AppColors.darkTextMuted,
     primary: AppColors.primary,
+    primaryPressed: AppColors.primaryPressed,
+    accentGlow: Color(0xFFFF9F1C),
     success: AppColors.success,
     warning: AppColors.warning,
     danger: AppColors.danger,
@@ -99,6 +107,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     textSecondary: AppColors.lightTextSecondary,
     textMuted: AppColors.lightTextMuted,
     primary: AppColors.primary,
+    primaryPressed: AppColors.primaryPressed,
+    accentGlow: Color(0xFFFF9F1C),
     success: AppColors.success,
     warning: AppColors.warning,
     danger: AppColors.danger,
@@ -114,6 +124,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     Color? textSecondary,
     Color? textMuted,
     Color? primary,
+    Color? primaryPressed,
+    Color? accentGlow,
     Color? success,
     Color? warning,
     Color? danger,
@@ -127,6 +139,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       textSecondary: textSecondary ?? this.textSecondary,
       textMuted: textMuted ?? this.textMuted,
       primary: primary ?? this.primary,
+      primaryPressed: primaryPressed ?? this.primaryPressed,
+      accentGlow: accentGlow ?? this.accentGlow,
       success: success ?? this.success,
       warning: warning ?? this.warning,
       danger: danger ?? this.danger,
@@ -145,6 +159,8 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       primary: Color.lerp(primary, other.primary, t)!,
+      primaryPressed: Color.lerp(primaryPressed, other.primaryPressed, t)!,
+      accentGlow: Color.lerp(accentGlow, other.accentGlow, t)!,
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
@@ -163,8 +179,35 @@ extension AppThemeContext on BuildContext {
 class AppTheme {
   AppTheme._();
 
-  static ThemeData dark() => _build(Brightness.dark, AppThemeColors.dark);
-  static ThemeData light() => _build(Brightness.light, AppThemeColors.light);
+  static ThemeData dark({String? accentThemeId}) {
+    final palette = resolveAccentPalette(
+      accentThemeId,
+      brightness: Brightness.dark,
+    );
+    return _build(
+      Brightness.dark,
+      AppThemeColors.dark.copyWith(
+        primary: palette.primary,
+        primaryPressed: palette.primaryPressed,
+        accentGlow: palette.glow,
+      ),
+    );
+  }
+
+  static ThemeData light({String? accentThemeId}) {
+    final palette = resolveAccentPalette(
+      accentThemeId,
+      brightness: Brightness.light,
+    );
+    return _build(
+      Brightness.light,
+      AppThemeColors.light.copyWith(
+        primary: palette.primary,
+        primaryPressed: palette.primaryPressed,
+        accentGlow: palette.glow,
+      ),
+    );
+  }
 
   static ThemeData _build(Brightness brightness, AppThemeColors c) {
     final isDark = brightness == Brightness.dark;

@@ -57,6 +57,9 @@ class StreakState {
   final List<String> ownedCosmetics;
   final String? equippedFrameId;
   final String? equippedBadgeId;
+  final String? equippedAccentThemeId;
+  final String? equippedProfileBgId;
+  final String? equippedVictoryBgId;
   final String adRewardsDate;
   final int adRewardsCount;
   final GoalConfig goalConfig;
@@ -112,6 +115,9 @@ class StreakState {
     this.ownedCosmetics = const [],
     this.equippedFrameId,
     this.equippedBadgeId,
+    this.equippedAccentThemeId,
+    this.equippedProfileBgId,
+    this.equippedVictoryBgId,
     this.adRewardsDate = '',
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
@@ -216,6 +222,12 @@ class StreakState {
     bool clearEquippedFrameId = false,
     String? equippedBadgeId,
     bool clearEquippedBadgeId = false,
+    String? equippedAccentThemeId,
+    bool clearEquippedAccentThemeId = false,
+    String? equippedProfileBgId,
+    bool clearEquippedProfileBgId = false,
+    String? equippedVictoryBgId,
+    bool clearEquippedVictoryBgId = false,
     String? adRewardsDate,
     int? adRewardsCount,
     GoalConfig? goalConfig,
@@ -288,6 +300,15 @@ class StreakState {
       equippedBadgeId: clearEquippedBadgeId
           ? null
           : (equippedBadgeId ?? this.equippedBadgeId),
+      equippedAccentThemeId: clearEquippedAccentThemeId
+          ? null
+          : (equippedAccentThemeId ?? this.equippedAccentThemeId),
+      equippedProfileBgId: clearEquippedProfileBgId
+          ? null
+          : (equippedProfileBgId ?? this.equippedProfileBgId),
+      equippedVictoryBgId: clearEquippedVictoryBgId
+          ? null
+          : (equippedVictoryBgId ?? this.equippedVictoryBgId),
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
       adRewardsCount: adRewardsCount ?? this.adRewardsCount,
       goalConfig: goalConfig ?? this.goalConfig,
@@ -336,6 +357,12 @@ class StreakState {
         if (ownedCosmetics.isNotEmpty) 'owned_cosmetics': ownedCosmetics,
         if (equippedFrameId != null) 'equipped_frame_id': equippedFrameId,
         if (equippedBadgeId != null) 'equipped_badge_id': equippedBadgeId,
+        if (equippedAccentThemeId != null)
+          'equipped_accent_theme_id': equippedAccentThemeId,
+        if (equippedProfileBgId != null)
+          'equipped_profile_bg_id': equippedProfileBgId,
+        if (equippedVictoryBgId != null)
+          'equipped_victory_bg_id': equippedVictoryBgId,
         'ad_rewards_date': adRewardsDate,
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
@@ -547,6 +574,15 @@ class StreakState {
           : null,
       equippedBadgeId: data['equipped_badge_id'] is String
           ? data['equipped_badge_id'] as String
+          : null,
+      equippedAccentThemeId: data['equipped_accent_theme_id'] is String
+          ? data['equipped_accent_theme_id'] as String
+          : null,
+      equippedProfileBgId: data['equipped_profile_bg_id'] is String
+          ? data['equipped_profile_bg_id'] as String
+          : null,
+      equippedVictoryBgId: data['equipped_victory_bg_id'] is String
+          ? data['equipped_victory_bg_id'] as String
           : null,
       adRewardsDate: data['ad_rewards_date'] is String
           ? data['ad_rewards_date'] as String
