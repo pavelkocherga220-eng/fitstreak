@@ -30,7 +30,8 @@ const DENSITIES = [
   { name: 'xxxhdpi', fg: 432, mipmap: 192 },
 ];
 const SKINS = ['classic', 'dark_athlete', 'fire_streak', 'gold_champion'];
-const WAVE2_SKINS = ['emerald_pulse', 'arctic_ice', 'neon_indigo'];
+const WAVE2_SKINS = ['emerald_pulse', 'arctic_ice', 'neon_indigo', 'streak_society'];
+const MONTHLY_BADGES = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
 const DIVISIONS = ['bronze', 'silver', 'gold', 'sapphire', 'diamond'];
 const MILESTONES = [14, 30, 60, 100];
 const MILESTONE_BADGES = [3, 7, 14, 30, 60, 100];
@@ -204,13 +205,17 @@ async function checkImage(relPath, spec) {
   return info.bytes;
 }
 
-async function checkSvg(relPath, maxBytes) {
+async function checkSvg(relPath, maxBytes, { wave = 1 } = {}) {
   const info = await statFile(relPath);
   if (!info) {
     recordError(`Missing SVG: ${relPath}`);
     return 0;
   }
-  countedBytes.set(relPath, info.bytes);
+  if (wave === 2) {
+    wave2CountedBytes.set(relPath, info.bytes);
+  } else {
+    countedBytes.set(relPath, info.bytes);
+  }
   if (info.bytes > maxBytes) {
     recordError(`${relPath}: SVG size ${kb(info.bytes)} exceeds max ${kb(maxBytes)}`);
   }
@@ -427,7 +432,7 @@ async function checkVictoryMilestones() {
 }
 
 async function checkWave2Assets() {
-  console.log('[6/8] Checking Wave 2 mascot looks (3x3 Showcase Kit) & 3 purchasable icon skins...');
+  console.log('[6/8] Checking Wave 2 mascot looks (3x3 Showcase Kit), 4 Wave 2 icon skins & 12 monthly SVG badges...');
   let looksFlutterTotal = 0;
   let looksNodpiTotal = 0;
   for (const look of MASCOT_LOOKS) {
@@ -505,6 +510,14 @@ async function checkWave2Assets() {
       wave: 2,
     });
   }
+
+  let monthlyBadgesTotal = 0;
+  for (const mm of MONTHLY_BADGES) {
+    monthlyBadgesTotal += await checkSvg(`assets/badges/monthly_${mm}.svg`, 5 * 1024, {
+      wave: 2,
+    });
+  }
+  console.log(`  Wave 2 monthly SVG badges (12): ${kb(monthlyBadgesTotal)}`);
 }
 
 async function checkDesignSources() {

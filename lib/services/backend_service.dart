@@ -241,6 +241,13 @@ class BackendService {
         'milestoneIndex': milestoneIndex,
       });
 
+  static Future<JsonMap?> claimMonthlyChallenge({
+    required String monthKey,
+  }) =>
+      _call('claimMonthlyChallenge', {
+        'monthKey': monthKey,
+      });
+
   static Future<JsonMap?> purchaseShopItem({
     required String itemId,
   }) =>

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/course.dart';
 import '../models/course_chest.dart';
 import '../models/workout_lesson.dart';
@@ -184,7 +186,12 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     final isPro = ref.watch(hasProAccessProvider);
     final showProBadges = ref.watch(storeConfigProvider).billingEnabled;
     final catalogAsync = ref.watch(courseCatalogProvider);
-    final now = DateTime.now();
+    final now = clock.now();
+    final isSocietyActive = streak_society_logic.isStreakSocietyActive(
+      state,
+      now: now,
+    );
+    final goldFlameColor = _proGoldFor(context);
 
     final weeklySnapshot = goal_logic.computeWeeklyProgress(
       state.sessions,
@@ -209,8 +216,18 @@ class _PathScreenState extends ConsumerState<PathScreen> {
         ),
         actions: [
           _HeaderPill(
+            key: isSocietyActive
+                ? const Key('streak_society_gold_flame')
+                : const Key('header_streak_pill'),
             icon: Icons.local_fire_department_rounded,
-            color: c.primary,
+            color: isSocietyActive ? goldFlameColor : c.primary,
+            isGoldSociety: isSocietyActive,
+            semanticLabel: isSocietyActive
+                ? s.t(
+                    'Клуб стрика: ${s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak)}',
+                    'Streak Society: ${s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak)}',
+                  )
+                : null,
             value: s.streakShort(
               state.streakCount,
               isWeekly: state.isWeeklyStreak,
@@ -808,24 +825,42 @@ class _HeaderPill extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String value;
+  final bool isGoldSociety;
+  final String? semanticLabel;
   final VoidCallback? onTap;
 
   const _HeaderPill({
+    super.key,
     required this.icon,
     required this.color,
     required this.value,
+    this.isGoldSociety = false,
+    this.semanticLabel,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final isDark = context.isDarkTheme;
     final body = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        gradient: isGoldSociety
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isDark
+                    ? const [Color(0x38FDE047), Color(0x26B45309)]
+                    : const [Color(0x26F59E0B), Color(0x1AB45309)],
+              )
+            : null,
+        color: isGoldSociety ? null : color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: color.withValues(alpha: isGoldSociety ? 0.65 : 0.35),
+          width: isGoldSociety ? 1.3 : 1.0,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -835,19 +870,22 @@ class _HeaderPill extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: c.textPrimary,
+              color: isGoldSociety ? color : c.textPrimary,
               fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
       ),
     );
-    if (onTap == null) return body;
+    final wrapped = semanticLabel != null
+        ? Semantics(label: semanticLabel, button: onTap != null, child: body)
+        : body;
+    if (onTap == null) return wrapped;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
-      child: body,
+      child: wrapped,
     );
   }
 }

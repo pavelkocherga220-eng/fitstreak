@@ -51,6 +51,14 @@ enum IconSkin {
     streakDaysRequired: 0,
     requiresPro: false,
     cosmeticId: 'skin_neon_indigo',
+  ),
+  streakSociety(
+    id: 'streak_society',
+    previewAsset: 'assets/icons/skins/streak_society.webp',
+    streakDaysRequired: 0,
+    requiresPro: false,
+    cosmeticId: 'skin_streak_society',
+    requiresStreakSociety: true,
   );
 
   final String id;
@@ -58,8 +66,9 @@ enum IconSkin {
   final int streakDaysRequired;
   final bool requiresPro;
   final String? cosmeticId;
+  final bool requiresStreakSociety;
 
-  bool get requiresPurchase => cosmeticId != null;
+  bool get requiresPurchase => cosmeticId != null && !requiresStreakSociety;
 
   const IconSkin({
     required this.id,
@@ -67,6 +76,7 @@ enum IconSkin {
     required this.streakDaysRequired,
     required this.requiresPro,
     this.cosmeticId,
+    this.requiresStreakSociety = false,
   });
 
   static IconSkin fromId(String? id) {
@@ -100,15 +110,24 @@ enum IconSkin {
         return s.t('Арктический лёд', 'Arctic Ice');
       case IconSkin.neonIndigo:
         return s.t('Неон-индиго', 'Neon Indigo');
+      case IconSkin.streakSociety:
+        return s.t('Клуб стрика', 'Streak Society');
     }
   }
 
   bool isUnlocked({
     required int streakCount,
     required bool hasProAccess,
+    bool streakSocietyUnlocked = false,
     Iterable<String> ownedIconSkinIds = const [],
     Iterable<String> ownedCosmetics = const [],
   }) {
+    if (requiresStreakSociety) {
+      return streakSocietyUnlocked ||
+          ownedIconSkinIds.contains(id) ||
+          ownedIconSkinIds.contains(cosmeticId) ||
+          ownedCosmetics.contains(cosmeticId);
+    }
     if (requiresPurchase) {
       return ownedIconSkinIds.contains(id) ||
           ownedIconSkinIds.contains(cosmeticId) ||

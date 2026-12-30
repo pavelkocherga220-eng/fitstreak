@@ -52,6 +52,15 @@ const WAVE2_SKINS = [
     fgScale: 0.90,
     chromaMode: 'dark_neutral',
   },
+  {
+    id: 'streak_society',
+    master: 'streak_society.jpg',
+    bgStops: ['#4A320A', '#090A0E'],
+    fgDir: (d) => `android/app/src/iconSkins/res/drawable-${d}/ic_launcher_streak_society_foreground.webp`,
+    legacyDir: (d) => `android/app/src/iconSkins/res/mipmap-${d}/ic_launcher_streak_society.webp`,
+    fgScale: 0.90,
+    chromaMode: 'dark_neutral',
+  },
 ];
 
 const DENSITIES = [

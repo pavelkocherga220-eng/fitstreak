@@ -17,6 +17,17 @@ export const MORNING_WINDOW_START_HOUR = 6;
 export const MORNING_WINDOW_END_HOUR = 12;
 export const EVENING_WINDOW_START_HOUR = 18;
 export const EVENING_WINDOW_END_HOUR = 24;
+export const MONTHLY_CHALLENGE_TARGET_QUESTS = 20;
+export const MONTHLY_CHALLENGE_REWARD_CRYSTALS = 100;
+export const STREAK_SOCIETY_DAILY_THRESHOLD = 30;
+export const STREAK_SOCIETY_WEEKLY_THRESHOLD = 4;
+export const STREAK_SOCIETY_FRAME_ID = "frame_streak_society";
+export const STREAK_SOCIETY_ICON_SKIN_ID = "streak_society";
+export const STREAK_SOCIETY_COSMETIC_ICON_ID = "skin_streak_society";
+export const STREAK_SOCIETY_REWARD_IDS = [
+  STREAK_SOCIETY_FRAME_ID,
+  STREAK_SOCIETY_COSMETIC_ICON_ID,
+] as const;
 
 export const SHOP_PRICES: Record<string, number> = {
   freeze: 250,
@@ -879,5 +890,100 @@ export function claimTimedChestBoost(params: {
     nextBoostExpiresAtIso: new Date(
       baseMs + TIMED_CHEST_BOOST_MINUTES * 60_000
     ).toISOString(),
+  };
+}
+
+const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * Validates a one-time Monthly Challenge claim (`20` daily quests in `YYYY-MM` ->
+ * `+100` crystals + permanent collectible monthly badge).
+ */
+export function validateMonthlyChallengeClaim(params: {
+  monthKey: string;
+  currentMonthKey: string;
+  completedQuests: number;
+  isClaimed: boolean;
+  unlockedMonthlyBadges: readonly string[];
+}):
+  | {
+      ok: true;
+      monthKey: string;
+      rewardCrystals: number;
+      unlockedBadgeMonthKey: string;
+    }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  if (!MONTH_KEY_PATTERN.test(params.monthKey)) {
+    return {
+      ok: false,
+      code: "invalid-argument",
+      message: "Некорректный формат месяца (YYYY-MM).",
+    };
+  }
+  if (params.monthKey !== params.currentMonthKey) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Награду можно забрать только за текущий календарный месяц.",
+    };
+  }
+  if (
+    params.isClaimed ||
+    params.unlockedMonthlyBadges.includes(params.monthKey)
+  ) {
+    return {
+      ok: false,
+      code: "already-exists",
+      message: "Награда Месячного вызова за этот месяц уже получена.",
+    };
+  }
+  if (
+    !Number.isFinite(params.completedQuests) ||
+    params.completedQuests < MONTHLY_CHALLENGE_TARGET_QUESTS
+  ) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Цель Месячного вызова ещё не выполнена.",
+    };
+  }
+  return {
+    ok: true,
+    monthKey: params.monthKey,
+    rewardCrystals: MONTHLY_CHALLENGE_REWARD_CRYSTALS,
+    unlockedBadgeMonthKey: params.monthKey,
+  };
+}
+
+/**
+ * Evaluates active Streak Society flame status and permanent cosmetic/icon unlocks.
+ * Once unlocked, reward cosmetics remain forever even if the streak later resets.
+ */
+export function evaluateStreakSocietyStatus(params: {
+  streakCount: number;
+  mode: "daily" | "weekly";
+  alreadyUnlocked: boolean;
+}): {
+  isActive: boolean;
+  unlocked: boolean;
+  rewardCosmeticIds: readonly string[];
+  rewardIconSkinIds: readonly string[];
+} {
+  const threshold =
+    params.mode === "weekly"
+      ? STREAK_SOCIETY_WEEKLY_THRESHOLD
+      : STREAK_SOCIETY_DAILY_THRESHOLD;
+  const isActive =
+    Number.isFinite(params.streakCount) && params.streakCount >= threshold;
+  const unlocked = params.alreadyUnlocked || isActive;
+  return {
+    isActive,
+    unlocked,
+    rewardCosmeticIds: unlocked ? STREAK_SOCIETY_REWARD_IDS : [],
+    rewardIconSkinIds: unlocked ? [STREAK_SOCIETY_ICON_SKIN_ID] : [],
   };
 }

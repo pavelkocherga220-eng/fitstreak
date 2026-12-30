@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/cosmetic_item.dart';
 import '../providers/streak_provider.dart';
@@ -104,11 +105,21 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
     final unlocked = skin.isUnlocked(
       streakCount: streakCount,
       hasProAccess: hasProAccess,
+      streakSocietyUnlocked: streakState.streakSocietyUnlocked,
       ownedIconSkinIds: streakState.ownedIconSkinIds,
       ownedCosmetics: streakState.ownedCosmetics,
     );
 
     if (!unlocked) {
+      if (skin.requiresStreakSociety) {
+        setState(() {
+          _statusMessage = s.t(
+            'Откроется в Клубе стрика при стрике 30 дней или 4 недели подряд.',
+            'Unlocks in Streak Society at a 30-day or 4-week streak.',
+          );
+        });
+        return;
+      }
       if (skin.requiresPurchase) {
         final shopItem = cosmeticById(skin.cosmeticId);
         final price = shopItem?.price ?? 0;
@@ -203,6 +214,9 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
     final streakState = ref.watch(streakProvider);
     final streakCount = streakState.streakCount;
     final hasProAccess = ref.watch(hasProAccessProvider);
+    final iconSkinsSupported = ref.watch(storeConfigProvider).iconSkinsSupported;
+    final visibleSkins =
+        iconSkinsSupported ? IconSkin.values : const <IconSkin>[];
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -280,7 +294,7 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
                   spacing: spacing,
                   runSpacing: spacing,
                   children: [
-                    for (final skin in IconSkin.values)
+                    for (final skin in visibleSkins)
                       SizedBox(
                         width: itemWidth,
                         child: _IconSkinTile(
@@ -292,6 +306,8 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
                           unlocked: skin.isUnlocked(
                             streakCount: streakCount,
                             hasProAccess: hasProAccess,
+                            streakSocietyUnlocked:
+                                streakState.streakSocietyUnlocked,
                             ownedIconSkinIds: streakState.ownedIconSkinIds,
                             ownedCosmetics: streakState.ownedCosmetics,
                           ),
@@ -338,7 +354,10 @@ class _IconSkinTile extends StatelessWidget {
     String? badgeLabel;
     Color badgeColor = c.textMuted;
     if (!unlocked) {
-      if (skin.requiresPurchase) {
+      if (skin.requiresStreakSociety) {
+        badgeLabel = s.t('30 дн. / 4 нед.', '30d / 4w');
+        badgeColor = proGold;
+      } else if (skin.requiresPurchase) {
         final price = cosmeticById(skin.cosmeticId)?.price;
         badgeLabel = price != null
             ? s.t('$price кр.', '$price cr')
