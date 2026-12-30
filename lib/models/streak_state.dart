@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../logic/league_engine.dart' show LeagueSeasonSummary;
+import '../logic/notification_phrases.dart';
 import 'custom_interval.dart';
 import 'daily_quest.dart';
 import 'goal_config.dart';
@@ -67,6 +68,8 @@ class StreakState {
   final int adRewardsCount;
   final GoalConfig goalConfig;
   final bool streakRescueNotificationsEnabled;
+  final NotificationTone notificationTone;
+  final DateTime? lastFreezeUsedDate;
   final List<WorkoutEffort> recentEfforts;
   final StreakWager? activeWager;
   final TimedChest? earlyBirdChest;
@@ -136,6 +139,8 @@ class StreakState {
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
     this.streakRescueNotificationsEnabled = true,
+    this.notificationTone = NotificationTone.energetic,
+    this.lastFreezeUsedDate,
     this.recentEfforts = const [],
     this.activeWager,
     this.earlyBirdChest,
@@ -258,6 +263,9 @@ class StreakState {
     int? adRewardsCount,
     GoalConfig? goalConfig,
     bool? streakRescueNotificationsEnabled,
+    NotificationTone? notificationTone,
+    DateTime? lastFreezeUsedDate,
+    bool clearLastFreezeUsedDate = false,
     List<WorkoutEffort>? recentEfforts,
     StreakWager? activeWager,
     bool clearActiveWager = false,
@@ -356,6 +364,10 @@ class StreakState {
       goalConfig: goalConfig ?? this.goalConfig,
       streakRescueNotificationsEnabled:
           streakRescueNotificationsEnabled ?? this.streakRescueNotificationsEnabled,
+      notificationTone: notificationTone ?? this.notificationTone,
+      lastFreezeUsedDate: clearLastFreezeUsedDate
+          ? null
+          : (lastFreezeUsedDate ?? this.lastFreezeUsedDate),
       recentEfforts: recentEfforts ?? this.recentEfforts,
       activeWager:
           clearActiveWager ? null : (activeWager ?? this.activeWager),
@@ -431,6 +443,9 @@ class StreakState {
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
         'streak_rescue_notifications': streakRescueNotificationsEnabled,
+        'notification_tone': notificationTone.id,
+        if (lastFreezeUsedDate != null)
+          'last_freeze_used_date': lastFreezeUsedDate!.toIso8601String(),
         'recent_efforts': recentEfforts.map((e) => e.id).toList(),
         if (activeWager != null) 'active_wager': activeWager!.toJson(),
         if (earlyBirdChest != null)
@@ -699,6 +714,12 @@ class StreakState {
           data['streak_rescue_notifications'] is bool
               ? data['streak_rescue_notifications'] as bool
               : true,
+      notificationTone: NotificationTone.fromId(
+        data['notification_tone']?.toString(),
+      ),
+      lastFreezeUsedDate: data['last_freeze_used_date'] != null
+          ? DateTime.tryParse(data['last_freeze_used_date'].toString())
+          : null,
       recentEfforts: _parseEfforts(data['recent_efforts']),
       activeWager: StreakWager.fromJson(data['active_wager']),
       earlyBirdChest: TimedChest.fromJson(
