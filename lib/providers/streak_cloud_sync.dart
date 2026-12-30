@@ -174,6 +174,35 @@ class StreakCloudSync {
     }
   }
 
+  /// Собирает payload для документа `leaderboard/{uid}` (включая опциональные рамку и титул).
+  static Map<String, dynamic> buildLeaderboardPayload(
+    StreakState state, {
+    AvatarRecord? avatarRecord,
+    bool includeServerTimestamp = true,
+  }) {
+    final frameId = state.equippedFrameId?.trim();
+    final badgeId = state.equippedBadgeId?.trim();
+    final lbData = <String, dynamic>{
+      'user_name': safeUserName(state.userName),
+      'xp': state.xp.clamp(0, 10000000),
+      'weekly_xp': state.weeklyXp.clamp(0, 1000000),
+      'avatar_index': state.avatarIndex.clamp(0, 20),
+      'division': safeDivision(state.leagueDivision),
+      if (state.seasonWeek.isNotEmpty) 'season_week': state.seasonWeek,
+      if (state.processedSeasonWeek.isNotEmpty)
+        'processed_season_week': state.processedSeasonWeek,
+      'equipped_frame_id':
+          (frameId != null && frameId.isNotEmpty) ? frameId : FieldValue.delete(),
+      'equipped_badge_id':
+          (badgeId != null && badgeId.isNotEmpty) ? badgeId : FieldValue.delete(),
+      if (includeServerTimestamp) 'updated_at': FieldValue.serverTimestamp(),
+    };
+    if (avatarRecord != null) {
+      lbData.addAll(buildAvatarFirestorePatch(avatarRecord, isCreate: false));
+    }
+    return lbData;
+  }
+
   static Future<void> pushToCloud({
     required StreakState state,
     required StreakRepository repo,
@@ -244,20 +273,10 @@ class StreakCloudSync {
       try {
         final lbRef =
             FirebaseFirestore.instance.collection('leaderboard').doc(user.uid);
-        final lbData = <String, dynamic>{
-          'user_name': safeUserName(state.userName),
-          'xp': state.xp.clamp(0, 10000000),
-          'weekly_xp': state.weeklyXp.clamp(0, 1000000),
-          'avatar_index': state.avatarIndex.clamp(0, 20),
-          'division': safeDivision(state.leagueDivision),
-          if (state.seasonWeek.isNotEmpty) 'season_week': state.seasonWeek,
-          if (state.processedSeasonWeek.isNotEmpty)
-            'processed_season_week': state.processedSeasonWeek,
-          'updated_at': FieldValue.serverTimestamp(),
-        };
-        if (avatarRecord != null) {
-          lbData.addAll(buildAvatarFirestorePatch(avatarRecord, isCreate: false));
-        }
+        final lbData = buildLeaderboardPayload(
+          state,
+          avatarRecord: avatarRecord,
+        );
         await lbRef.set(lbData, SetOptions(merge: true));
       } catch (e, stack) {
         ErrorReporter.record(
