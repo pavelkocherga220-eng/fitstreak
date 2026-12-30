@@ -9,7 +9,6 @@ import 'package:hive/hive.dart';
 
 import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/logic/notification_plan.dart';
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/custom_interval.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -289,23 +288,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const themes = [
-        AppThemeData(
-          name: 'Dark',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: AppColors.darkBg,
-        ),
-      ];
-
       await tester.pumpWidget(
         _wrapApp(
-          StreakHomeScreen(
-            currentTheme: themes.first,
-            themes: themes,
-            selectedThemeIndex: 0,
-            onThemeChanged: (_) {},
-          ),
+          const StreakHomeScreen(),
           state: const StreakState(
             customCircuit: [
               CustomInterval(name: 'Упр 1', workSeconds: 30, restSeconds: 15),

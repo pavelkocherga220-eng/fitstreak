@@ -9,7 +9,6 @@ import 'package:home_widget/home_widget.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
-import '../models/app_theme.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
@@ -29,18 +28,10 @@ import 'workout_player_screen.dart';
 
 /// Главная оболочка приложения с 5 вкладками: Путь, Таймер, Цели, Лига, Профиль.
 class MainShell extends ConsumerStatefulWidget {
-  final AppThemeData currentTheme;
-  final List<AppThemeData> themes;
-  final int selectedThemeIndex;
-  final ValueChanged<int> onThemeChanged;
   final bool autoStartIntroWorkout;
 
   const MainShell({
     super.key,
-    required this.currentTheme,
-    required this.themes,
-    required this.selectedThemeIndex,
-    required this.onThemeChanged,
     this.autoStartIntroWorkout = false,
   });
 
@@ -375,10 +366,6 @@ class _MainShellState extends ConsumerState<MainShell>
               : const SizedBox.shrink(key: ValueKey('lazy_tab_0')),
           _mountedTabs.contains(1)
               ? StreakHomeScreen(
-                  currentTheme: widget.currentTheme,
-                  themes: widget.themes,
-                  selectedThemeIndex: widget.selectedThemeIndex,
-                  onThemeChanged: widget.onThemeChanged,
                   pauseSignal: _pauseWorkoutSignal,
                 )
               : const SizedBox.shrink(key: ValueKey('lazy_tab_1')),

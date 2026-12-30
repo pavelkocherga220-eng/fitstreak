@@ -14,7 +14,6 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'config/legal_config.dart';
 import 'config/store_config.dart';
 import 'l10n/app_strings.dart';
-import 'models/app_theme.dart';
 import 'models/user_profile.dart';
 import 'providers/auth_provider.dart';
 import 'providers/streak_provider.dart';
@@ -197,22 +196,6 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
   bool _prefsLoaded = false;
   StreamSubscription<User?>? _authSub;
 
-  // Обратная совместимость для экранов, которые переводятся на AppTheme пошагово.
-  static const List<AppThemeData> _legacyThemes = [
-    AppThemeData(
-      name: 'Dark',
-      primary: AppColors.primary,
-      secondary: AppColors.success,
-      background: AppColors.darkBg,
-    ),
-    AppThemeData(
-      name: 'Light',
-      primary: AppColors.primary,
-      secondary: AppColors.success,
-      background: AppColors.lightBg,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -312,11 +295,6 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
     });
   }
 
-  void _onThemeIndexChanged(int index) {
-    final mode = index == 1 ? ThemeMode.light : ThemeMode.dark;
-    ref.read(themeModeProvider.notifier).setThemeMode(mode);
-  }
-
   @override
   Widget build(BuildContext context) {
     final appLocale = ref.watch(localeProvider);
@@ -333,8 +311,7 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       });
     });
     final themeMode = ref.watch(themeModeProvider);
-    final selectedIndex = themeMode == ThemeMode.light ? 1 : 0;
-    final currentTheme = _legacyThemes[selectedIndex];
+    final accentThemeId = ref.watch(effectiveAccentThemeIdProvider);
 
     Widget home;
     if (!_prefsLoaded) {
@@ -346,10 +323,6 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       );
     } else {
       home = MainShell(
-        currentTheme: currentTheme,
-        themes: _legacyThemes,
-        selectedThemeIndex: selectedIndex,
-        onThemeChanged: _onThemeIndexChanged,
         autoStartIntroWorkout: _autoStartIntro,
       );
     }
@@ -364,8 +337,8 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(accentThemeId: accentThemeId),
+      darkTheme: AppTheme.dark(accentThemeId: accentThemeId),
       themeMode: themeMode,
       home: home,
     );

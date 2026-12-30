@@ -21,6 +21,7 @@ import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import 'cosmetic_backgrounds.dart';
 import 'mascot_companion.dart';
 import 'muscle_map_widget.dart';
 
@@ -39,6 +40,7 @@ class VictoryStoryCard extends StatelessWidget {
   final String thirdLabel;
   final Set<MuscleRegion> activeRegions;
   final String? backgroundAssetPath;
+  final String? victoryBgId;
 
   const VictoryStoryCard({
     super.key,
@@ -52,6 +54,7 @@ class VictoryStoryCard extends StatelessWidget {
     required this.thirdLabel,
     this.activeRegions = const {},
     this.backgroundAssetPath,
+    this.victoryBgId,
   });
 
   static const Set<int> milestoneBadges = {3, 7, 14, 30, 60, 100};
@@ -82,6 +85,7 @@ class VictoryStoryCard extends StatelessWidget {
     final s = AppStrings.of(context);
     const primary = AppColors.primary;
     final hasBg = backgroundAssetPath != null;
+    final hasCustomBg = !hasBg && victoryBgId != null && victoryBgId!.isNotEmpty;
 
     return Container(
       decoration: BoxDecoration(
@@ -102,11 +106,13 @@ class VictoryStoryCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // 1. Фон: реальная картинка из assets/victory/ или объёмный прожектор с искрами
+          // 1. Фон: реальная картинка из assets/victory/, выбранный фон или объёмный прожектор
           Positioned.fill(
             child: hasBg
                 ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
-                : CustomPaint(painter: _CinematicSpotlightPainter()),
+                : (hasCustomBg
+                    ? VictoryBackgroundLayer(bgId: victoryBgId!)
+                    : CustomPaint(painter: _CinematicSpotlightPainter())),
           ),
 
           const Positioned(
@@ -755,6 +761,9 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
                   thirdLabel: widget.thirdLabel,
                   activeRegions: widget.activeRegions,
                   backgroundAssetPath: _bgPath,
+                  victoryBgId: ref.watch(
+                    streakProvider.select((st) => st.equippedVictoryBgId),
+                  ),
                 ),
               ),
 

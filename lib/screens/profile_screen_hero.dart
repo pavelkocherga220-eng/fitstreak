@@ -15,6 +15,7 @@ class _HeroAthleteCard extends StatelessWidget {
   final bool showProBadge;
   final String? equippedFrameId;
   final String? equippedBadgeId;
+  final String? equippedProfileBgId;
   final LeagueDivision division;
   final AppStrings s;
   final VoidCallback onTapAvatar;
@@ -36,6 +37,7 @@ class _HeroAthleteCard extends StatelessWidget {
     this.showProBadge = true,
     this.equippedFrameId,
     this.equippedBadgeId,
+    this.equippedProfileBgId,
     required this.division,
     required this.s,
     required this.onTapAvatar,
@@ -57,20 +59,9 @@ class _HeroAthleteCard extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(19),
-                gradient: RadialGradient(
-                  center: const Alignment(-0.9, -1.0),
-                  radius: 1.45,
-                  colors: [
-                    c.primary.withValues(alpha: isDark ? 0.16 : 0.08),
-                    c.primary.withValues(alpha: isDark ? 0.04 : 0.015),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.45, 1.0],
-                ),
-              ),
+            child: ProfileBackgroundOverlay(
+              bgId: equippedProfileBgId,
+              borderRadius: 19,
             ),
           ),
           Padding(
@@ -504,7 +495,7 @@ class _CosmeticBadgePill extends StatelessWidget {
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              s.t('Стальная воля', 'Iron Will'),
+              badge.shortLabel(s),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

@@ -16,6 +16,7 @@ import '../services/error_reporter.dart';
 import '../services/league_data_source.dart';
 import '../services/ugc_moderation_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/crystal_shop_pill.dart';
 import '../widgets/league_podium.dart';
 import '../widgets/league_results_sheet.dart';
 import '../widgets/tactile_button.dart';
@@ -213,6 +214,7 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
       backgroundColor: c.bg,
       appBar: AppBar(
         backgroundColor: c.bg,
+        titleSpacing: 12,
         title: Text(
           s.tabLeague,
           overflow: TextOverflow.ellipsis,
@@ -226,13 +228,15 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
               isWeekly: state.isWeeklyStreak,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           _LeagueHeaderPill(
             icon: Icons.bolt_rounded,
             color: c.warning,
             value: '${state.weeklyXp} XP',
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
+          const Center(child: CrystalShopPill(compact: true)),
+          const SizedBox(width: 8),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -1096,7 +1100,7 @@ class _LeagueHeaderPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
@@ -1105,15 +1109,15 @@ class _LeagueHeaderPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 14),
-          const SizedBox(width: 4),
+          Icon(icon, color: color, size: 12.5),
+          const SizedBox(width: 3),
           Text(
             value,
             maxLines: 1,
             softWrap: false,
             style: TextStyle(
               color: c.textPrimary,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
             ),
           ),
