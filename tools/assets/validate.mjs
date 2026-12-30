@@ -20,6 +20,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
 
 const MASCOT_POSES = ['welcome', 'ready', 'victory', 'urgent', 'freeze', 'sad'];
+const MASCOT_LOOKS = ['fire_warrior', 'arctic_athlete', 'neon_sprinter'];
+const MASCOT_LOOK_POSES = ['ready', 'victory'];
 const DENSITIES = [
   { name: 'mdpi', fg: 108, mipmap: 48 },
   { name: 'hdpi', fg: 162, mipmap: 72 },
@@ -28,6 +30,7 @@ const DENSITIES = [
   { name: 'xxxhdpi', fg: 432, mipmap: 192 },
 ];
 const SKINS = ['classic', 'dark_athlete', 'fire_streak', 'gold_champion'];
+const WAVE2_SKINS = ['emerald_pulse', 'arctic_ice', 'neon_indigo'];
 const DIVISIONS = ['bronze', 'silver', 'gold', 'sapphire', 'diamond'];
 const MILESTONES = [14, 30, 60, 100];
 const MILESTONE_BADGES = [3, 7, 14, 30, 60, 100];
@@ -52,13 +55,15 @@ const REQUIRED_ICONS = [
   'chart',
 ];
 
-const BUDGET_TOTAL_BYTES = 1.5 * 1024 * 1024; // 1.5 MB hard budget for APK asset growth
+const BUDGET_TOTAL_BYTES = 1.5 * 1024 * 1024; // 1.5 MB hard budget for v2.0 APK asset growth
+const BUDGET_WAVE2_BYTES = 1024 * 1024; // 1.0 MB hard budget for Wave 2 APK asset growth (#54)
 const BUDGET_ASSETS_MASCOT_BYTES = 420 * 1024;
 const BUDGET_NODPI_MASCOT_BYTES = 180 * 1024;
 
 const errors = [];
 const warnings = [];
-const countedBytes = new Map(); // relPath -> bytes (unique set included in APK)
+const countedBytes = new Map(); // relPath -> bytes (v2.0 unique set included in APK)
+const wave2CountedBytes = new Map(); // relPath -> bytes (Wave 2 unique set included in APK)
 
 async function statFile(relPath) {
   const full = path.join(ROOT, relPath);
@@ -91,7 +96,11 @@ async function checkImage(relPath, spec) {
     return 0;
   }
   if (spec.countInBudget !== false) {
-    countedBytes.set(relPath, info.bytes);
+    if (spec.wave === 2) {
+      wave2CountedBytes.set(relPath, info.bytes);
+    } else {
+      countedBytes.set(relPath, info.bytes);
+    }
   }
   if (spec.maxBytes && info.bytes > spec.maxBytes) {
     recordError(`${relPath}: size ${kb(info.bytes)} exceeds max ${kb(spec.maxBytes)}`);
@@ -215,13 +224,17 @@ async function checkSvg(relPath, maxBytes) {
   return info.bytes;
 }
 
-async function checkXml(relPath) {
+async function checkXml(relPath, { wave = 1 } = {}) {
   const info = await statFile(relPath);
   if (!info) {
     recordError(`Missing XML: ${relPath}`);
     return 0;
   }
-  countedBytes.set(relPath, info.bytes);
+  if (wave === 2) {
+    wave2CountedBytes.set(relPath, info.bytes);
+  } else {
+    countedBytes.set(relPath, info.bytes);
+  }
   const content = await fs.readFile(info.full, 'utf8');
   if (!content.trim().startsWith('<?xml')) {
     recordError(`${relPath}: missing XML declaration`);
@@ -235,16 +248,36 @@ async function checkPubspecAndSources() {
   if (/design_sources/i.test(pubspec)) {
     recordError('pubspec.yaml must NOT declare design_sources/!');
   }
-  for (const dir of ['assets/mascot/', 'assets/victory/', 'assets/badges/', 'assets/icons/', 'assets/icons/skins/']) {
+  for (const dir of [
+    'assets/mascot/',
+    ...MASCOT_LOOKS.map((look) => `assets/mascot/looks/${look}/`),
+    'assets/victory/',
+    'assets/badges/',
+    'assets/icons/',
+    'assets/icons/skins/',
+  ]) {
     if (!pubspec.includes(dir)) {
       recordError(`pubspec.yaml is missing asset directory: ${dir}`);
     }
   }
-  // Ensure no hi-res JPG leaked into assets/mascot or legacy victory slots
+  // Ensure no hi-res JPG leaked into assets/mascot or look subdirectories
   const mascotDir = await fs.readdir(path.join(ROOT, 'assets', 'mascot'));
   for (const f of mascotDir) {
     if (/\.(jpe?g|png)$/i.test(f)) {
       recordError(`assets/mascot/${f}: only optimized .webp files allowed in assets/mascot/`);
+    }
+  }
+  for (const look of MASCOT_LOOKS) {
+    const lookDirPath = path.join(ROOT, 'assets', 'mascot', 'looks', look);
+    try {
+      const lookFiles = await fs.readdir(lookDirPath);
+      for (const f of lookFiles) {
+        if (/\.(jpe?g|png)$/i.test(f)) {
+          recordError(`assets/mascot/looks/${look}/${f}: only optimized .webp files allowed`);
+        }
+      }
+    } catch {
+      recordError(`Missing mascot look directory: assets/mascot/looks/${look}/`);
     }
   }
   const victoryDir = await fs.readdir(path.join(ROOT, 'assets', 'victory'));
@@ -393,14 +426,102 @@ async function checkVictoryMilestones() {
   }
 }
 
+async function checkWave2Assets() {
+  console.log('[6/8] Checking Wave 2 mascot looks (3x3 Showcase Kit) & 3 purchasable icon skins...');
+  let looksFlutterTotal = 0;
+  let looksNodpiTotal = 0;
+  for (const look of MASCOT_LOOKS) {
+    for (const pose of MASCOT_LOOK_POSES) {
+      looksFlutterTotal += await checkImage(`assets/mascot/looks/${look}/bear_${pose}.webp`, {
+        format: 'webp',
+        width: 512,
+        height: 512,
+        requireAlpha: true,
+        checkAlphaHalo: true,
+        minBytes: 12 * 1024,
+        maxBytes: 52 * 1024,
+        wave: 2,
+      });
+      looksNodpiTotal += await checkImage(
+        `android/app/src/main/res/drawable-nodpi/bear_${look}_${pose}.webp`,
+        {
+          format: 'webp',
+          width: 256,
+          height: 256,
+          requireAlpha: true,
+          checkAlphaHalo: true,
+          minBytes: 5 * 1024,
+          maxBytes: 24 * 1024,
+          wave: 2,
+        },
+      );
+    }
+    looksFlutterTotal += await checkImage(`assets/mascot/looks/${look}/bear_icon.webp`, {
+      format: 'webp',
+      width: 256,
+      height: 256,
+      maxBytes: 14 * 1024,
+      wave: 2,
+    });
+  }
+  console.log(
+    `  Wave 2 mascot looks: Flutter=${kb(looksFlutterTotal)}, drawable-nodpi=${kb(looksNodpiTotal)}`,
+  );
+
+  for (const skin of WAVE2_SKINS) {
+    await checkXml(`android/app/src/iconSkins/res/drawable/ic_launcher_${skin}_background.xml`, {
+      wave: 2,
+    });
+    const adaptivePath = `android/app/src/iconSkins/res/mipmap-anydpi-v26/ic_launcher_${skin}.xml`;
+    await checkXml(adaptivePath, { wave: 2 });
+    const xml = await fs.readFile(path.join(ROOT, adaptivePath), 'utf8').catch(() => '');
+    if (xml && !xml.includes('ic_launcher_monochrome')) {
+      recordError(`${adaptivePath}: must reuse shared @drawable/ic_launcher_monochrome`);
+    }
+
+    for (const d of DENSITIES) {
+      await checkImage(`android/app/src/iconSkins/res/drawable-${d.name}/ic_launcher_${skin}_foreground.webp`, {
+        format: 'webp',
+        width: d.fg,
+        height: d.fg,
+        requireAlpha: true,
+        maxBytes: 40 * 1024,
+        wave: 2,
+      });
+      await checkImage(`android/app/src/iconSkins/res/mipmap-${d.name}/ic_launcher_${skin}.webp`, {
+        format: 'webp',
+        width: d.mipmap,
+        height: d.mipmap,
+        maxBytes: 18 * 1024,
+        wave: 2,
+      });
+    }
+
+    await checkImage(`assets/icons/skins/${skin}.webp`, {
+      format: 'webp',
+      width: 192,
+      height: 192,
+      maxBytes: 12 * 1024,
+      wave: 2,
+    });
+  }
+}
+
 async function checkDesignSources() {
-  console.log('[6/7] Checking design_sources/ hi-res masters exist outside bundle...');
+  console.log('[7/8] Checking design_sources/ hi-res masters exist outside bundle...');
   for (const pose of MASCOT_POSES) {
     if (!(await statFile(`design_sources/mascot/bear_${pose}.jpg`))) {
       recordError(`Missing hi-res mascot source: design_sources/mascot/bear_${pose}.jpg`);
     }
   }
-  for (const skin of SKINS) {
+  for (const look of MASCOT_LOOKS) {
+    for (const pose of [...MASCOT_LOOK_POSES, 'icon']) {
+      if (!(await statFile(`design_sources/mascot/looks/${look}/bear_${pose}.jpg`))) {
+        recordError(`Missing hi-res mascot look source: design_sources/mascot/looks/${look}/bear_${pose}.jpg`);
+      }
+    }
+  }
+  for (const skin of [...SKINS, ...WAVE2_SKINS]) {
     if (!(await statFile(`design_sources/icons/${skin}.jpg`))) {
       recordError(`Missing hi-res skin source: design_sources/icons/${skin}.jpg`);
     }
@@ -413,23 +534,32 @@ async function checkDesignSources() {
 }
 
 async function checkTotalBudget() {
-  console.log('[7/7] Checking total v2.0 APK asset growth budget...');
-  let total = 0;
-  for (const bytes of countedBytes.values()) total += bytes;
-  console.log(`  Counted unique APK pack files: ${countedBytes.size}`);
-  console.log(`  Total v2.0 asset pack size: ${kb(total)} (${(total / (1024 * 1024)).toFixed(2)} MB) / budget 1.50 MB`);
-  if (total > BUDGET_TOTAL_BYTES) {
-    recordError(`Total asset pack ${kb(total)} exceeds 1.5 MB budget!`);
+  console.log('[8/8] Checking v2.0 (<= 1.5 MB) and Wave 2 (<= 1.0 MB) APK asset growth budgets...');
+  let totalV2 = 0;
+  for (const bytes of countedBytes.values()) totalV2 += bytes;
+  console.log(`  Counted unique v2.0 APK pack files: ${countedBytes.size}`);
+  console.log(`  Total v2.0 asset pack size: ${kb(totalV2)} (${(totalV2 / (1024 * 1024)).toFixed(2)} MB) / budget 1.50 MB`);
+  if (totalV2 > BUDGET_TOTAL_BYTES) {
+    recordError(`Total v2.0 asset pack ${kb(totalV2)} exceeds 1.5 MB budget!`);
+  }
+
+  let totalWave2 = 0;
+  for (const bytes of wave2CountedBytes.values()) totalWave2 += bytes;
+  console.log(`  Counted unique Wave 2 APK pack files: ${wave2CountedBytes.size}`);
+  console.log(`  Total Wave 2 asset growth: ${kb(totalWave2)} (${(totalWave2 / (1024 * 1024)).toFixed(2)} MB) / budget 1.00 MB`);
+  if (totalWave2 > BUDGET_WAVE2_BYTES) {
+    recordError(`Total Wave 2 asset growth ${kb(totalWave2)} exceeds 1.0 MB (1,024 KB) budget!`);
   }
 }
 
 async function main() {
-  console.log('=== FitStreak v2.0 CI Asset Validator ===');
+  console.log('=== FitStreak v2.0 + Wave 2 CI Asset Validator ===');
   await checkPubspecAndSources();
   await checkMascots();
   await checkIconSkins();
   await checkSvgPacks();
   await checkVictoryMilestones();
+  await checkWave2Assets();
   await checkDesignSources();
   await checkTotalBudget();
 

@@ -43,6 +43,7 @@ class VictoryStoryCard extends StatelessWidget {
   final String? backgroundAssetPath;
   final String? victoryBgId;
   final String? frameId;
+  final String? mascotLookId;
 
   const VictoryStoryCard({
     super.key,
@@ -58,6 +59,7 @@ class VictoryStoryCard extends StatelessWidget {
     this.backgroundAssetPath,
     this.victoryBgId,
     this.frameId,
+    this.mascotLookId,
   });
 
   static const Set<int> milestoneBadges = {3, 7, 14, 30, 60, 100};
@@ -121,14 +123,15 @@ class VictoryStoryCard extends StatelessWidget {
                     : CustomPaint(painter: _CinematicSpotlightPainter())),
           ),
 
-          const Positioned(
+          Positioned(
             right: 8,
             top: 36,
             child: MascotCompanion(
               pose: 'bear_victory',
+              lookId: mascotLookId,
               size: 152,
               animate: false,
-              fallback: SizedBox.shrink(),
+              fallback: const SizedBox.shrink(),
             ),
           ),
 
@@ -795,6 +798,9 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
                   ),
                   frameId: ref.watch(
                     streakProvider.select((st) => st.equippedFrameId),
+                  ),
+                  mascotLookId: ref.watch(
+                    streakProvider.select((st) => st.equippedMascotLookId),
                   ),
                 ),
               ),

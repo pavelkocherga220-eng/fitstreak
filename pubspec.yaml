@@ -100,6 +100,9 @@ flutter:
     - assets/covers/
     - assets/victory/
     - assets/mascot/
+    - assets/mascot/looks/fire_warrior/
+    - assets/mascot/looks/arctic_athlete/
+    - assets/mascot/looks/neon_sprinter/
     - assets/badges/
     - assets/icons/
     - assets/icons/skins/

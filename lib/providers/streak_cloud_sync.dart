@@ -383,6 +383,14 @@ class StreakCloudSync {
                 ...cloudState.completedLessonIds,
                 ...current.completedLessonIds,
               },
+              ownedCosmetics: {
+                ...cloudState.ownedCosmetics,
+                ...current.ownedCosmetics,
+              }.toList(),
+              ownedIconSkinIds: {
+                ...cloudState.ownedIconSkinIds,
+                ...current.ownedIconSkinIds,
+              }.toList(),
               claimedCourseChestIds: {
                 ...cloudState.claimedCourseChestIds,
                 ...current.claimedCourseChestIds,

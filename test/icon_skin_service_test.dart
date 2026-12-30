@@ -12,13 +12,50 @@ void main() {
   });
 
   group('IconSkin domain rules', () {
-    test('fromId resolves all 4 skins and falls back to classic', () {
+    test('fromId resolves all 7 skins and falls back to classic', () {
       expect(IconSkin.fromId('classic'), IconSkin.classic);
       expect(IconSkin.fromId('dark_athlete'), IconSkin.darkAthlete);
       expect(IconSkin.fromId('fire_streak'), IconSkin.fireStreak);
       expect(IconSkin.fromId('gold_champion'), IconSkin.goldChampion);
+      expect(IconSkin.fromId('emerald_pulse'), IconSkin.emeraldPulse);
+      expect(IconSkin.fromId('arctic_ice'), IconSkin.arcticIce);
+      expect(IconSkin.fromId('neon_indigo'), IconSkin.neonIndigo);
       expect(IconSkin.fromId('unknown'), IconSkin.classic);
       expect(IconSkin.fromId(null), IconSkin.classic);
+      expect(IconSkin.fromCosmeticId('skin_emerald_pulse'), IconSkin.emeraldPulse);
+      expect(IconSkin.fromCosmeticId('skin_arctic_ice'), IconSkin.arcticIce);
+      expect(IconSkin.fromCosmeticId('skin_neon_indigo'), IconSkin.neonIndigo);
+      expect(IconSkin.fromCosmeticId('unknown'), isNull);
+    });
+
+    test('purchasable Wave 2 skins unlock only when owned', () {
+      for (final skin in [
+        IconSkin.emeraldPulse,
+        IconSkin.arcticIce,
+        IconSkin.neonIndigo,
+      ]) {
+        expect(skin.requiresPurchase, isTrue);
+        expect(
+          skin.isUnlocked(streakCount: 100, hasProAccess: true),
+          isFalse,
+        );
+        expect(
+          skin.isUnlocked(
+            streakCount: 0,
+            hasProAccess: false,
+            ownedIconSkinIds: [skin.id],
+          ),
+          isTrue,
+        );
+        expect(
+          skin.isUnlocked(
+            streakCount: 0,
+            hasProAccess: false,
+            ownedCosmetics: [skin.cosmeticId!],
+          ),
+          isTrue,
+        );
+      }
     });
 
     test('unlock rules gate fireStreak at 7 days and goldChampion on hasProAccess',

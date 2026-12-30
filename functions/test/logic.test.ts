@@ -436,6 +436,14 @@ test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006 & ADR 0
   assert.equal(SHOP_PRICES.victory_bg_neon_grid, 550);
   assert.equal(SHOP_PRICES.victory_bg_aurora_veil, 800);
   assert.equal(SHOP_PRICES.victory_bg_gold_horizon, 950);
+  // Wave 2 purchasable icon skins (800-1200)
+  assert.equal(SHOP_PRICES.skin_emerald_pulse, 850);
+  assert.equal(SHOP_PRICES.skin_arctic_ice, 950);
+  assert.equal(SHOP_PRICES.skin_neon_indigo, 1150);
+  // Wave 2 mascot looks (1000-2000)
+  assert.equal(SHOP_PRICES.mascot_fire_warrior, 1200);
+  assert.equal(SHOP_PRICES.mascot_arctic_athlete, 1500);
+  assert.equal(SHOP_PRICES.mascot_neon_sprinter, 1800);
 });
 
 test("ACHIEVEMENT_TRACKS & validateAchievementTierClaim enforce 7x5 tiers and 10/20/35/50/80 once-only rewards", () => {

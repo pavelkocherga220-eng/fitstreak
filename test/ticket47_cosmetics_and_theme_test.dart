@@ -180,7 +180,7 @@ void main() {
       expect(cosmeticById('frame_aurora')?.price, 1200);
       expect(cosmeticById('badge_iron_will')?.price, 1800);
 
-      final wave1 = visibleShopCosmetics();
+      final wave1 = visibleShopCosmetics(includeWave2: false);
       expect(wave1.any((i) => i.slot == CosmeticSlot.frame), isTrue);
       expect(wave1.any((i) => i.slot == CosmeticSlot.badge), isTrue);
       expect(wave1.any((i) => i.slot == CosmeticSlot.accentTheme), isTrue);
