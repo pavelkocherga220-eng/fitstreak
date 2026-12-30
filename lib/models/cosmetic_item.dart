@@ -697,6 +697,40 @@ String? equippedIdForSlot(StreakState state, CosmeticSlot slot) {
   }
 }
 
+/// Нормализует ID акцентной темы, безопасно откатывая неизвестные/пустые к `coral`.
+String normalizeAccentThemeId(String? themeId) {
+  if (themeId == null || themeId.isEmpty) return kDefaultAccentThemeId;
+  final item = cosmeticById(themeId);
+  if (item == null || item.slot != CosmeticSlot.accentTheme) {
+    return kDefaultAccentThemeId;
+  }
+  return item.id;
+}
+
+/// Вычисляет эффективный ID акцентной темы с учётом владения предметом и Pro-доступа.
+String resolveEffectiveAccentThemeId(
+  StreakState state, {
+  required bool hasProAccess,
+}) {
+  final equipped = state.equippedAccentThemeId;
+  if (equipped == null || equipped.isEmpty) {
+    return kDefaultAccentThemeId;
+  }
+  final item = cosmeticById(equipped);
+  if (item == null || item.slot != CosmeticSlot.accentTheme) {
+    return kDefaultAccentThemeId;
+  }
+  if (item.isFreeDefault) {
+    return item.id;
+  }
+  if (item.isProExclusive) {
+    return hasProAccess ? item.id : kDefaultAccentThemeId;
+  }
+  return state.ownedCosmetics.contains(item.id)
+      ? item.id
+      : kDefaultAccentThemeId;
+}
+
 /// Резолвит цветовую палитру акцента поверх Dark/Light с безопасным откатом на Коралл.
 AccentPalette resolveAccentPalette(
   String? themeId, {

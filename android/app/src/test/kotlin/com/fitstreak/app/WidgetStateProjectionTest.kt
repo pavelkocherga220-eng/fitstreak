@@ -204,10 +204,272 @@ class WidgetStateProjectionTest {
         assertEquals(mapOf("2026-12-28" to 2, "2026-12-21" to 4), parsed.weekCounts)
         assertEquals("Strength", parsed.workoutLabel)
         assertNull(parsed.streakLostAtMs)
+        // Legacy v2 snapshot must default new v3 fields safely without crashing.
+        assertEquals("coral", parsed.accentThemeId)
+        assertNull(parsed.mascotLookId)
+        assertEquals(0, parsed.dailyQuestsDone)
+        assertEquals(0, parsed.dailyQuestsTotal)
 
         assertNull(WidgetStateProjection.parseJson("""{"v":1}"""))
         assertNull(WidgetStateProjection.parseJson("not json"))
         assertNull(WidgetStateProjection.parseJson(""))
+    }
+
+    @Test
+    fun parsesV3SnapshotWithCosmeticsQuestsAndPhrase() {
+        val raw = """
+            {
+              "v": 3,
+              "locale": "ru",
+              "streakMode": "daily",
+              "streakCount": 8,
+              "streakFreezes": 1,
+              "totalWorkoutsCompleted": 20,
+              "lastCompletionDate": "2026-12-28",
+              "lastGapProcessedDate": null,
+              "lostStreakCount": 0,
+              "streakLostAtMs": null,
+              "repairWindowHours": 48,
+              "weeklyWorkoutsTarget": 4,
+              "weeklyWorkoutsDone": 1,
+              "weekStartDate": "2026-12-28",
+              "weeklyCompletedDays": [0],
+              "weekCounts": {"2026-12-28": 1},
+              "weeklyXp": 120,
+              "workoutLabel": "Силовая",
+              "eveningHour": 19,
+              "accentThemeId": "emerald",
+              "mascotLookId": "mascot_fire_warrior",
+              "dailyQuestsDone": 2,
+              "dailyQuestsTotal": 3,
+              "questDate": "2026-12-29",
+              "mascotPhraseKey": "ready_1",
+              "mascotPhrase": "Огонёк ждёт твой старт",
+              "updatedAtMs": 999999
+            }
+        """.trimIndent()
+
+        val parsed = WidgetStateProjection.parseJson(raw)
+        assertNotNull(parsed)
+        assertEquals(3, parsed!!.version)
+        assertEquals("emerald", parsed.accentThemeId)
+        assertEquals("fire_warrior", parsed.mascotLookId)
+        assertEquals(2, parsed.dailyQuestsDone)
+        assertEquals(3, parsed.dailyQuestsTotal)
+        assertEquals("2026-12-29", parsed.questDate)
+        assertEquals("ready_1", parsed.mascotPhraseKey)
+        assertEquals("Огонёк ждёт твой старт", parsed.mascotPhrase)
+
+        // Unknown cosmetics fall back safely.
+        val unknown = WidgetStateProjection.parseJson(
+            """{"v":3,"accentThemeId":"bogus","mascotLookId":"mascot_bogus"}""",
+        )
+        assertNotNull(unknown)
+        assertEquals("coral", unknown!!.accentThemeId)
+        assertNull(unknown.mascotLookId)
+    }
+
+    @Test
+    fun selectsDynamicBackgroundForHotStreakFreezeUrgentAndAllAccentThemes() {
+        // Hot streak (trained today)
+        val hot = WidgetStateProjection.project(
+            WidgetStateV2(
+                streakCount = 6,
+                totalWorkoutsCompleted = 6,
+                lastCompletionDate = "2026-12-29",
+                accentThemeId = "emerald",
+            ),
+            localNow(2026, 12, 29, 15, 0),
+        )
+        assertEquals(WidgetBackgroundStyle.HOT_STREAK, hot.backgroundStyle)
+
+        // Freeze active
+        val freeze = WidgetStateProjection.project(
+            WidgetStateV2(
+                streakCount = 10,
+                streakFreezes = 1,
+                totalWorkoutsCompleted = 10,
+                lastCompletionDate = "2026-12-26",
+                accentThemeId = "ultraviolet",
+            ),
+            localNow(2026, 12, 28, 9, 0),
+        )
+        assertEquals(WidgetBackgroundStyle.FREEZE, freeze.backgroundStyle)
+
+        // Evening urgency (>= 19:00)
+        val urgent = WidgetStateProjection.project(
+            WidgetStateV2(
+                streakCount = 5,
+                totalWorkoutsCompleted = 5,
+                lastCompletionDate = "2026-12-28",
+                eveningHour = 19,
+                accentThemeId = "arctic_ice",
+            ),
+            localNow(2026, 12, 29, 19, 0),
+        )
+        assertEquals(WidgetBackgroundStyle.EVENING_URGENT, urgent.backgroundStyle)
+
+        // Normal state mirrors every supported Accent Theme ID
+        val expectedByTheme = mapOf(
+            "coral" to WidgetBackgroundStyle.ACCENT_CORAL,
+            "emerald" to WidgetBackgroundStyle.ACCENT_EMERALD,
+            "neon_indigo" to WidgetBackgroundStyle.ACCENT_NEON_INDIGO,
+            "ultraviolet" to WidgetBackgroundStyle.ACCENT_ULTRAVIOLET,
+            "arctic_ice" to WidgetBackgroundStyle.ACCENT_ARCTIC_ICE,
+            "gold_champion" to WidgetBackgroundStyle.ACCENT_GOLD_CHAMPION,
+            "unknown_theme" to WidgetBackgroundStyle.ACCENT_CORAL,
+        )
+        for ((themeId, expectedStyle) in expectedByTheme) {
+            val normal = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 3,
+                    totalWorkoutsCompleted = 3,
+                    lastCompletionDate = "2026-12-28",
+                    accentThemeId = themeId,
+                ),
+                localNow(2026, 12, 29, 12, 0),
+            )
+            assertEquals("Accent theme $themeId", expectedStyle, normal.backgroundStyle)
+        }
+    }
+
+    @Test
+    fun resolvesMascotLookForShowcasePosesAndFallsBackSafelyForRarePoses() {
+        val looks = listOf("fire_warrior", "arctic_athlete", "neon_sprinter")
+        for (look in looks) {
+            // READY -> bear_<look>_ready
+            val ready = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 4,
+                    totalWorkoutsCompleted = 4,
+                    lastCompletionDate = "2026-12-28",
+                    mascotLookId = look,
+                ),
+                localNow(2026, 12, 29, 11, 0),
+            )
+            assertEquals("bear_${look}_ready", ready.mascotDrawableName)
+
+            // VICTORY -> bear_<look>_victory
+            val victory = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 5,
+                    totalWorkoutsCompleted = 5,
+                    lastCompletionDate = "2026-12-29",
+                    mascotLookId = look,
+                ),
+                localNow(2026, 12, 29, 11, 0),
+            )
+            assertEquals("bear_${look}_victory", victory.mascotDrawableName)
+
+            // URGENT (rare pose) -> safe fallback to bear_urgent
+            val urgent = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 4,
+                    totalWorkoutsCompleted = 4,
+                    lastCompletionDate = "2026-12-28",
+                    mascotLookId = look,
+                ),
+                localNow(2026, 12, 29, 19, 30),
+            )
+            assertEquals("bear_urgent", urgent.mascotDrawableName)
+
+            // FREEZE (rare pose) -> safe fallback to bear_freeze
+            val freeze = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 4,
+                    streakFreezes = 1,
+                    totalWorkoutsCompleted = 4,
+                    lastCompletionDate = "2026-12-26",
+                    mascotLookId = look,
+                ),
+                localNow(2026, 12, 28, 10, 0),
+            )
+            assertEquals("bear_freeze", freeze.mascotDrawableName)
+
+            // SAD (rare pose) -> safe fallback to bear_sad
+            val sad = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 4,
+                    streakFreezes = 0,
+                    totalWorkoutsCompleted = 4,
+                    lastCompletionDate = "2026-12-26",
+                    mascotLookId = look,
+                ),
+                localNow(2026, 12, 28, 10, 0),
+            )
+            assertEquals("bear_sad", sad.mascotDrawableName)
+
+            // WELCOME (rare pose) -> safe fallback to bear_welcome
+            val welcome = WidgetStateProjection.project(
+                WidgetStateV2(
+                    streakCount = 0,
+                    totalWorkoutsCompleted = 0,
+                    mascotLookId = look,
+                ),
+                localNow(2026, 12, 29, 10, 0),
+            )
+            assertEquals("bear_welcome", welcome.mascotDrawableName)
+        }
+
+        // Null / unknown look falls back to base ready & victory
+        val classic = WidgetStateProjection.project(
+            WidgetStateV2(
+                streakCount = 4,
+                totalWorkoutsCompleted = 4,
+                lastCompletionDate = "2026-12-28",
+                mascotLookId = null,
+            ),
+            localNow(2026, 12, 29, 11, 0),
+        )
+        assertEquals("bear_ready", classic.mascotDrawableName)
+    }
+
+    @Test
+    fun projectsMascotPhraseAutonomouslyAndResetsDailyQuestsAtMidnight() {
+        val snapshot = WidgetStateV2(
+            locale = "ru",
+            streakCount = 5,
+            totalWorkoutsCompleted = 5,
+            lastCompletionDate = "2026-12-28",
+            dailyQuestsDone = 2,
+            dailyQuestsTotal = 3,
+            questDate = "2026-12-29",
+            mascotPhraseKey = "ready_0",
+            mascotPhrase = "Пора размяться!",
+        )
+
+        // Same day before 19:00: keeps Dart phrase and 2/3 quests.
+        val daytime = WidgetStateProjection.project(snapshot, localNow(2026, 12, 29, 14, 0))
+        assertEquals("ready_0", daytime.mascotPhraseKey)
+        assertEquals("Пора размяться!", daytime.mascotPhrase)
+        assertEquals(2, daytime.dailyQuestsDone)
+        assertEquals(3, daytime.dailyQuestsTotal)
+
+        // Same day at 19:00: transitions autonomously to urgent phrase while keeping today's quests.
+        val evening = WidgetStateProjection.project(snapshot, localNow(2026, 12, 29, 19, 0))
+        assertTrue(evening.mascotPhraseKey.startsWith("urgent_"))
+        assertTrue(evening.mascotPhrase.isNotBlank())
+        assertEquals(2, evening.dailyQuestsDone)
+        assertEquals(3, evening.dailyQuestsTotal)
+
+        // Next day 00:01: dailyQuestsDone rolls over to 0 while total stays 3.
+        val nextDay = WidgetStateProjection.project(snapshot, localNow(2026, 12, 30, 0, 1))
+        assertEquals(0, nextDay.dailyQuestsDone)
+        assertEquals(3, nextDay.dailyQuestsTotal)
+        assertTrue(nextDay.mascotPhrase.isNotBlank())
+
+        // Legacy v2 snapshot without mascotPhrase still produces deterministic non-blank EN phrase.
+        val legacyEn = WidgetStateProjection.project(
+            WidgetStateV2(
+                locale = "en",
+                streakCount = 3,
+                totalWorkoutsCompleted = 3,
+                lastCompletionDate = "2026-12-29",
+            ),
+            localNow(2026, 12, 29, 12, 0),
+        )
+        assertTrue(legacyEn.mascotPhraseKey.startsWith("victory_"))
+        assertTrue(legacyEn.mascotPhrase.isNotBlank())
     }
 
     @Test
