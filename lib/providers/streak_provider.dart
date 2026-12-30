@@ -19,6 +19,7 @@ import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
 import '../models/achievement_tier.dart';
 import '../models/cosmetic_item.dart';
+import '../models/course_chest.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
@@ -33,6 +34,7 @@ import '../services/analytics_service.dart';
 import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
+import '../services/home_widget_sync_service.dart';
 import '../services/notification_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
@@ -89,6 +91,7 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _finishing = false;
   bool _deletingSession = false;
   bool _openingChest = false;
+  bool _claimingCourseChest = false;
   bool _buyingItem = false;
   bool _repairingStreak = false;
   bool _grantingProFreezes = false;
@@ -990,6 +993,50 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
+  /// Разово открывает промежуточный сундук карты курса (каждый 5-й урок)
+  /// после завершения соответствующего урока, с синхронной защитой от повторного получения.
+  Future<({int crystals, bool claimed})> claimCourseChest(
+    CourseChest chest,
+  ) async {
+    const empty = (crystals: 0, claimed: false);
+    if (_claimingCourseChest) return empty;
+    _claimingCourseChest = true;
+    try {
+      if (_loadStarted && !_ready.isCompleted) {
+        await ready;
+      }
+      if (!_guardWriteAllowed()) return empty;
+      if (chest.milestoneIndex < 1) return empty;
+      if (chest.id != buildCourseChestId(chest.courseId, chest.milestoneIndex)) {
+        return empty;
+      }
+      final expectedReward = courseChestRewardForMilestone(chest.milestoneIndex);
+      if (chest.rewardCrystals != expectedReward) return empty;
+      if (state.claimedCourseChestIds.contains(chest.id)) return empty;
+      if (!state.completedLessonIds.contains(chest.lessonId)) return empty;
+
+      state = state.copyWith(
+        crystals: state.crystals + expectedReward,
+        claimedCourseChestIds: {...state.claimedCourseChestIds, chest.id},
+      );
+      await saveAll();
+      unawaited(
+        BackendService.claimCourseChest(
+          courseId: chest.courseId,
+          milestoneIndex: chest.milestoneIndex,
+        ),
+      );
+      unawaited(
+        AnalyticsService.logChestOpened(
+          chestType: 'course_${chest.rarity.name}',
+        ),
+      );
+      return (crystals: expectedReward, claimed: true);
+    } finally {
+      _claimingCourseChest = false;
+    }
+  }
+
   Future<bool> buyItem(String itemId) async {
     if (_buyingItem) return false;
     _buyingItem = true;
@@ -1030,7 +1077,7 @@ class StreakNotifier extends Notifier<StreakState> {
       final cosmetic = cosmeticById(itemId);
       if (cosmetic != null) {
         if (cosmetic.isFreeDefault || cosmetic.isProExclusive) return false;
-        if (cosmetic.wave > 1) return false;
+        if (cosmetic.wave > 2) return false;
         if (cosmetic.slot == CosmeticSlot.iconSkin &&
             !ref.read(storeConfigProvider).iconSkinsSupported) {
           return false;
@@ -1040,9 +1087,15 @@ class StreakNotifier extends Notifier<StreakState> {
           return false;
         }
         final nextOwned = [...state.ownedCosmetics, cosmetic.id];
+        final nextOwnedIconSkins = cosmetic.slot == CosmeticSlot.iconSkin &&
+                cosmetic.iconSkinId != null &&
+                !state.ownedIconSkinIds.contains(cosmetic.iconSkinId)
+            ? [...state.ownedIconSkinIds, cosmetic.iconSkinId!]
+            : state.ownedIconSkinIds;
         state = state.copyWith(
           crystals: state.crystals - cosmetic.price,
           ownedCosmetics: nextOwned,
+          ownedIconSkinIds: nextOwnedIconSkins,
           equippedFrameId: cosmetic.slot == CosmeticSlot.frame
               ? cosmetic.id
               : state.equippedFrameId,
@@ -1058,8 +1111,15 @@ class StreakNotifier extends Notifier<StreakState> {
           equippedVictoryBgId: cosmetic.slot == CosmeticSlot.victoryBackground
               ? cosmetic.id
               : state.equippedVictoryBgId,
+          equippedMascotLookId: cosmetic.slot == CosmeticSlot.mascotLook
+              ? cosmetic.id
+              : state.equippedMascotLookId,
         );
         await saveAll();
+        if (cosmetic.slot == CosmeticSlot.accentTheme ||
+            cosmetic.slot == CosmeticSlot.mascotLook) {
+          _syncHomeWidgetAppearance();
+        }
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
         return true;
       }
@@ -1068,6 +1128,30 @@ class StreakNotifier extends Notifier<StreakState> {
     } finally {
       _buyingItem = false;
     }
+  }
+
+  void _syncHomeWidgetAppearance() {
+    if (kIsWeb || _disposed) return;
+    final explicitCode = ref.exists(localeProvider)
+        ? ref.read(localeProvider)?.languageCode
+        : null;
+    final localeCode =
+        (explicitCode ?? PlatformDispatcher.instance.locale.languageCode) ==
+                'en'
+            ? 'en'
+            : 'ru';
+    final effectiveAccent = resolveEffectiveAccentThemeId(
+      state,
+      hasProAccess: ref.read(hasProAccessProvider),
+    );
+    unawaited(
+      ref.read(homeWidgetSyncServiceProvider).sync(
+            state,
+            localeCode: localeCode,
+            now: clock.now(),
+            accentThemeId: effectiveAccent,
+          ),
+    );
   }
 
   /// Надевает или снимает купленный косметический предмет профиля/темы/постера.
@@ -1111,11 +1195,20 @@ class StreakNotifier extends Notifier<StreakState> {
           equippedVictoryBgId: already ? null : cosmetic.id,
           clearEquippedVictoryBgId: already,
         );
-      case CosmeticSlot.iconSkin:
       case CosmeticSlot.mascotLook:
+        final already = state.equippedMascotLookId == cosmetic.id;
+        state = state.copyWith(
+          equippedMascotLookId: already ? null : cosmetic.id,
+          clearEquippedMascotLookId: already,
+        );
+      case CosmeticSlot.iconSkin:
         return;
     }
     saveAll();
+    if (cosmetic.slot == CosmeticSlot.accentTheme ||
+        cosmetic.slot == CosmeticSlot.mascotLook) {
+      _syncHomeWidgetAppearance();
+    }
   }
 
   bool get canRepairStreak => logic.canRepairStreak(

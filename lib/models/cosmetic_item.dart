@@ -79,6 +79,8 @@ class CosmeticItem {
   final Color? accentPrimaryLight;
   final Color? accentPressed;
   final Color? accentGlow;
+  final String? iconSkinId;
+  final String? mascotLookFolder;
 
   const CosmeticItem({
     required this.id,
@@ -93,7 +95,20 @@ class CosmeticItem {
     this.accentPrimaryLight,
     this.accentPressed,
     this.accentGlow,
+    this.iconSkinId,
+    this.mascotLookFolder,
   });
+
+  /// Путь к превью-ассету для слотов иконок и образов маскота (Волна 2).
+  String? get previewAssetPath {
+    if (iconSkinId != null) {
+      return 'assets/icons/skins/$iconSkinId.webp';
+    }
+    if (mascotLookFolder != null) {
+      return 'assets/mascot/looks/$mascotLookFolder/bear_icon.webp';
+    }
+    return null;
+  }
 
   /// Короткое название для бейджа на карточке профиля и в компактных плашках.
   String shortLabel(AppStrings s) {
@@ -158,6 +173,20 @@ class CosmeticItem {
         return s.t('Северное свечение', 'Aurora Veil');
       case 'victory_bg_gold_horizon':
         return s.t('Золотой горизонт', 'Gold Horizon');
+      // Образы маскота (Волна 2)
+      case 'mascot_fire_warrior':
+        return s.t('Образ «Огненный воин»', 'Fire Warrior Look');
+      case 'mascot_arctic_athlete':
+        return s.t('Образ «Арктический атлет»', 'Arctic Athlete Look');
+      case 'mascot_neon_sprinter':
+        return s.t('Образ «Неоновый спринтер»', 'Neon Sprinter Look');
+      // Покупные скины иконки (Волна 2)
+      case 'skin_emerald_pulse':
+        return s.t('Иконка «Изумрудный пульс»', 'Emerald Pulse Icon');
+      case 'skin_arctic_ice':
+        return s.t('Иконка «Арктический лёд»', 'Arctic Ice Icon');
+      case 'skin_neon_indigo':
+        return s.t('Иконка «Неон-индиго»', 'Neon Indigo Icon');
       default:
         return id;
     }
@@ -264,6 +293,36 @@ class CosmeticItem {
         return s.t(
           'Торжественный золотой горизонт после тренировки.',
           'Triumphant golden horizon for post-workout stories.',
+        );
+      case 'mascot_fire_warrior':
+        return s.t(
+          '3D-образ с огненной повязкой на витринных экранах и постере победы.',
+          '3D look with flame headband across showcase screens and victory poster.',
+        );
+      case 'mascot_arctic_athlete':
+        return s.t(
+          'Холодный ледяной стиль маскота в 3 позах витринного комплекта.',
+          'Crisp arctic look for your mascot across 3 showcase poses.',
+        );
+      case 'mascot_neon_sprinter':
+        return s.t(
+          'Неоновая повязка и напульсники для скоростных тренировок.',
+          'Neon headband and wrist wraps built for high-tempo sessions.',
+        );
+      case 'skin_emerald_pulse':
+        return s.t(
+          'Изумрудная иконка приложения на рабочий стол. Применяется вручную.',
+          'Emerald home screen app icon. Applied manually with confirmation.',
+        );
+      case 'skin_arctic_ice':
+        return s.t(
+          'Ледяная иконка приложения на рабочий стол. Применяется вручную.',
+          'Arctic ice home screen app icon. Applied manually with confirmation.',
+        );
+      case 'skin_neon_indigo':
+        return s.t(
+          'Неоново-индиговая иконка на рабочий стол. Применяется вручную.',
+          'Neon indigo home screen app icon. Applied manually with confirmation.',
         );
       default:
         return '';
@@ -449,6 +508,64 @@ const List<CosmeticItem> kCosmeticItems = [
     gradientColors: [Color(0xFFF59E0B), Color(0xFFDC2626)],
     icon: Icons.wb_twilight_rounded,
   ),
+
+  // --- Образы маскота — Волна 2 (1 000–2 000 кр.) ---
+  CosmeticItem(
+    id: 'mascot_fire_warrior',
+    slot: CosmeticSlot.mascotLook,
+    wave: 2,
+    price: 1200,
+    mascotLookFolder: 'fire_warrior',
+    gradientColors: [Color(0xFFFF5A36), Color(0xFFFF9F1C), Color(0xFFDC2626)],
+    icon: Icons.local_fire_department_rounded,
+  ),
+  CosmeticItem(
+    id: 'mascot_arctic_athlete',
+    slot: CosmeticSlot.mascotLook,
+    wave: 2,
+    price: 1500,
+    mascotLookFolder: 'arctic_athlete',
+    gradientColors: [Color(0xFF38BDF8), Color(0xFF0EA5E9), Color(0xFF0284C7)],
+    icon: Icons.ac_unit_rounded,
+  ),
+  CosmeticItem(
+    id: 'mascot_neon_sprinter',
+    slot: CosmeticSlot.mascotLook,
+    wave: 2,
+    price: 1800,
+    mascotLookFolder: 'neon_sprinter',
+    gradientColors: [Color(0xFF6366F1), Color(0xFFA855F7), Color(0xFF38BDF8)],
+    icon: Icons.bolt_rounded,
+  ),
+
+  // --- Покупные скины иконки — Волна 2 (800–1 200 кр., скрыты в appGallery) ---
+  CosmeticItem(
+    id: 'skin_emerald_pulse',
+    slot: CosmeticSlot.iconSkin,
+    wave: 2,
+    price: 850,
+    iconSkinId: 'emerald_pulse',
+    gradientColors: [Color(0xFF10B981), Color(0xFF065F46)],
+    icon: Icons.apps_rounded,
+  ),
+  CosmeticItem(
+    id: 'skin_arctic_ice',
+    slot: CosmeticSlot.iconSkin,
+    wave: 2,
+    price: 950,
+    iconSkinId: 'arctic_ice',
+    gradientColors: [Color(0xFF38BDF8), Color(0xFF0369A1)],
+    icon: Icons.ac_unit_rounded,
+  ),
+  CosmeticItem(
+    id: 'skin_neon_indigo',
+    slot: CosmeticSlot.iconSkin,
+    wave: 2,
+    price: 1150,
+    iconSkinId: 'neon_indigo',
+    gradientColors: [Color(0xFF6366F1), Color(0xFF312E81)],
+    icon: Icons.electric_bolt_rounded,
+  ),
 ];
 
 /// Поиск косметического предмета по ID.
@@ -460,9 +577,20 @@ CosmeticItem? cosmeticById(String? id) {
   return null;
 }
 
-/// Предметы, видимые на текущей витрине магазина (Wave 2 слоты скрыты в Wave 1).
+/// Поиск косметического скина иконки по нативному `iconSkinId` (например, `'emerald_pulse'`).
+CosmeticItem? cosmeticByIconSkinId(String? skinId) {
+  if (skinId == null || skinId.isEmpty) return null;
+  for (final item in kCosmeticItems) {
+    if (item.slot == CosmeticSlot.iconSkin && item.iconSkinId == skinId) {
+      return item;
+    }
+  }
+  return null;
+}
+
+/// Предметы, видимые на текущей витрине магазина (с учётом флагов Волны 2 и Стор-флавора).
 List<CosmeticItem> visibleShopCosmetics({
-  bool includeWave2 = false,
+  bool includeWave2 = true,
   bool includeIconSkins = true,
 }) {
   return kCosmeticItems.where((item) {
@@ -474,7 +602,7 @@ List<CosmeticItem> visibleShopCosmetics({
 
 /// Предметы, которые можно купить за кристаллы (без бесплатных и Pro-эксклюзивов).
 List<CosmeticItem> purchasableCosmetics({
-  bool includeWave2 = false,
+  bool includeWave2 = true,
   bool includeIconSkins = true,
 }) {
   return visibleShopCosmetics(
@@ -488,7 +616,7 @@ List<CosmeticItem> purchasableCosmetics({
 /// Хватает ли пользователю кристаллов на хотя бы один некупленный предмет витрины.
 bool canAffordAnyUnownedCosmetic(
   StreakState state, {
-  bool includeWave2 = false,
+  bool includeWave2 = true,
   bool includeIconSkins = true,
 }) {
   final owned = state.ownedCosmetics;
@@ -517,10 +645,45 @@ String? equippedIdForSlot(StreakState state, CosmeticSlot slot) {
       return state.equippedProfileBgId;
     case CosmeticSlot.victoryBackground:
       return state.equippedVictoryBgId;
-    case CosmeticSlot.iconSkin:
     case CosmeticSlot.mascotLook:
+      return state.equippedMascotLookId;
+    case CosmeticSlot.iconSkin:
       return null;
   }
+}
+
+/// Нормализует ID акцентной темы, безопасно откатывая неизвестные/пустые к `coral`.
+String normalizeAccentThemeId(String? themeId) {
+  if (themeId == null || themeId.isEmpty) return kDefaultAccentThemeId;
+  final item = cosmeticById(themeId);
+  if (item == null || item.slot != CosmeticSlot.accentTheme) {
+    return kDefaultAccentThemeId;
+  }
+  return item.id;
+}
+
+/// Вычисляет эффективный ID акцентной темы с учётом владения предметом и Pro-доступа.
+String resolveEffectiveAccentThemeId(
+  StreakState state, {
+  required bool hasProAccess,
+}) {
+  final equipped = state.equippedAccentThemeId;
+  if (equipped == null || equipped.isEmpty) {
+    return kDefaultAccentThemeId;
+  }
+  final item = cosmeticById(equipped);
+  if (item == null || item.slot != CosmeticSlot.accentTheme) {
+    return kDefaultAccentThemeId;
+  }
+  if (item.isFreeDefault) {
+    return item.id;
+  }
+  if (item.isProExclusive) {
+    return hasProAccess ? item.id : kDefaultAccentThemeId;
+  }
+  return state.ownedCosmetics.contains(item.id)
+      ? item.id
+      : kDefaultAccentThemeId;
 }
 
 /// Резолвит цветовую палитру акцента поверх Dark/Light с безопасным откатом на Коралл.

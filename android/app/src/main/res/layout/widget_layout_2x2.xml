@@ -3,10 +3,10 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_card"
+    android:background="@drawable/widget_bg_accent_coral"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="11dp">
 
     <!-- Top row: streak pill & freeze badge -->
     <LinearLayout
@@ -84,18 +84,32 @@
         android:layout_height="0dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="2dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginBottom="2dp"
         android:layout_weight="1"
         android:adjustViewBounds="true"
         android:contentDescription="FitStreak mascot"
         android:scaleType="fitCenter"
         android:src="@drawable/bear_ready" />
 
-    <!-- Bottom: compact status + distinct deep-link CTA button -->
+    <!-- Short mascot phrase -->
+    <TextView
+        android:id="@+id/widget_mascot_phrase"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Пора размяться!"
+        android:textColor="@color/widget_text_secondary"
+        android:textSize="10sp" />
+
+    <!-- Bottom: distinct deep-link CTA button -->
     <TextView
         android:id="@+id/widget_cta_button"
         android:layout_width="match_parent"
-        android:layout_height="34dp"
+        android:layout_height="32dp"
         android:background="@drawable/widget_btn_primary"
         android:ellipsize="end"
         android:gravity="center"

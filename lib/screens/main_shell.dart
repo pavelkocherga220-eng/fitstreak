@@ -11,6 +11,7 @@ import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/error_reporter.dart';
@@ -91,6 +92,7 @@ class _MainShellState extends ConsumerState<MainShell>
     await ref.read(homeWidgetSyncServiceProvider).sync(
           ref.read(streakProvider),
           localeCode: _currentLocaleCode(),
+          accentThemeId: ref.read(effectiveAccentThemeIdProvider),
           force: force,
         );
   }
@@ -323,8 +325,17 @@ class _MainShellState extends ConsumerState<MainShell>
             st.goalConfig.streakMode,
             st.goalConfig.weeklyWorkoutsTarget,
             st.sessions.length,
+            st.equippedAccentThemeId,
+            st.equippedMascotLookId,
+            st.questDate,
+            st.dailyQuests.length,
+            st.dailyQuests.where((q) => q.isCompleted).length,
           ),
         ),
+        (_, _) => unawaited(_syncHomeWidget()),
+      );
+      ref.listen(
+        effectiveAccentThemeIdProvider,
         (_, _) => unawaited(_syncHomeWidget()),
       );
       ref.listen(

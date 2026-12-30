@@ -15,4 +15,47 @@
     <color name="widget_freeze">#38BDF8</color>
     <color name="widget_freeze_soft">#0E293B</color>
     <color name="widget_btn_text">#FFFFFF</color>
+
+    <!-- Dynamic state & Accent Theme widget backgrounds (Dark theme) -->
+    <color name="widget_bg_hot_start">#2E1B14</color>
+    <color name="widget_bg_hot_end">#1A161C</color>
+    <color name="widget_bg_hot_border">#EA580C</color>
+
+    <color name="widget_bg_freeze_start">#102538</color>
+    <color name="widget_bg_freeze_end">#141B26</color>
+    <color name="widget_bg_freeze_border">#38BDF8</color>
+
+    <color name="widget_bg_urgent_start">#361619</color>
+    <color name="widget_bg_urgent_end">#241715</color>
+    <color name="widget_bg_urgent_border">#F97316</color>
+
+    <color name="widget_bg_accent_coral_start">#231A1C</color>
+    <color name="widget_bg_accent_coral_end">#181B22</color>
+    <color name="widget_bg_accent_coral_border">#5A322B</color>
+    <color name="widget_accent_coral">#FF5A36</color>
+
+    <color name="widget_bg_accent_emerald_start">#132420</color>
+    <color name="widget_bg_accent_emerald_end">#181B22</color>
+    <color name="widget_bg_accent_emerald_border">#1E5242</color>
+    <color name="widget_accent_emerald">#10B981</color>
+
+    <color name="widget_bg_accent_neon_indigo_start">#1A1D33</color>
+    <color name="widget_bg_accent_neon_indigo_end">#181B22</color>
+    <color name="widget_bg_accent_neon_indigo_border">#373B75</color>
+    <color name="widget_accent_neon_indigo">#6366F1</color>
+
+    <color name="widget_bg_accent_ultraviolet_start">#221A33</color>
+    <color name="widget_bg_accent_ultraviolet_end">#181B22</color>
+    <color name="widget_bg_accent_ultraviolet_border">#4C3575</color>
+    <color name="widget_accent_ultraviolet">#8B5CF6</color>
+
+    <color name="widget_bg_accent_arctic_ice_start">#122330</color>
+    <color name="widget_bg_accent_arctic_ice_end">#181B22</color>
+    <color name="widget_bg_accent_arctic_ice_border">#1E4E6D</color>
+    <color name="widget_accent_arctic_ice">#0EA5E9</color>
+
+    <color name="widget_bg_accent_gold_champion_start">#292114</color>
+    <color name="widget_bg_accent_gold_champion_end">#181B22</color>
+    <color name="widget_bg_accent_gold_champion_border">#70521B</color>
+    <color name="widget_accent_gold_champion">#E5A00D</color>
 </resources>

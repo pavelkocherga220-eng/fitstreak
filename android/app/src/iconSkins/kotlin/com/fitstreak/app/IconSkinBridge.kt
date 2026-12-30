@@ -54,6 +54,9 @@ class IconSkinBridge(private val activity: FlutterActivity) {
             AliasSpec("dark_athlete", "com.fitstreak.app.MainActivityDarkAthlete", false),
             AliasSpec("fire_streak", "com.fitstreak.app.MainActivityFireStreak", false),
             AliasSpec("gold_champion", "com.fitstreak.app.MainActivityGoldChampion", false),
+            AliasSpec("emerald_pulse", "com.fitstreak.app.MainActivityEmeraldPulse", false),
+            AliasSpec("arctic_ice", "com.fitstreak.app.MainActivityArcticIce", false),
+            AliasSpec("neon_indigo", "com.fitstreak.app.MainActivityNeonIndigo", false),
         )
 
         private fun componentFor(context: Context, spec: AliasSpec): ComponentName =

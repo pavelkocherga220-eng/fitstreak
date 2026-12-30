@@ -159,9 +159,15 @@ class _WorkoutMapNode extends StatelessWidget {
 class _WindingWorkoutMapCard extends StatelessWidget {
   final Course course;
   final Set<String> completedLessonIds;
+  final Set<String> claimedCourseChestIds;
   final WorkoutLesson? nextLesson;
   final bool isPro;
   final VoidCallback onOpenProgram;
+  final void Function(
+    CourseChest chest,
+    bool isUnlocked,
+    bool isClaimed,
+  )? onTapChest;
   final void Function(
     WorkoutLesson lesson,
     bool isUnlocked,
@@ -171,9 +177,11 @@ class _WindingWorkoutMapCard extends StatelessWidget {
   const _WindingWorkoutMapCard({
     required this.course,
     required this.completedLessonIds,
+    this.claimedCourseChestIds = const {},
     required this.nextLesson,
     required this.isPro,
     required this.onOpenProgram,
+    this.onTapChest,
     required this.onTapLesson,
   });
 
@@ -309,6 +317,12 @@ class _WindingWorkoutMapCard extends StatelessWidget {
                           );
                           final center = centers[k];
                           final boxHalf = (isCurrent && !requiresPro) ? 24.0 : 19.0;
+                          final chest = chestAtLessonIndex(course, idx);
+                          final chestUnlocked =
+                              chest != null && chest.isUnlocked(completedLessonIds);
+                          final chestClaimed =
+                              chest != null && chest.isClaimed(claimedCourseChestIds);
+                          final chestReady = chestUnlocked && !chestClaimed;
 
                           return Positioned(
                             left: center.dx - 26,
@@ -317,20 +331,52 @@ class _WindingWorkoutMapCard extends StatelessWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                InkWell(
-                                  onTap: () => onTapLesson(
-                                    lesson,
-                                    isUnlocked,
-                                    requiresPro,
-                                  ),
-                                  customBorder: const CircleBorder(),
-                                  child: _WorkoutMapNode(
-                                    size: nodeSize,
-                                    isCompleted: isCompleted,
-                                    isCurrent: isCurrent && !requiresPro,
-                                    isUnlocked: isUnlocked && !requiresPro,
-                                    dayNumber: idx + 1,
-                                  ),
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    InkWell(
+                                      onTap: () {
+                                        if (chest != null &&
+                                            chestReady &&
+                                            onTapChest != null) {
+                                          onTapChest!(
+                                            chest,
+                                            chestUnlocked,
+                                            chestClaimed,
+                                          );
+                                          return;
+                                        }
+                                        onTapLesson(
+                                          lesson,
+                                          isUnlocked,
+                                          requiresPro,
+                                        );
+                                      },
+                                      customBorder: const CircleBorder(),
+                                      child: _WorkoutMapNode(
+                                        size: nodeSize,
+                                        isCompleted: isCompleted,
+                                        isCurrent: isCurrent && !requiresPro,
+                                        isUnlocked: isUnlocked && !requiresPro,
+                                        dayNumber: idx + 1,
+                                      ),
+                                    ),
+                                    if (chest != null)
+                                      Positioned(
+                                        right: -5,
+                                        top: -5,
+                                        child: CourseChestMiniBadge(
+                                          chest: chest,
+                                          isUnlocked: chestUnlocked,
+                                          isClaimed: chestClaimed,
+                                          onTap: () => onTapChest?.call(
+                                            chest,
+                                            chestUnlocked,
+                                            chestClaimed,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 const SizedBox(height: 4),
                                 Text(

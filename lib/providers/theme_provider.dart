@@ -17,25 +17,9 @@ final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
 /// Эффективный ID акцентной темы (с учётом владения предметом и Pro-доступа).
 /// Безопасно откатывается к `coral` при отсутствии прав.
 final effectiveAccentThemeIdProvider = Provider<String>((ref) {
-  final equipped = ref.watch(
-    streakProvider.select((s) => s.equippedAccentThemeId),
-  );
-  if (equipped == null || equipped.isEmpty) {
-    return kDefaultAccentThemeId;
-  }
-  final item = cosmeticById(equipped);
-  if (item == null || item.slot != CosmeticSlot.accentTheme) {
-    return kDefaultAccentThemeId;
-  }
-  if (item.isFreeDefault) {
-    return item.id;
-  }
-  if (item.isProExclusive) {
-    final hasPro = ref.watch(hasProAccessProvider);
-    return hasPro ? item.id : kDefaultAccentThemeId;
-  }
-  final owned = ref.watch(streakProvider.select((s) => s.ownedCosmetics));
-  return owned.contains(item.id) ? item.id : kDefaultAccentThemeId;
+  final state = ref.watch(streakProvider);
+  final hasPro = ref.watch(hasProAccessProvider);
+  return resolveEffectiveAccentThemeId(state, hasProAccess: hasPro);
 });
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {

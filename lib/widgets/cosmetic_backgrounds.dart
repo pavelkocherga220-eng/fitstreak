@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 import '../models/cosmetic_item.dart';
 import '../theme/app_theme.dart';
+import 'mascot_companion.dart';
 import 'user_avatar.dart';
 
 /// Декоративный фон для Hero-карточки профиля по ID из каталога косметики.
@@ -317,9 +318,10 @@ class CosmeticLivePreviewCard extends StatelessWidget {
         previewBody = _buildAccentThemePreview(context, s, c, isDark);
       case CosmeticSlot.victoryBackground:
         previewBody = _buildVictoryPreview(context, s);
-      case CosmeticSlot.iconSkin:
       case CosmeticSlot.mascotLook:
-        previewBody = const SizedBox.shrink();
+        previewBody = _buildMascotLookPreview(context, s, c, isDark);
+      case CosmeticSlot.iconSkin:
+        previewBody = _buildIconSkinPreview(context, s, c, isDark);
     }
 
     return Container(
@@ -649,6 +651,226 @@ class CosmeticLivePreviewCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMascotLookPreview(
+    BuildContext context,
+    AppStrings s,
+    AppThemeColors c,
+    bool isDark,
+  ) {
+    final first = item.gradientColors.first;
+    final last = item.gradientColors.last;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.surfaceElevated,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: first.withValues(alpha: isDark ? 0.38 : 0.28)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            first.withValues(alpha: isDark ? 0.20 : 0.10),
+            last.withValues(alpha: isDark ? 0.10 : 0.04),
+            c.surfaceElevated,
+          ],
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 78,
+            height: 78,
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.black.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: first.withValues(alpha: 0.35)),
+            ),
+            child: Center(
+              child: MascotCompanion(
+                key: Key('preview_mascot_look_${item.id}'),
+                pose: 'bear_ready',
+                lookId: item.id,
+                size: 72,
+                animate: false,
+                enableIdle: false,
+                fallback: Icon(item.icon, size: 34, color: first),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  s.t('Витринный комплект · 3 позы', 'Showcase kit · 3 poses'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: first,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  item.title(s),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.t(
+                    'Старт, постер победы и мини-аватар',
+                    'Ready, victory poster & mini avatar',
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: c.textSecondary,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIconSkinPreview(
+    BuildContext context,
+    AppStrings s,
+    AppThemeColors c,
+    bool isDark,
+  ) {
+    final first = item.gradientColors.first;
+    final asset = item.previewAssetPath;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.surfaceElevated,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: first.withValues(alpha: isDark ? 0.38 : 0.28)),
+      ),
+      child: Row(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: first.withValues(alpha: isDark ? 0.32 : 0.20),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: asset != null
+                      ? Image.asset(
+                          asset,
+                          key: Key('preview_icon_skin_${item.id}'),
+                          width: 60,
+                          height: 60,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: item.gradientColors,
+                              ),
+                            ),
+                            child: Icon(item.icon, color: Colors.white, size: 28),
+                          ),
+                        )
+                      : Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: item.gradientColors,
+                            ),
+                          ),
+                          child: Icon(item.icon, color: Colors.white, size: 28),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'FitStreak',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  s.t('Ярлык на рабочем столе', 'Home screen launcher icon'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: first,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  item.title(s),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.t(
+                    'Применяется вручную после подтверждения',
+                    'Applied manually after confirmation',
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: c.textSecondary,
+                    height: 1.25,
+                  ),
                 ),
               ],
             ),
