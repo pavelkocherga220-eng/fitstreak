@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
 import '../models/streak_state.dart';
 import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
@@ -42,6 +45,7 @@ class StreakCloudSync {
     'total_workouts_completed',
     'total_seconds_spent',
     'completed_lesson_ids',
+    'claimed_achievement_tiers',
   };
 
   static const Set<String> _validDivisions = {
@@ -332,20 +336,48 @@ class StreakCloudSync {
           );
 
       if (useCloud) {
+        final mergedClaimedTiers = <String, int>{
+          ...cloudState.claimedAchievementTiers,
+        };
+        for (final entry in current.claimedAchievementTiers.entries) {
+          final existing = mergedClaimedTiers[entry.key] ?? 0;
+          if (entry.value > existing) {
+            mergedClaimedTiers[entry.key] = entry.value;
+          }
+        }
         setState(
-          cloudState.copyWith(
-            unlockedAchievements: {
-              ...cloudState.unlockedAchievements,
-              ...current.unlockedAchievements,
-            },
-            regularUnlocked: {
-              ...cloudState.regularUnlocked,
-              ...current.regularUnlocked,
-            },
-            completedLessonIds: {
-              ...cloudState.completedLessonIds,
-              ...current.completedLessonIds,
-            },
+          achievement_tier_logic.migrateAchievementState(
+            cloudState.copyWith(
+              unlockedAchievements: {
+                ...cloudState.unlockedAchievements,
+                ...current.unlockedAchievements,
+              },
+              regularUnlocked: {
+                ...cloudState.regularUnlocked,
+                ...current.regularUnlocked,
+              },
+              completedLessonIds: {
+                ...cloudState.completedLessonIds,
+                ...current.completedLessonIds,
+              },
+              claimedAchievementTiers: mergedClaimedTiers,
+              totalQuestsCompleted: math.max(
+                cloudState.totalQuestsCompleted,
+                current.totalQuestsCompleted,
+              ),
+              highestLeagueDivision: math.max(
+                cloudState.highestLeagueDivision,
+                current.highestLeagueDivision,
+              ),
+              leaguePodiums: math.max(
+                cloudState.leaguePodiums,
+                current.leaguePodiums,
+              ),
+              morningEveningWorkoutsCount: math.max(
+                cloudState.morningEveningWorkoutsCount,
+                current.morningEveningWorkoutsCount,
+              ),
+            ),
           ),
         );
       }
