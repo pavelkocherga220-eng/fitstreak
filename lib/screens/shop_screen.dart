@@ -11,11 +11,13 @@ import '../models/streak_state.dart';
 import '../providers/streak_provider.dart';
 import '../services/ad_service.dart';
 import '../services/avatar_service.dart';
+import '../services/icon_skin_service.dart';
 import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cosmetic_backgrounds.dart';
+import '../widgets/icon_skin_picker_sheet.dart';
 import '../widgets/mascot_companion.dart';
 import '../widgets/tactile_button.dart';
 
@@ -38,6 +40,8 @@ class ShopScreen extends ConsumerStatefulWidget {
 class _ShopScreenState extends ConsumerState<ShopScreen> {
   bool _loadingAd = false;
   bool _isBuying = false;
+  bool _isSwitchingIconSkin = false;
+  IconSkin _activeIconSkin = IconSkin.classic;
   late int _tabIndex;
   CosmeticSlot? _selectedSlotFilter;
   String? _previewItemId;
@@ -46,6 +50,59 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   void initState() {
     super.initState();
     _tabIndex = widget.initialTabIndex.clamp(0, 2);
+    _loadActiveIconSkin();
+  }
+
+  Future<void> _loadActiveIconSkin() async {
+    if (!ref.read(storeConfigProvider).iconSkinsSupported) return;
+    final active = await ref.read(iconSkinServiceProvider).getActiveSkin();
+    if (!mounted) return;
+    setState(() => _activeIconSkin = active);
+  }
+
+  Future<void> _applyOwnedIconSkin(CosmeticItem item) async {
+    if (_isSwitchingIconSkin) return;
+    if (!ref.read(storeConfigProvider).iconSkinsSupported) return;
+    final skin = IconSkin.fromId(item.iconSkinId);
+    if (skin == _activeIconSkin) return;
+
+    final confirmed = await showIconSkinConfirmDialog(context, skin);
+    if (confirmed != true || !mounted || _isSwitchingIconSkin) return;
+
+    final s = AppStrings.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final service = ref.read(iconSkinServiceProvider);
+
+    setState(() => _isSwitchingIconSkin = true);
+    try {
+      final applied = await service.setActiveSkin(skin);
+      if (!mounted) return;
+      setState(() => _activeIconSkin = applied);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t(
+              'Иконка «${applied.localizedTitle(s)}» выбрана. Лаунчер обновит ярлык.',
+              'Icon "${applied.localizedTitle(s)}" selected. Your launcher will refresh the shortcut.',
+            ),
+          ),
+        ),
+      );
+    } on PlatformException {
+      if (!mounted) return;
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t(
+              'Не удалось обновить иконку. Попробуйте ещё раз.',
+              'Could not update the app icon. Please try again.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSwitchingIconSkin = false);
+    }
   }
 
   Future<void> _runPurchase(Future<void> Function() action) async {
@@ -125,9 +182,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         return state.equippedProfileBgId == item.id;
       case CosmeticSlot.victoryBackground:
         return state.equippedVictoryBgId == item.id;
-      case CosmeticSlot.iconSkin:
       case CosmeticSlot.mascotLook:
-        return false;
+        return state.equippedMascotLookId == item.id;
+      case CosmeticSlot.iconSkin:
+        return item.iconSkinId != null && _activeIconSkin.id == item.iconSkinId;
     }
   }
 
@@ -138,6 +196,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   ) {
     if (item.isFreeDefault) return true;
     if (item.isProExclusive) return hasProAccess;
+    if (item.slot == CosmeticSlot.iconSkin && item.iconSkinId != null) {
+      return state.ownedCosmetics.contains(item.id) ||
+          state.ownedIconSkinIds.contains(item.iconSkinId);
+    }
     return state.ownedCosmetics.contains(item.id);
   }
 
@@ -238,7 +300,11 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-            child: _ShopkeeperBanner(s: s, tabIndex: _tabIndex),
+            child: _ShopkeeperBanner(
+              s: s,
+              tabIndex: _tabIndex,
+              equippedMascotLookId: state.equippedMascotLookId,
+            ),
           ),
           Expanded(
             child: switch (_tabIndex) {
@@ -282,6 +348,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   state: state,
                   notifier: notifier,
                   hasProAccess: hasProAccess,
+                  storeConfig: storeConfig,
                   wardrobeItems: wardrobeItems,
                   avatarB64:
                       avatarRecord?.hasPhoto == true ? avatarRecord!.base64 : null,
@@ -526,17 +593,24 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     String? avatarMime,
     DateTime? avatarUpdatedAt,
   }) {
-    const wave1Slots = [
+    final visibleSlots = [
       CosmeticSlot.frame,
       CosmeticSlot.badge,
       CosmeticSlot.accentTheme,
       CosmeticSlot.profileBackground,
       CosmeticSlot.victoryBackground,
+      CosmeticSlot.mascotLook,
+      if (storeConfig.iconSkinsSupported) CosmeticSlot.iconSkin,
     ];
-    final filtered = _selectedSlotFilter == null
+    final effectiveFilter =
+        (!storeConfig.iconSkinsSupported &&
+                _selectedSlotFilter == CosmeticSlot.iconSkin)
+            ? null
+            : _selectedSlotFilter;
+    final filtered = effectiveFilter == null
         ? visibleCosmetics
         : visibleCosmetics
-            .where((i) => i.slot == _selectedSlotFilter)
+            .where((i) => i.slot == effectiveFilter)
             .toList(growable: false);
     final previewItem = filtered.isNotEmpty
         ? _resolvePreviewItem(filtered)
@@ -568,14 +642,15 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               children: [
                 _FilterChipPill(
                   label: s.t('Все', 'All'),
-                  selected: _selectedSlotFilter == null,
+                  selected: effectiveFilter == null,
                   onTap: () => setState(() => _selectedSlotFilter = null),
                 ),
-                for (final slot in wave1Slots) ...[
+                for (final slot in visibleSlots) ...[
                   const SizedBox(width: 8),
                   _FilterChipPill(
+                    chipKey: Key('shop_filter_${slot.name}'),
                     label: slot.localizedLabel(s),
-                    selected: _selectedSlotFilter == slot,
+                    selected: effectiveFilter == slot,
                     onTap: () => setState(() => _selectedSlotFilter = slot),
                   ),
                 ],
@@ -614,6 +689,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     required StreakState state,
     required StreakNotifier notifier,
     required bool hasProAccess,
+    required StoreConfig storeConfig,
     required List<CosmeticItem> wardrobeItems,
     String? avatarB64,
     String? avatarMime,
@@ -623,8 +699,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         ? _resolvePreviewItem(wardrobeItems)
         : cosmeticById(kDefaultAccentThemeId)!;
 
-    const wave1Slots = [
+    final wardrobeSlots = [
       CosmeticSlot.accentTheme,
+      CosmeticSlot.mascotLook,
+      if (storeConfig.iconSkinsSupported) CosmeticSlot.iconSkin,
       CosmeticSlot.frame,
       CosmeticSlot.badge,
       CosmeticSlot.profileBackground,
@@ -648,7 +726,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           isWeeklyStreak: state.isWeeklyStreak,
         ),
         const SizedBox(height: 14),
-        for (final slot in wave1Slots) ...[
+        for (final slot in wardrobeSlots) ...[
           Builder(
             builder: (_) {
               final slotItems = wardrobeItems
@@ -742,15 +820,27 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
           });
     } else if (unlocked) {
       hideCrystalIcon = true;
-      priceLabel = equipped
-          ? s.t('Надето', 'Equipped')
-          : s.t('Надеть', 'Equip');
-      isBought = equipped && item.slot == CosmeticSlot.accentTheme;
-      boughtLabel = s.t('Активно', 'Active');
-      onAction = () {
-        setState(() => _previewItemId = item.id);
-        notifier.equipCosmetic(item.id);
-      };
+      if (item.slot == CosmeticSlot.iconSkin) {
+        priceLabel = equipped
+            ? s.t('Активна', 'Active')
+            : s.t('Применить', 'Apply');
+        isBought = equipped;
+        boughtLabel = s.t('Активна', 'Active');
+        onAction = () {
+          setState(() => _previewItemId = item.id);
+          _applyOwnedIconSkin(item);
+        };
+      } else {
+        priceLabel = equipped
+            ? s.t('Надето', 'Equipped')
+            : s.t('Надеть', 'Equip');
+        isBought = equipped && item.slot == CosmeticSlot.accentTheme;
+        boughtLabel = s.t('Активно', 'Active');
+        onAction = () {
+          setState(() => _previewItemId = item.id);
+          notifier.equipCosmetic(item.id);
+        };
+      }
     } else {
       priceLabel = '${item.price}';
       onAction = () => _runPurchase(() async {
@@ -760,10 +850,15 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
             _showMessage(
               context,
               ok,
-              s.t(
-                '${item.title(s)} — куплено и надето',
-                '${item.title(s)} — unlocked & equipped',
-              ),
+              item.slot == CosmeticSlot.iconSkin
+                  ? s.t(
+                      '${item.title(s)} — куплено! Нажмите «Применить».',
+                      '${item.title(s)} — unlocked! Tap Apply to use.',
+                    )
+                  : s.t(
+                      '${item.title(s)} — куплено и надето',
+                      '${item.title(s)} — unlocked & equipped',
+                    ),
             );
           });
     }
@@ -782,9 +877,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         icon: item.icon,
         iconColor: item.gradientColors.first,
         iconGradient: item.gradientColors,
+        previewAssetPath: item.previewAssetPath,
         isSelected: isSelectedForPreview,
         isBought: isBought,
-        isBusy: _isBuying,
+        isBusy: _isBuying || _isSwitchingIconSkin,
         boughtLabel: boughtLabel,
         badgeLabel: item.isProExclusive
             ? 'PRO'
@@ -867,10 +963,12 @@ class _ShopSegmentedTabs extends StatelessWidget {
 class _ShopkeeperBanner extends StatefulWidget {
   final AppStrings s;
   final int tabIndex;
+  final String? equippedMascotLookId;
 
   const _ShopkeeperBanner({
     required this.s,
     required this.tabIndex,
+    this.equippedMascotLookId,
   });
 
   @override
@@ -933,6 +1031,7 @@ class _ShopkeeperBannerState extends State<_ShopkeeperBanner> {
           MascotCompanion(
             key: const Key('shopkeeper_mascot'),
             pose: 'bear_ready',
+            lookId: widget.equippedMascotLookId,
             size: 46,
             animate: !disableAnim,
             enableIdle: !disableAnim,
@@ -1018,11 +1117,13 @@ class _ShopkeeperBannerState extends State<_ShopkeeperBanner> {
 }
 
 class _FilterChipPill extends StatelessWidget {
+  final Key? chipKey;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
   const _FilterChipPill({
+    this.chipKey,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -1032,6 +1133,7 @@ class _FilterChipPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     return GestureDetector(
+      key: chipKey,
       onTap: () {
         HapticFeedback.selectionClick();
         onTap();
@@ -1201,6 +1303,7 @@ class _ShopItemCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final List<Color>? iconGradient;
+  final String? previewAssetPath;
   final bool isSelected;
   final bool isBought;
   final bool isBusy;
@@ -1217,6 +1320,7 @@ class _ShopItemCard extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     this.iconGradient,
+    this.previewAssetPath,
     this.isSelected = false,
     required this.isBought,
     this.isBusy = false,
@@ -1266,11 +1370,24 @@ class _ShopItemCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(11),
               border: Border.all(color: iconColor.withValues(alpha: 0.28)),
             ),
-            child: Icon(
-              icon,
-              color: iconGradient != null ? Colors.white : iconColor,
-              size: 20,
-            ),
+            clipBehavior: Clip.antiAlias,
+            child: previewAssetPath != null
+                ? Image.asset(
+                    previewAssetPath!,
+                    width: 38,
+                    height: 38,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Icon(
+                      icon,
+                      color: iconGradient != null ? Colors.white : iconColor,
+                      size: 20,
+                    ),
+                  )
+                : Icon(
+                    icon,
+                    color: iconGradient != null ? Colors.white : iconColor,
+                    size: 20,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(

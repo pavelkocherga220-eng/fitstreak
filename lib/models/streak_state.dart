@@ -61,6 +61,8 @@ class StreakState {
   final String? equippedAccentThemeId;
   final String? equippedProfileBgId;
   final String? equippedVictoryBgId;
+  final String? equippedMascotLookId;
+  final List<String> ownedIconSkinIds;
   final String adRewardsDate;
   final int adRewardsCount;
   final GoalConfig goalConfig;
@@ -128,6 +130,8 @@ class StreakState {
     this.equippedAccentThemeId,
     this.equippedProfileBgId,
     this.equippedVictoryBgId,
+    this.equippedMascotLookId,
+    this.ownedIconSkinIds = const [],
     this.adRewardsDate = '',
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
@@ -247,6 +251,9 @@ class StreakState {
     bool clearEquippedProfileBgId = false,
     String? equippedVictoryBgId,
     bool clearEquippedVictoryBgId = false,
+    String? equippedMascotLookId,
+    bool clearEquippedMascotLookId = false,
+    List<String>? ownedIconSkinIds,
     String? adRewardsDate,
     int? adRewardsCount,
     GoalConfig? goalConfig,
@@ -340,6 +347,10 @@ class StreakState {
       equippedVictoryBgId: clearEquippedVictoryBgId
           ? null
           : (equippedVictoryBgId ?? this.equippedVictoryBgId),
+      equippedMascotLookId: clearEquippedMascotLookId
+          ? null
+          : (equippedMascotLookId ?? this.equippedMascotLookId),
+      ownedIconSkinIds: ownedIconSkinIds ?? this.ownedIconSkinIds,
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
       adRewardsCount: adRewardsCount ?? this.adRewardsCount,
       goalConfig: goalConfig ?? this.goalConfig,
@@ -412,6 +423,10 @@ class StreakState {
           'equipped_profile_bg_id': equippedProfileBgId,
         if (equippedVictoryBgId != null)
           'equipped_victory_bg_id': equippedVictoryBgId,
+        if (equippedMascotLookId != null)
+          'equipped_mascot_look_id': equippedMascotLookId,
+        if (ownedIconSkinIds.isNotEmpty)
+          'owned_icon_skin_ids': ownedIconSkinIds,
         'ad_rewards_date': adRewardsDate,
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
@@ -550,6 +565,34 @@ class StreakState {
       } catch (_) {}
     }
 
+    final parsedOwnedCosmetics = data['owned_cosmetics'] is List
+        ? (data['owned_cosmetics'] as List)
+            .where((e) => e != null)
+            .map((e) => e.toString())
+            .toList()
+        : <String>[];
+    final parsedOwnedIconSkins = data['owned_icon_skin_ids'] is List
+        ? (data['owned_icon_skin_ids'] as List)
+            .where((e) => e != null)
+            .map((e) => e.toString())
+            .toList()
+        : <String>[];
+    // Двусторонняя синхронизация `owned_cosmetics` ('skin_<id>') <-> `owned_icon_skin_ids` ('<id>').
+    for (final cId in parsedOwnedCosmetics) {
+      if (cId.startsWith('skin_')) {
+        final skinId = cId.substring('skin_'.length);
+        if (skinId.isNotEmpty && !parsedOwnedIconSkins.contains(skinId)) {
+          parsedOwnedIconSkins.add(skinId);
+        }
+      }
+    }
+    for (final skinId in parsedOwnedIconSkins) {
+      final cId = skinId.startsWith('skin_') ? skinId : 'skin_$skinId';
+      if (!parsedOwnedCosmetics.contains(cId)) {
+        parsedOwnedCosmetics.add(cId);
+      }
+    }
+
     return StreakState(
       streakCount: (_asInt(data['streak_count']) ?? 0).clamp(0, 10000),
       maxStreak: (_asInt(data['max_streak']) ?? 0).clamp(0, 10000),
@@ -627,12 +670,7 @@ class StreakState {
       lastFreeRepairMonth: data['last_free_repair_month'] is String
           ? data['last_free_repair_month'] as String
           : null,
-      ownedCosmetics: data['owned_cosmetics'] is List
-          ? (data['owned_cosmetics'] as List)
-              .where((e) => e != null)
-              .map((e) => e.toString())
-              .toList()
-          : const [],
+      ownedCosmetics: parsedOwnedCosmetics,
       equippedFrameId: data['equipped_frame_id'] is String
           ? data['equipped_frame_id'] as String
           : null,
@@ -648,6 +686,10 @@ class StreakState {
       equippedVictoryBgId: data['equipped_victory_bg_id'] is String
           ? data['equipped_victory_bg_id'] as String
           : null,
+      equippedMascotLookId: data['equipped_mascot_look_id'] is String
+          ? data['equipped_mascot_look_id'] as String
+          : null,
+      ownedIconSkinIds: parsedOwnedIconSkins,
       adRewardsDate: data['ad_rewards_date'] is String
           ? data['ad_rewards_date'] as String
           : '',

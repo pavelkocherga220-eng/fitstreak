@@ -3,11 +3,53 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart';
 import '../providers/streak_provider.dart';
 import '../services/icon_skin_service.dart';
 import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+
+/// Единый безопасный диалог подтверждения перед переключением `<activity-alias>`.
+/// Используется как в [IconSkinPickerSheet], так и в магазине/Гардеробе (`ShopScreen`).
+Future<bool?> showIconSkinConfirmDialog(
+  BuildContext context,
+  IconSkin skin,
+) {
+  final s = AppStrings.of(context);
+  final c = context.appColors;
+  return showDialog<bool>(
+    context: context,
+    builder: (dialogCtx) => AlertDialog(
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: c.border),
+      ),
+      title: Text(
+        s.t('Обновление иконки', 'Update app icon'),
+        style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+      ),
+      content: Text(
+        s.t(
+          'Система обновит ярлык на рабочем столе — приложение может на секунду свернуться. Применить «${skin.localizedTitle(s)}»?',
+          'Android will refresh the home screen shortcut and the app may briefly minimize. Apply "${skin.localizedTitle(s)}"?',
+        ),
+        style: TextStyle(color: c.textSecondary, fontSize: 13.5),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogCtx, false),
+          child: Text(s.t('Отмена', 'Cancel')),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(dialogCtx, true),
+          child: Text(s.t('Применить', 'Apply')),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Открывает модальный пикер ручных скинов иконки приложения (только `rustore`/`googlePlay`).
 Future<void> showIconSkinPickerSheet(BuildContext context) {
@@ -56,14 +98,28 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
   Future<void> _onTapSkin(IconSkin skin) async {
     if (_isSwitching || _isLoading) return;
     final s = AppStrings.of(context);
-    final streakCount = ref.read(streakProvider).streakCount;
+    final streakState = ref.read(streakProvider);
+    final streakCount = streakState.streakCount;
     final hasProAccess = ref.read(hasProAccessProvider);
     final unlocked = skin.isUnlocked(
       streakCount: streakCount,
       hasProAccess: hasProAccess,
+      ownedIconSkinIds: streakState.ownedIconSkinIds,
+      ownedCosmetics: streakState.ownedCosmetics,
     );
 
     if (!unlocked) {
+      if (skin.requiresPurchase) {
+        final shopItem = cosmeticById(skin.cosmeticId);
+        final price = shopItem?.price ?? 0;
+        setState(() {
+          _statusMessage = s.t(
+            'Откроется после покупки в магазине за $price кристаллов.',
+            'Unlock by purchasing in the Shop for $price crystals.',
+          );
+        });
+        return;
+      }
       if (skin.requiresPro) {
         await PaywallNavigator.open(
           context,
@@ -84,7 +140,7 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
 
     if (skin == _activeSkin) return;
 
-    final confirmed = await _showConfirmDialog(skin);
+    final confirmed = await showIconSkinConfirmDialog(context, skin);
     if (confirmed != true || !mounted || _isSwitching) return;
 
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -140,47 +196,12 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
     }
   }
 
-  Future<bool?> _showConfirmDialog(IconSkin skin) {
-    final s = AppStrings.of(context);
-    final c = context.appColors;
-    return showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: c.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: c.border),
-        ),
-        title: Text(
-          s.t('Обновление иконки', 'Update app icon'),
-          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          s.t(
-            'Система обновит ярлык на рабочем столе — приложение может на секунду свернуться. Применить «${skin.localizedTitle(s)}»?',
-            'Android will refresh the home screen shortcut and the app may briefly minimize. Apply "${skin.localizedTitle(s)}"?',
-          ),
-          style: TextStyle(color: c.textSecondary, fontSize: 13.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(s.t('Отмена', 'Cancel')),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: Text(s.t('Применить', 'Apply')),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
-    final streakCount = ref.watch(streakProvider).streakCount;
+    final streakState = ref.watch(streakProvider);
+    final streakCount = streakState.streakCount;
     final hasProAccess = ref.watch(hasProAccessProvider);
 
     return SafeArea(
@@ -271,6 +292,8 @@ class _IconSkinPickerSheetState extends ConsumerState<IconSkinPickerSheet> {
                           unlocked: skin.isUnlocked(
                             streakCount: streakCount,
                             hasProAccess: hasProAccess,
+                            ownedIconSkinIds: streakState.ownedIconSkinIds,
+                            ownedCosmetics: streakState.ownedCosmetics,
                           ),
                           onTap: () => _onTapSkin(skin),
                         ),
@@ -315,7 +338,13 @@ class _IconSkinTile extends StatelessWidget {
     String? badgeLabel;
     Color badgeColor = c.textMuted;
     if (!unlocked) {
-      if (skin.requiresPro) {
+      if (skin.requiresPurchase) {
+        final price = cosmeticById(skin.cosmeticId)?.price;
+        badgeLabel = price != null
+            ? s.t('$price кр.', '$price cr')
+            : s.t('Магазин', 'Shop');
+        badgeColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+      } else if (skin.requiresPro) {
         badgeLabel = 'PRO';
         badgeColor = proGold;
       } else if (skin.streakDaysRequired > 0) {

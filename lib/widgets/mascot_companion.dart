@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
 import '../logic/mascot_phrases.dart';
+import '../providers/streak_provider.dart';
 import '../services/cover_asset_resolver.dart';
 import '../theme/app_theme.dart';
 
@@ -15,6 +17,7 @@ import '../theme/app_theme.dart';
 /// с хаптиком и временным речевым пузырём.
 class MascotCompanion extends StatefulWidget {
   final String pose;
+  final String? lookId;
   final double size;
   final Widget fallback;
   final bool animate;
@@ -30,6 +33,7 @@ class MascotCompanion extends StatefulWidget {
   const MascotCompanion({
     super.key,
     required this.pose,
+    this.lookId,
     required this.size,
     required this.fallback,
     this.animate = true,
@@ -65,11 +69,15 @@ class _MascotCompanionState extends State<MascotCompanion>
   int _phraseIndex = -1;
   OverlayEntry? _bubbleEntry;
   Timer? _bubbleTimer;
+  String? _providerLookId;
+  ProviderSubscription<String?>? _lookSubscription;
+  bool _lookListenerAttached = false;
+
+  String? get _effectiveLookId => widget.lookId ?? _providerLookId;
 
   @override
   void initState() {
     super.initState();
-    _load();
   }
 
   @override
@@ -80,12 +88,48 @@ class _MascotCompanionState extends State<MascotCompanion>
       _disableAnimations = disabled;
       _syncIdleAnimation();
     }
+    if (!_lookListenerAttached) {
+      _lookListenerAttached = true;
+      _attachLookSubscription();
+      _load();
+    }
+  }
+
+  void _attachLookSubscription() {
+    if (widget.lookId != null) return;
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      _providerLookId = container.read(streakProvider).equippedMascotLookId;
+      _lookSubscription?.close();
+      _lookSubscription = container.listen<String?>(
+        streakProvider.select((s) => s.equippedMascotLookId),
+        (_, next) {
+          if (next != _providerLookId) {
+            _providerLookId = next;
+            if (widget.lookId == null) {
+              _load();
+            }
+          }
+        },
+      );
+    } catch (_) {
+      // Standalone widget tests without ProviderScope safely default to base mascot.
+      _providerLookId = null;
+    }
   }
 
   @override
   void didUpdateWidget(covariant MascotCompanion oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.pose != widget.pose) {
+    if (oldWidget.lookId != widget.lookId) {
+      if (widget.lookId != null) {
+        _lookSubscription?.close();
+        _lookSubscription = null;
+      } else {
+        _attachLookSubscription();
+      }
+      _load();
+    } else if (oldWidget.pose != widget.pose) {
       _load();
     }
     if (oldWidget.animate != widget.animate ||
@@ -154,8 +198,14 @@ class _MascotCompanionState extends State<MascotCompanion>
   }
 
   Future<void> _load() async {
-    final path = await CoverAssetResolver.mascotPose(widget.pose);
+    final targetPose = widget.pose;
+    final targetLook = _effectiveLookId;
+    final path = await CoverAssetResolver.mascotPose(
+      targetPose,
+      lookId: targetLook,
+    );
     if (!mounted) return;
+    if (targetPose != widget.pose || targetLook != _effectiveLookId) return;
     setState(() => _assetPath = path);
     if (path != null && widget.animate && !_disableAnimations) {
       _entranceCtrl ??= AnimationController(
@@ -295,6 +345,7 @@ class _MascotCompanionState extends State<MascotCompanion>
   @override
   void dispose() {
     _dismissBubble();
+    _lookSubscription?.close();
     _entranceCtrl?.dispose();
     _idleCtrl?.dispose();
     _tapCtrl?.dispose();

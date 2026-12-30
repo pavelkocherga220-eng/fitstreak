@@ -45,6 +45,14 @@ export const SHOP_PRICES: Record<string, number> = {
   victory_bg_neon_grid: 550,
   victory_bg_aurora_veil: 800,
   victory_bg_gold_horizon: 950,
+  // Wave 2 purchasable icon skins (800-1200)
+  skin_emerald_pulse: 850,
+  skin_arctic_ice: 950,
+  skin_neon_indigo: 1150,
+  // Wave 2 mascot looks (1000-2000)
+  mascot_fire_warrior: 1200,
+  mascot_arctic_athlete: 1500,
+  mascot_neon_sprinter: 1800,
 };
 
 export const ACHIEVEMENT_TIER_REWARDS = [10, 20, 35, 50, 80] as const;

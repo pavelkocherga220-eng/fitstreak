@@ -1085,7 +1085,7 @@ class StreakNotifier extends Notifier<StreakState> {
       final cosmetic = cosmeticById(itemId);
       if (cosmetic != null) {
         if (cosmetic.isFreeDefault || cosmetic.isProExclusive) return false;
-        if (cosmetic.wave > 1) return false;
+        if (cosmetic.wave > 2) return false;
         if (cosmetic.slot == CosmeticSlot.iconSkin &&
             !ref.read(storeConfigProvider).iconSkinsSupported) {
           return false;
@@ -1095,9 +1095,15 @@ class StreakNotifier extends Notifier<StreakState> {
           return false;
         }
         final nextOwned = [...state.ownedCosmetics, cosmetic.id];
+        final nextOwnedIconSkins = cosmetic.slot == CosmeticSlot.iconSkin &&
+                cosmetic.iconSkinId != null &&
+                !state.ownedIconSkinIds.contains(cosmetic.iconSkinId)
+            ? [...state.ownedIconSkinIds, cosmetic.iconSkinId!]
+            : state.ownedIconSkinIds;
         state = state.copyWith(
           crystals: state.crystals - cosmetic.price,
           ownedCosmetics: nextOwned,
+          ownedIconSkinIds: nextOwnedIconSkins,
           equippedFrameId: cosmetic.slot == CosmeticSlot.frame
               ? cosmetic.id
               : state.equippedFrameId,
@@ -1113,6 +1119,9 @@ class StreakNotifier extends Notifier<StreakState> {
           equippedVictoryBgId: cosmetic.slot == CosmeticSlot.victoryBackground
               ? cosmetic.id
               : state.equippedVictoryBgId,
+          equippedMascotLookId: cosmetic.slot == CosmeticSlot.mascotLook
+              ? cosmetic.id
+              : state.equippedMascotLookId,
         );
         await saveAll();
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
@@ -1166,8 +1175,13 @@ class StreakNotifier extends Notifier<StreakState> {
           equippedVictoryBgId: already ? null : cosmetic.id,
           clearEquippedVictoryBgId: already,
         );
-      case CosmeticSlot.iconSkin:
       case CosmeticSlot.mascotLook:
+        final already = state.equippedMascotLookId == cosmetic.id;
+        state = state.copyWith(
+          equippedMascotLookId: already ? null : cosmetic.id,
+          clearEquippedMascotLookId: already,
+        );
+      case CosmeticSlot.iconSkin:
         return;
     }
     saveAll();

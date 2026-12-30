@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
+import '../logic/mascot_asset_resolver.dart';
+
 /// Проверяет наличие студийных обложек (assets/covers/), фонов победы (assets/victory/)
 /// и поз маскота (assets/mascot/) через закешированный AssetManifest.
 class CoverAssetResolver {
@@ -50,11 +52,16 @@ class CoverAssetResolver {
     return null;
   }
 
-  static Future<String?> mascotPose(String pose) async {
+  static Future<String?> mascotPose(String pose, {String? lookId}) async {
     final assets = await _loadManifest();
-    for (final ext in const ['webp', 'png', 'jpg', 'jpeg']) {
-      final path = 'assets/mascot/$pose.$ext';
-      if (assets.contains(path)) return path;
+    for (final prefix in MascotAssetResolver.candidatePrefixes(
+      pose,
+      lookId: lookId,
+    )) {
+      for (final ext in const ['webp', 'png', 'jpg', 'jpeg']) {
+        final path = '$prefix.$ext';
+        if (assets.contains(path)) return path;
+      }
     }
     return null;
   }
