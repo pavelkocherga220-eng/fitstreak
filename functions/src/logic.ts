@@ -52,6 +52,47 @@ export const ACHIEVEMENT_TRACKS = {
 
 export type AchievementTrackId = keyof typeof ACHIEVEMENT_TRACKS;
 
+export const COURSE_CHEST_INTERVAL = 5;
+export const COURSE_CHEST_REWARDS = [15, 20, 25] as const;
+
+/**
+ * Детерминированный каталог 5-х уроков каждого курса (синхронизирован с `courses_ru.json` / `courses_en.json`).
+ */
+export const COURSE_CHEST_LESSONS: Record<string, readonly string[]> = {
+  starter_habit: ["starter_d5", "starter_d10"],
+  personal_back_base: ["pback_w1_d5", "pback_w2_d4", "pback_w3_d3", "pback_w4_d2"],
+  morning_charge: ["morning_d5", "morning_d10"],
+  legs_glutes: ["legs_d5", "legs_d10"],
+  upper_body: ["upper_d5", "upper_d10"],
+  core_abs: ["core_d5", "core_d10"],
+  healthy_back: ["back_d5", "back_d10"],
+  quiet_cardio: ["cardio_d5", "cardio_d10"],
+  calisthenics_pro: ["cali_d5", "cali_d10"],
+  get_in_shape: [
+    "shape_d5",
+    "shape_d10",
+    "shape_d15",
+    "shape_d20",
+    "shape_d25",
+    "shape_d30",
+    "shape_d35",
+    "shape_d40",
+    "shape_d45",
+    "shape_d50",
+    "shape_d55",
+    "shape_d60",
+  ],
+};
+
+export function buildCourseChestId(courseId: string, milestoneIndex: number): string {
+  return `course_${courseId}_chest_${milestoneIndex}`;
+}
+
+export function courseChestRewardForMilestone(milestoneIndex: number): number {
+  if (milestoneIndex < 1) return COURSE_CHEST_REWARDS[0];
+  return COURSE_CHEST_REWARDS[(milestoneIndex - 1) % COURSE_CHEST_REWARDS.length];
+}
+
 export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {
   3: { xp: 50, crystals: 10 },
   7: { xp: 100, crystals: 20 },
@@ -577,6 +618,63 @@ export function validateAchievementTierClaim(params: {
     trackId,
     tier,
     rewardCrystals: ACHIEVEMENT_TIER_REWARDS[tier - 1],
+  };
+}
+
+export function validateCourseChestClaim(params: {
+  courseId: string;
+  milestoneIndex: number;
+  completedLessonIds: readonly string[];
+  claimedCourseChestIds: readonly string[];
+}):
+  | {
+      ok: true;
+      chestId: string;
+      courseId: string;
+      milestoneIndex: number;
+      requiredLessonId: string;
+      rewardCrystals: number;
+    }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  if (!Object.prototype.hasOwnProperty.call(COURSE_CHEST_LESSONS, params.courseId)) {
+    return { ok: false, code: "invalid-argument", message: "Неизвестный курс." };
+  }
+  const lessons = COURSE_CHEST_LESSONS[params.courseId];
+  const milestoneIndex = Math.floor(params.milestoneIndex);
+  if (
+    !Number.isFinite(params.milestoneIndex) ||
+    milestoneIndex !== params.milestoneIndex ||
+    milestoneIndex < 1 ||
+    milestoneIndex > lessons.length
+  ) {
+    return { ok: false, code: "invalid-argument", message: "Некорректный сундук курса." };
+  }
+
+  const chestId = buildCourseChestId(params.courseId, milestoneIndex);
+  if (params.claimedCourseChestIds.includes(chestId)) {
+    return { ok: false, code: "already-exists", message: "Сундук курса уже открыт." };
+  }
+
+  const requiredLessonId = lessons[milestoneIndex - 1];
+  if (!params.completedLessonIds.includes(requiredLessonId)) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Сначала завершите соответствующий урок курса.",
+    };
+  }
+
+  return {
+    ok: true,
+    chestId,
+    courseId: params.courseId,
+    milestoneIndex,
+    requiredLessonId,
+    rewardCrystals: courseChestRewardForMilestone(milestoneIndex),
   };
 }
 

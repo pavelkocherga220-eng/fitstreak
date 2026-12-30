@@ -17,6 +17,7 @@ import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
 import '../models/achievement_tier.dart';
 import '../models/cosmetic_item.dart';
+import '../models/course_chest.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
@@ -86,6 +87,7 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _finishing = false;
   bool _deletingSession = false;
   bool _openingChest = false;
+  bool _claimingCourseChest = false;
   bool _buyingItem = false;
   bool _repairingStreak = false;
   bool _grantingProFreezes = false;
@@ -930,6 +932,50 @@ class StreakNotifier extends Notifier<StreakState> {
       return (gems: gems, leveledUp: leveledUp);
     } finally {
       _openingChest = false;
+    }
+  }
+
+  /// Разово открывает промежуточный сундук карты курса (каждый 5-й урок)
+  /// после завершения соответствующего урока, с синхронной защитой от повторного получения.
+  Future<({int crystals, bool claimed})> claimCourseChest(
+    CourseChest chest,
+  ) async {
+    const empty = (crystals: 0, claimed: false);
+    if (_claimingCourseChest) return empty;
+    _claimingCourseChest = true;
+    try {
+      if (_loadStarted && !_ready.isCompleted) {
+        await ready;
+      }
+      if (!_guardWriteAllowed()) return empty;
+      if (chest.milestoneIndex < 1) return empty;
+      if (chest.id != buildCourseChestId(chest.courseId, chest.milestoneIndex)) {
+        return empty;
+      }
+      final expectedReward = courseChestRewardForMilestone(chest.milestoneIndex);
+      if (chest.rewardCrystals != expectedReward) return empty;
+      if (state.claimedCourseChestIds.contains(chest.id)) return empty;
+      if (!state.completedLessonIds.contains(chest.lessonId)) return empty;
+
+      state = state.copyWith(
+        crystals: state.crystals + expectedReward,
+        claimedCourseChestIds: {...state.claimedCourseChestIds, chest.id},
+      );
+      await saveAll();
+      unawaited(
+        BackendService.claimCourseChest(
+          courseId: chest.courseId,
+          milestoneIndex: chest.milestoneIndex,
+        ),
+      );
+      unawaited(
+        AnalyticsService.logChestOpened(
+          chestType: 'course_${chest.rarity.name}',
+        ),
+      );
+      return (crystals: expectedReward, claimed: true);
+    } finally {
+      _claimingCourseChest = false;
     }
   }
 

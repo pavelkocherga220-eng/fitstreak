@@ -70,6 +70,7 @@ class StreakState {
   final int highestLeagueDivision;
   final int leaguePodiums;
   final int morningEveningWorkoutsCount;
+  final Set<String> claimedCourseChestIds;
 
   const StreakState({
     this.streakCount = 0,
@@ -133,6 +134,7 @@ class StreakState {
     this.highestLeagueDivision = 0,
     this.leaguePodiums = 0,
     this.morningEveningWorkoutsCount = 0,
+    this.claimedCourseChestIds = const {},
   });
 
   bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
@@ -248,6 +250,7 @@ class StreakState {
     int? highestLeagueDivision,
     int? leaguePodiums,
     int? morningEveningWorkoutsCount,
+    Set<String>? claimedCourseChestIds,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -338,6 +341,8 @@ class StreakState {
       leaguePodiums: leaguePodiums ?? this.leaguePodiums,
       morningEveningWorkoutsCount:
           morningEveningWorkoutsCount ?? this.morningEveningWorkoutsCount,
+      claimedCourseChestIds:
+          claimedCourseChestIds ?? this.claimedCourseChestIds,
     );
   }
 
@@ -417,6 +422,8 @@ class StreakState {
         if (leaguePodiums > 0) 'league_podiums': leaguePodiums,
         if (morningEveningWorkoutsCount > 0)
           'morning_evening_workouts_count': morningEveningWorkoutsCount,
+        if (claimedCourseChestIds.isNotEmpty)
+          'claimed_course_chest_ids': claimedCourseChestIds.toList(),
       };
 
   static List<T> _parseItems<T>(
@@ -636,6 +643,8 @@ class StreakState {
           (_asInt(data['league_podiums']) ?? 0).clamp(0, 10000),
       morningEveningWorkoutsCount:
           (_asInt(data['morning_evening_workouts_count']) ?? 0).clamp(0, 100000),
+      claimedCourseChestIds:
+          _parseStringSet(data['claimed_course_chest_ids']),
     );
   }
 

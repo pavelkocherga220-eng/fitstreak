@@ -232,6 +232,15 @@ class BackendService {
         'tier': tier,
       });
 
+  static Future<JsonMap?> claimCourseChest({
+    required String courseId,
+    required int milestoneIndex,
+  }) =>
+      _call('claimCourseChest', {
+        'courseId': courseId,
+        'milestoneIndex': milestoneIndex,
+      });
+
   static Future<JsonMap?> purchaseShopItem({
     required String itemId,
   }) =>

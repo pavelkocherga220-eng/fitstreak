@@ -8,6 +8,7 @@ import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
@@ -18,6 +19,7 @@ import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/course_chest_node.dart';
 import '../widgets/crystal_shop_pill.dart';
 import '../widgets/mascot_companion.dart';
 import '../widgets/storage_failure_banner.dart';
@@ -434,6 +436,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                 _WindingWorkoutMapCard(
                   course: course,
                   completedLessonIds: state.completedLessonIds,
+                  claimedCourseChestIds: state.claimedCourseChestIds,
                   nextLesson: nextLesson,
                   isPro: isPro,
                   onOpenProgram: () => _showCourseProgramSheet(
@@ -444,6 +447,15 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                     nextLesson,
                     isPro,
                   ),
+                  onTapChest: (chest, isUnlocked, isClaimed) {
+                    handleCourseChestTap(
+                      context,
+                      ref,
+                      chest,
+                      isUnlocked: isUnlocked,
+                      isClaimed: isClaimed,
+                    );
+                  },
                   onTapLesson: (lesson, isUnlocked, requiresPro) {
                     if (requiresPro) {
                       _openLessonPreview(

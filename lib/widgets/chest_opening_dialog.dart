@@ -480,18 +480,20 @@ class _ChestOpeningOverlayState extends State<_ChestOpeningOverlay>
                 ),
               ),
               const SizedBox(height: 22),
-              _StaggeredEntrance(
-                animation: xpPillAnim,
-                child: _GlassRewardPill(
-                  icon: Icons.bolt_rounded,
-                  glowColor: AppColors.primary,
-                  accentSecondary: AppColors.warning,
-                  targetValue: widget.xpReward,
-                  valueSuffix: ' XP',
-                  subtitle: s.t('Очки опыта', 'Experience Points'),
+              if (widget.xpReward > 0) ...[
+                _StaggeredEntrance(
+                  animation: xpPillAnim,
+                  child: _GlassRewardPill(
+                    icon: Icons.bolt_rounded,
+                    glowColor: AppColors.primary,
+                    accentSecondary: AppColors.warning,
+                    targetValue: widget.xpReward,
+                    valueSuffix: ' XP',
+                    subtitle: s.t('Очки опыта', 'Experience Points'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
               _StaggeredEntrance(
                 animation: gemsPillAnim,
                 child: _GlassRewardPill(

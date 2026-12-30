@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
@@ -17,6 +18,7 @@ import '../services/paywall_helper.dart';
 import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/course_chest_node.dart';
 import '../widgets/tactile_button.dart';
 import 'lesson_preview_screen.dart';
 
@@ -198,7 +200,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
           ),
           const SizedBox(height: 14),
 
-          for (var i = 0; i < course.lessons.length; i++)
+          for (var i = 0; i < course.lessons.length; i++) ...[
             _buildLessonTimelineRow(
               context: context,
               s: s,
@@ -209,6 +211,17 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
               nextLesson: nextLesson,
               isProUser: isPro,
             ),
+            if (chestAtLessonIndex(course, i) case final chest?)
+              CourseChestTimelineRow(
+                chest: chest,
+                isUnlocked: chest.isUnlocked(state.completedLessonIds),
+                isClaimed: chest.isClaimed(state.claimedCourseChestIds),
+                isLastInTimeline: i == course.lessons.length - 1,
+                nextIsCompleted: i < course.lessons.length - 1 &&
+                    state.completedLessonIds.contains(course.lessons[i + 1].id),
+                windingShift: math.sin((i + 0.5) * 0.95) * 6.0,
+              ),
+          ],
         ],
       ),
     );
@@ -240,6 +253,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     final isCurrent = nextLesson?.id == lesson.id;
     final proGold = _proGold(context);
     final isLast = index == course.lessons.length - 1;
+    final hasChestAfter = chestAtLessonIndex(course, index) != null;
     final nextIsCompleted =
         !isLast && completedLessonIds.contains(course.lessons[index + 1].id);
     final windingShift = math.sin(index * 0.95) * 8.0;
@@ -264,7 +278,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                     proGold: proGold,
                   ),
                 ),
-                if (!isLast)
+                if (!isLast || hasChestAfter)
                   Expanded(
                     child: Center(
                       child: Container(
@@ -657,12 +671,16 @@ class _CourseDetailHeaderCard extends StatelessWidget {
                           size: 18,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          s.t('Активный курс', 'Active Course'),
-                          style: TextStyle(
-                            color: Color.lerp(c.success, Colors.white, 0.25),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
+                        Flexible(
+                          child: Text(
+                            s.t('Активный курс', 'Active Course'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color.lerp(c.success, Colors.white, 0.25),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ],
