@@ -16,6 +16,7 @@ import '../services/subscription_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chest_opening_dialog.dart';
+import '../widgets/crystal_shop_pill.dart';
 import '../widgets/wager_and_timed_chests_cards.dart';
 
 /// Вкладка «Цели» (FitStreak 2.0):
@@ -241,6 +242,8 @@ class GoalsScreen extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
           ],
+          const Center(child: CrystalShopPill()),
+          const SizedBox(width: 16),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -433,6 +436,9 @@ class GoalsScreen extends ConsumerWidget {
           ],
 
           const SizedBox(height: 18),
+          _buildWeeklyScheduleCard(context, ref, state.plannedWorkouts, now),
+
+          const SizedBox(height: 18),
           StreakWagerCard(
             state: state,
             onStartWager: () => notifier.startWager(),
@@ -446,9 +452,6 @@ class GoalsScreen extends ConsumerWidget {
             now: now,
             onClaimChest: (kind) => _claimTimedChest(context, ref, kind),
           ),
-
-          const SizedBox(height: 18),
-          _buildWeeklyScheduleCard(context, ref, state.plannedWorkouts, now),
         ],
       ),
     );

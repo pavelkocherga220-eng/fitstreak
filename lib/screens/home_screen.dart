@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/achievement.dart';
-import '../models/app_theme.dart';
 import '../models/custom_interval.dart';
 import '../models/exercise.dart';
 import '../models/streak_state.dart';
@@ -48,18 +47,10 @@ String _pluralRu(int count, String one, String few, String many) {
 }
 
 class StreakHomeScreen extends ConsumerStatefulWidget {
-  final AppThemeData currentTheme;
-  final List<AppThemeData> themes;
-  final int selectedThemeIndex;
-  final ValueChanged<int> onThemeChanged;
   final ValueNotifier<int>? pauseSignal;
 
   const StreakHomeScreen({
     super.key,
-    required this.currentTheme,
-    required this.themes,
-    required this.selectedThemeIndex,
-    required this.onThemeChanged,
     this.pauseSignal,
   });
 

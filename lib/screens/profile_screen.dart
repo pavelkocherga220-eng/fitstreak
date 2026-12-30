@@ -26,6 +26,8 @@ import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_skin_picker_sheet.dart';
+import '../widgets/cosmetic_backgrounds.dart';
+import '../widgets/crystal_shop_pill.dart';
 import '../widgets/user_avatar.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
@@ -630,6 +632,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       appBar: AppBar(
         backgroundColor: c.bg,
         title: Text(s.tabProfile),
+        actions: const [
+          Center(child: CrystalShopPill()),
+          SizedBox(width: 16),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: c.border),
@@ -660,6 +666,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               showProBadge: billingEnabled,
               equippedFrameId: state.equippedFrameId,
               equippedBadgeId: state.equippedBadgeId,
+              equippedProfileBgId: state.equippedProfileBgId,
               division: division,
               s: s,
               onTapAvatar: _showAvatarSelector,

@@ -58,6 +58,9 @@ class StreakState {
   final List<String> ownedCosmetics;
   final String? equippedFrameId;
   final String? equippedBadgeId;
+  final String? equippedAccentThemeId;
+  final String? equippedProfileBgId;
+  final String? equippedVictoryBgId;
   final String adRewardsDate;
   final int adRewardsCount;
   final GoalConfig goalConfig;
@@ -66,6 +69,11 @@ class StreakState {
   final StreakWager? activeWager;
   final TimedChest? earlyBirdChest;
   final TimedChest? nightOwlChest;
+  final Map<String, int> claimedAchievementTiers;
+  final int totalQuestsCompleted;
+  final int highestLeagueDivision;
+  final int leaguePodiums;
+  final int morningEveningWorkoutsCount;
 
   const StreakState({
     this.streakCount = 0,
@@ -116,6 +124,9 @@ class StreakState {
     this.ownedCosmetics = const [],
     this.equippedFrameId,
     this.equippedBadgeId,
+    this.equippedAccentThemeId,
+    this.equippedProfileBgId,
+    this.equippedVictoryBgId,
     this.adRewardsDate = '',
     this.adRewardsCount = 0,
     this.goalConfig = const GoalConfig(),
@@ -124,6 +135,11 @@ class StreakState {
     this.activeWager,
     this.earlyBirdChest,
     this.nightOwlChest,
+    this.claimedAchievementTiers = const {},
+    this.totalQuestsCompleted = 0,
+    this.highestLeagueDivision = 0,
+    this.leaguePodiums = 0,
+    this.morningEveningWorkoutsCount = 0,
   });
 
   bool get isWeeklyStreak => goalConfig.streakMode == StreakMode.weekly;
@@ -223,6 +239,12 @@ class StreakState {
     bool clearEquippedFrameId = false,
     String? equippedBadgeId,
     bool clearEquippedBadgeId = false,
+    String? equippedAccentThemeId,
+    bool clearEquippedAccentThemeId = false,
+    String? equippedProfileBgId,
+    bool clearEquippedProfileBgId = false,
+    String? equippedVictoryBgId,
+    bool clearEquippedVictoryBgId = false,
     String? adRewardsDate,
     int? adRewardsCount,
     GoalConfig? goalConfig,
@@ -234,6 +256,11 @@ class StreakState {
     bool clearEarlyBirdChest = false,
     TimedChest? nightOwlChest,
     bool clearNightOwlChest = false,
+    Map<String, int>? claimedAchievementTiers,
+    int? totalQuestsCompleted,
+    int? highestLeagueDivision,
+    int? leaguePodiums,
+    int? morningEveningWorkoutsCount,
   }) {
     return StreakState(
       streakCount: streakCount ?? this.streakCount,
@@ -301,6 +328,15 @@ class StreakState {
       equippedBadgeId: clearEquippedBadgeId
           ? null
           : (equippedBadgeId ?? this.equippedBadgeId),
+      equippedAccentThemeId: clearEquippedAccentThemeId
+          ? null
+          : (equippedAccentThemeId ?? this.equippedAccentThemeId),
+      equippedProfileBgId: clearEquippedProfileBgId
+          ? null
+          : (equippedProfileBgId ?? this.equippedProfileBgId),
+      equippedVictoryBgId: clearEquippedVictoryBgId
+          ? null
+          : (equippedVictoryBgId ?? this.equippedVictoryBgId),
       adRewardsDate: adRewardsDate ?? this.adRewardsDate,
       adRewardsCount: adRewardsCount ?? this.adRewardsCount,
       goalConfig: goalConfig ?? this.goalConfig,
@@ -315,6 +351,14 @@ class StreakState {
       nightOwlChest: clearNightOwlChest
           ? null
           : (nightOwlChest ?? this.nightOwlChest),
+      claimedAchievementTiers:
+          claimedAchievementTiers ?? this.claimedAchievementTiers,
+      totalQuestsCompleted: totalQuestsCompleted ?? this.totalQuestsCompleted,
+      highestLeagueDivision:
+          highestLeagueDivision ?? this.highestLeagueDivision,
+      leaguePodiums: leaguePodiums ?? this.leaguePodiums,
+      morningEveningWorkoutsCount:
+          morningEveningWorkoutsCount ?? this.morningEveningWorkoutsCount,
     );
   }
 
@@ -357,6 +401,12 @@ class StreakState {
         if (ownedCosmetics.isNotEmpty) 'owned_cosmetics': ownedCosmetics,
         if (equippedFrameId != null) 'equipped_frame_id': equippedFrameId,
         if (equippedBadgeId != null) 'equipped_badge_id': equippedBadgeId,
+        if (equippedAccentThemeId != null)
+          'equipped_accent_theme_id': equippedAccentThemeId,
+        if (equippedProfileBgId != null)
+          'equipped_profile_bg_id': equippedProfileBgId,
+        if (equippedVictoryBgId != null)
+          'equipped_victory_bg_id': equippedVictoryBgId,
         'ad_rewards_date': adRewardsDate,
         'ad_rewards_count': adRewardsCount,
         'goal_config': goalConfig.toJson(),
@@ -383,6 +433,15 @@ class StreakState {
         'unlocked_achievements': unlockedAchievements.toList(),
         'regular_achievements': regularUnlocked.toList(),
         'workout_type_counts': workoutTypeCounts,
+        if (claimedAchievementTiers.isNotEmpty)
+          'claimed_achievement_tiers': claimedAchievementTiers,
+        if (totalQuestsCompleted > 0)
+          'total_quests_completed': totalQuestsCompleted,
+        if (highestLeagueDivision > 0)
+          'highest_league_division': highestLeagueDivision,
+        if (leaguePodiums > 0) 'league_podiums': leaguePodiums,
+        if (morningEveningWorkoutsCount > 0)
+          'morning_evening_workouts_count': morningEveningWorkoutsCount,
       };
 
   static List<T> _parseItems<T>(
@@ -573,6 +632,15 @@ class StreakState {
       equippedBadgeId: data['equipped_badge_id'] is String
           ? data['equipped_badge_id'] as String
           : null,
+      equippedAccentThemeId: data['equipped_accent_theme_id'] is String
+          ? data['equipped_accent_theme_id'] as String
+          : null,
+      equippedProfileBgId: data['equipped_profile_bg_id'] is String
+          ? data['equipped_profile_bg_id'] as String
+          : null,
+      equippedVictoryBgId: data['equipped_victory_bg_id'] is String
+          ? data['equipped_victory_bg_id'] as String
+          : null,
       adRewardsDate: data['ad_rewards_date'] is String
           ? data['ad_rewards_date'] as String
           : '',
@@ -592,7 +660,32 @@ class StreakState {
         data['night_owl_chest'],
         expectedKind: TimedChestKind.nightOwl,
       ),
+      claimedAchievementTiers:
+          _parseClaimedAchievementTiers(data['claimed_achievement_tiers']),
+      totalQuestsCompleted:
+          (_asInt(data['total_quests_completed']) ?? 0).clamp(0, 1000000),
+      highestLeagueDivision:
+          (_asInt(data['highest_league_division']) ?? 0).clamp(0, 4),
+      leaguePodiums:
+          (_asInt(data['league_podiums']) ?? 0).clamp(0, 10000),
+      morningEveningWorkoutsCount:
+          (_asInt(data['morning_evening_workouts_count']) ?? 0).clamp(0, 100000),
     );
+  }
+
+  static Map<String, int> _parseClaimedAchievementTiers(dynamic raw) {
+    if (raw is! Map) return const {};
+    final out = <String, int>{};
+    for (final entry in raw.entries) {
+      if (entry.key == null) continue;
+      final val = entry.value is num
+          ? (entry.value as num).toInt()
+          : int.tryParse(entry.value?.toString() ?? '');
+      if (val != null && val > 0) {
+        out[entry.key.toString()] = val.clamp(0, 5);
+      }
+    }
+    return out;
   }
 
   static List<WorkoutEffort> _parseEfforts(dynamic raw) {

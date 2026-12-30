@@ -21,6 +21,9 @@ import {
   claimTimedChestBoost,
   evaluateStartWager,
   resolveTimedChestWindow,
+  ACHIEVEMENT_TIER_REWARDS,
+  ACHIEVEMENT_TRACKS,
+  validateAchievementTierClaim,
   validateGoalClaim,
   validateQuestClaim,
   verifyWebhookBearer,
@@ -398,12 +401,104 @@ test("buildRuStoreVerificationUrl uses public-api-m.rustore.ru host for v4 and l
   );
 });
 
-test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006", () => {
+test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006 & ADR 0013 Wave 1", () => {
   assert.equal(SHOP_PRICES.freeze, 250);
   assert.equal(SHOP_PRICES.xp_boost, 150);
+  // v2.0 preserved IDs/prices
   assert.equal(SHOP_PRICES.frame_ember, 600);
   assert.equal(SHOP_PRICES.frame_aurora, 1200);
   assert.equal(SHOP_PRICES.badge_iron_will, 1800);
+  // Wave 1 frames
+  assert.equal(SHOP_PRICES.frame_cobalt, 500);
+  assert.equal(SHOP_PRICES.frame_solar_flare, 2200);
+  // Wave 1 titles
+  assert.equal(SHOP_PRICES.badge_first_spark, 150);
+  assert.equal(SHOP_PRICES.badge_momentum, 300);
+  assert.equal(SHOP_PRICES.badge_legend, 2400);
+  // Wave 1 accent themes (free coral and Pro gold_champion are NOT purchasable)
+  assert.equal(SHOP_PRICES.coral, undefined);
+  assert.equal(SHOP_PRICES.gold_champion, undefined);
+  assert.equal(SHOP_PRICES.emerald, 500);
+  assert.equal(SHOP_PRICES.neon_indigo, 650);
+  assert.equal(SHOP_PRICES.ultraviolet, 750);
+  assert.equal(SHOP_PRICES.arctic_ice, 850);
+  // Wave 1 profile backgrounds (150-350)
+  assert.equal(SHOP_PRICES.profile_bg_graphite, 200);
+  assert.equal(SHOP_PRICES.profile_bg_ember, 280);
+  assert.equal(SHOP_PRICES.profile_bg_ocean, 350);
+  // Wave 1 victory backgrounds (500-1000)
+  assert.equal(SHOP_PRICES.victory_bg_neon_grid, 550);
+  assert.equal(SHOP_PRICES.victory_bg_aurora_veil, 800);
+  assert.equal(SHOP_PRICES.victory_bg_gold_horizon, 950);
+});
+
+test("ACHIEVEMENT_TRACKS & validateAchievementTierClaim enforce 7x5 tiers and 10/20/35/50/80 once-only rewards", () => {
+  assert.deepEqual([...ACHIEVEMENT_TIER_REWARDS], [10, 20, 35, 50, 80]);
+  assert.deepEqual(Object.keys(ACHIEVEMENT_TRACKS), [
+    "streak",
+    "total_xp",
+    "workouts",
+    "quests",
+    "league",
+    "time_of_day",
+    "lessons",
+  ]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.streak], [3, 7, 14, 30, 60]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.total_xp], [500, 2000, 5000, 15000, 30000]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.workouts], [1, 10, 25, 50, 100]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.quests], [3, 15, 35, 75, 150]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.league], [1, 2, 3, 4, 5]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.time_of_day], [3, 10, 25, 50, 100]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.lessons], [1, 5, 15, 30, 60]);
+
+  const ok1 = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 1,
+    progressValue: 7,
+    claimedAchievementTiers: {},
+  });
+  assert.deepEqual(ok1, {
+    ok: true,
+    trackId: "streak",
+    tier: 1,
+    rewardCrystals: 10,
+  });
+
+  const dup1 = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 1,
+    progressValue: 7,
+    claimedAchievementTiers: { streak: 1 },
+  });
+  assert.equal(dup1.ok, false);
+  if (!dup1.ok) assert.equal(dup1.code, "already-exists");
+
+  const skipTier = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 3,
+    progressValue: 30,
+    claimedAchievementTiers: { streak: 1 },
+  });
+  assert.equal(skipTier.ok, false);
+  if (!skipTier.ok) assert.equal(skipTier.code, "failed-precondition");
+
+  const notReached = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 2,
+    progressValue: 5,
+    claimedAchievementTiers: { streak: 1 },
+  });
+  assert.equal(notReached.ok, false);
+  if (!notReached.ok) assert.equal(notReached.code, "failed-precondition");
+
+  const unknown = validateAchievementTierClaim({
+    trackId: "unknown_track",
+    tier: 1,
+    progressValue: 100,
+    claimedAchievementTiers: {},
+  });
+  assert.equal(unknown.ok, false);
+  if (!unknown.ok) assert.equal(unknown.code, "invalid-argument");
 });
 
 test("Streak wager & timed chest constants and rules match client economy", () => {

@@ -223,6 +223,15 @@ class BackendService {
         'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
       });
 
+  static Future<JsonMap?> claimAchievementTier({
+    required String trackId,
+    required int tier,
+  }) =>
+      _call('claimAchievementTier', {
+        'trackId': trackId,
+        'tier': tier,
+      });
+
   static Future<JsonMap?> purchaseShopItem({
     required String itemId,
   }) =>

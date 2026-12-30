@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
 import '../logic/goal_logic.dart' as goal_logic;
 import '../logic/league_engine.dart' as league_engine;
 import '../logic/quest_logic.dart' as quest_logic;
@@ -14,10 +16,12 @@ import '../logic/streak_logic.dart' as logic;
 import '../logic/wager_and_timed_chests_logic.dart' as wager_logic;
 import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
+import '../models/achievement_tier.dart';
 import '../models/cosmetic_item.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
+import '../models/league_division.dart';
 import '../models/streak_state.dart';
 import '../models/streak_wager.dart';
 import '../models/user_profile.dart';
@@ -92,6 +96,7 @@ class StreakNotifier extends Notifier<StreakState> {
   bool _claimingWeeklyGoal = false;
   bool _claimingMonthlyGoal = false;
   bool _claimingMilestone = false;
+  bool _claimingAchievementTier = false;
   bool _settlingLeague = false;
   bool _startingWager = false;
   bool _claimingWager = false;
@@ -130,9 +135,18 @@ class StreakNotifier extends Notifier<StreakState> {
 
   final List<Achievement> achievements = session_logic.defaultAchievements;
 
+  bool _disposed = false;
+
+  List<AchievementTierProgress> get achievementTiers =>
+      achievement_tier_logic.computeAllTrackProgress(state);
+
   @override
   StreakState build() {
-    ref.onDispose(() => _cloudTimer?.cancel());
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _cloudTimer?.cancel();
+    });
     _loadData();
     return const StreakState();
   }
@@ -255,12 +269,24 @@ class StreakNotifier extends Notifier<StreakState> {
         settledAtUtc: clock.now().toUtc(),
       );
 
+      final nextHighestDivision = math.max(
+        state.highestLeagueDivision,
+        math.max(
+          LeagueDivision.fromId(summary.previousDivision).index,
+          LeagueDivision.fromId(summary.newDivision).index,
+        ),
+      );
+      final podiumDelta =
+          (summary.rank <= 3 && summary.weeklyXp > 0) ? 1 : 0;
+
       state = state.copyWith(
         leagueDivision: summary.newDivision,
         crystals: (state.crystals + summary.rewardCrystals).clamp(0, 1000000),
         processedSeasonWeek: pendingWeek,
         lastLeagueSummary: summary,
         clearPendingLeague: true,
+        highestLeagueDivision: nextHighestDivision,
+        leaguePodiums: state.leaguePodiums + podiumDelta,
       );
       await saveAll();
       return summary;
@@ -333,9 +359,16 @@ class StreakNotifier extends Notifier<StreakState> {
         return true;
       }
       final data = Map<String, dynamic>.from(raw);
-      state = StreakState.fromJson(data);
+      final loaded = StreakState.fromJson(data);
+      final migrated = achievement_tier_logic.migrateAchievementState(loaded);
+      final didMigrate = !achievement_tier_logic
+          .hasSameAchievementMigrationState(loaded, migrated);
+      state = migrated;
       _setLoadFailed(false);
       _checkWeekReset();
+      if (didMigrate) {
+        await _saveAllUnlocked(cloud: false);
+      }
       await _processGapIfNeeded(unlockedSave: true);
       await _generateDailyQuests(unlockedSave: true);
       return true;
@@ -360,9 +393,14 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
+    var didMigrateAchievements = false;
     try {
       final data = Map<String, dynamic>.from(raw);
-      state = StreakState.fromJson(data);
+      final loaded = StreakState.fromJson(data);
+      final migrated = achievement_tier_logic.migrateAchievementState(loaded);
+      didMigrateAchievements = !achievement_tier_logic
+          .hasSameAchievementMigrationState(loaded, migrated);
+      state = migrated;
       _setLoadFailed(false);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'StreakNotifier._loadDataImpl');
@@ -372,6 +410,9 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     _checkWeekReset();
+    if (didMigrateAchievements) {
+      await _saveAllUnlocked(cloud: false);
+    }
     await _migrateLegacyEffortsIfNeeded();
     await _processGapIfNeeded(unlockedSave: true);
     await _generateDailyQuests(unlockedSave: true);
@@ -396,7 +437,8 @@ class StreakNotifier extends Notifier<StreakState> {
 
     try {
       final data = Map<String, dynamic>.from(raw);
-      state = StreakState.fromJson(data);
+      final loaded = StreakState.fromJson(data);
+      state = achievement_tier_logic.migrateAchievementState(loaded);
       _checkWeekReset();
       await _processGapIfNeeded();
       await _generateDailyQuests();
@@ -417,7 +459,7 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     await _repo.writeStateWithBackup(state.toJson());
-    if (!cloud) return;
+    if (!cloud || _disposed) return;
     _cloudTimer?.cancel();
     _cloudTimer = Timer(_cloudDelay, _pushToCloud);
   }
@@ -462,7 +504,7 @@ class StreakNotifier extends Notifier<StreakState> {
   );
 
   Future<void> _pushToCloud() async {
-    if (_loadFailed) return;
+    if (_loadFailed || _disposed) return;
     final avatarRecord = ref.read(userAvatarProvider);
     await StreakCloudSync.pushToCloud(
       state: state,
@@ -673,6 +715,8 @@ class StreakNotifier extends Notifier<StreakState> {
     bool persist = true,
   }) {
     if (!_guardSyncWriteAllowed()) return;
+    final prevCompleted =
+        state.dailyQuests.where((q) => q.isCompleted).length;
     final result = quest_logic.evaluateDailyQuests(
       quests: state.dailyQuests,
       sessions: state.sessions,
@@ -681,7 +725,13 @@ class StreakNotifier extends Notifier<StreakState> {
       skippedAnyStep: skippedAnyStep,
     );
     if (result.changed) {
-      state = state.copyWith(dailyQuests: result.quests);
+      final nextCompleted =
+          result.quests.where((q) => q.isCompleted).length;
+      final delta = (nextCompleted - prevCompleted).clamp(0, 10);
+      state = state.copyWith(
+        dailyQuests: result.quests,
+        totalQuestsCompleted: state.totalQuestsCompleted + delta,
+      );
       if (persist) {
         saveAll();
       }
@@ -988,6 +1038,12 @@ class StreakNotifier extends Notifier<StreakState> {
 
       final cosmetic = cosmeticById(itemId);
       if (cosmetic != null) {
+        if (cosmetic.isFreeDefault || cosmetic.isProExclusive) return false;
+        if (cosmetic.wave > 1) return false;
+        if (cosmetic.slot == CosmeticSlot.iconSkin &&
+            !ref.read(storeConfigProvider).iconSkinsSupported) {
+          return false;
+        }
         if (state.ownedCosmetics.contains(cosmetic.id) ||
             state.crystals < cosmetic.price) {
           return false;
@@ -1002,6 +1058,15 @@ class StreakNotifier extends Notifier<StreakState> {
           equippedBadgeId: cosmetic.slot == CosmeticSlot.badge
               ? cosmetic.id
               : state.equippedBadgeId,
+          equippedAccentThemeId: cosmetic.slot == CosmeticSlot.accentTheme
+              ? cosmetic.id
+              : state.equippedAccentThemeId,
+          equippedProfileBgId: cosmetic.slot == CosmeticSlot.profileBackground
+              ? cosmetic.id
+              : state.equippedProfileBgId,
+          equippedVictoryBgId: cosmetic.slot == CosmeticSlot.victoryBackground
+              ? cosmetic.id
+              : state.equippedVictoryBgId,
         );
         await saveAll();
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
@@ -1014,23 +1079,50 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
-  /// Надевает или снимает купленный косметический предмет профиля.
+  /// Надевает или снимает купленный косметический предмет профиля/темы/постера.
   void equipCosmetic(String itemId) {
     if (!_guardSyncWriteAllowed()) return;
     final cosmetic = cosmeticById(itemId);
-    if (cosmetic == null || !state.ownedCosmetics.contains(cosmetic.id)) return;
-    if (cosmetic.slot == CosmeticSlot.frame) {
-      final already = state.equippedFrameId == cosmetic.id;
-      state = state.copyWith(
-        equippedFrameId: already ? null : cosmetic.id,
-        clearEquippedFrameId: already,
-      );
-    } else {
-      final already = state.equippedBadgeId == cosmetic.id;
-      state = state.copyWith(
-        equippedBadgeId: already ? null : cosmetic.id,
-        clearEquippedBadgeId: already,
-      );
+    if (cosmetic == null) return;
+    final unlocked = cosmetic.isFreeDefault ||
+        (cosmetic.isProExclusive && ref.read(hasProAccessProvider)) ||
+        state.ownedCosmetics.contains(cosmetic.id);
+    if (!unlocked) return;
+
+    switch (cosmetic.slot) {
+      case CosmeticSlot.frame:
+        final already = state.equippedFrameId == cosmetic.id;
+        state = state.copyWith(
+          equippedFrameId: already ? null : cosmetic.id,
+          clearEquippedFrameId: already,
+        );
+      case CosmeticSlot.badge:
+        final already = state.equippedBadgeId == cosmetic.id;
+        state = state.copyWith(
+          equippedBadgeId: already ? null : cosmetic.id,
+          clearEquippedBadgeId: already,
+        );
+      case CosmeticSlot.accentTheme:
+        if (cosmetic.isFreeDefault) {
+          state = state.copyWith(clearEquippedAccentThemeId: true);
+        } else {
+          state = state.copyWith(equippedAccentThemeId: cosmetic.id);
+        }
+      case CosmeticSlot.profileBackground:
+        final already = state.equippedProfileBgId == cosmetic.id;
+        state = state.copyWith(
+          equippedProfileBgId: already ? null : cosmetic.id,
+          clearEquippedProfileBgId: already,
+        );
+      case CosmeticSlot.victoryBackground:
+        final already = state.equippedVictoryBgId == cosmetic.id;
+        state = state.copyWith(
+          equippedVictoryBgId: already ? null : cosmetic.id,
+          clearEquippedVictoryBgId: already,
+        );
+      case CosmeticSlot.iconSkin:
+      case CosmeticSlot.mascotLook:
+        return;
     }
     saveAll();
   }
@@ -1522,6 +1614,36 @@ class StreakNotifier extends Notifier<StreakState> {
       );
     } finally {
       _claimingWeeklyGoal = false;
+    }
+  }
+
+  /// Разово выдаёт кристаллы за следующий достигнутый уровень [trackId].
+  /// Защищено синхронным re-entrancy guard и проверкой [_loadFailed].
+  Future<({int crystals, int claimedTier})> claimAchievementTier(
+    String trackId,
+  ) async {
+    const empty = (crystals: 0, claimedTier: 0);
+    if (_claimingAchievementTier) return empty;
+    _claimingAchievementTier = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      final outcome = achievement_tier_logic.claimAchievementTier(
+        state: state,
+        trackId: trackId,
+      );
+      if (outcome.crystals <= 0) return empty;
+      state = outcome.state;
+      await saveAll();
+      unawaited(
+        BackendService.claimAchievementTier(
+          trackId: trackId,
+          tier: outcome.claimedTier,
+        ),
+      );
+      return (crystals: outcome.crystals, claimedTier: outcome.claimedTier);
+    } finally {
+      _claimingAchievementTier = false;
     }
   }
 

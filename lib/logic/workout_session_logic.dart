@@ -7,6 +7,7 @@ import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
+import 'achievement_tier_logic.dart' as tier_logic;
 import 'goal_logic.dart' as goal_logic;
 import 'streak_logic.dart' as logic;
 
@@ -133,6 +134,8 @@ const List<Achievement> defaultAchievements = [
   }
   final nextMaxStreak =
       nextStreak > state.maxStreak ? nextStreak : state.maxStreak;
+  final morningEveningDelta =
+      tier_logic.isMorningOrEveningWorkout(now) ? 1 : 0;
 
   final nextState = state.copyWith(
     streakCount: nextStreak,
@@ -149,6 +152,8 @@ const List<Achievement> defaultAchievements = [
     notes: newNotes,
     todayWorkoutsCount: wasCompletedToday ? state.todayWorkoutsCount + 1 : 1,
     workoutTypeCounts: counts,
+    morningEveningWorkoutsCount:
+        state.morningEveningWorkoutsCount + morningEveningDelta,
   );
 
   return (state: nextState, boostApplied: boostApplied, earnedXp: earnedXp);
@@ -295,6 +300,9 @@ StreakState? applyDeletedSession({
     }
   }
 
+  final morningEveningDelta =
+      tier_logic.isMorningOrEveningWorkout(removed.date) ? 1 : 0;
+
   return state.copyWith(
     sessions: updatedSessions,
     totalWorkoutsCompleted:
@@ -310,5 +318,8 @@ StreakState? applyDeletedSession({
     streakCount: nextStreak,
     lastCompletionDate: nextLastCompletion,
     clearLastCompletionDate: nextLastCompletion == null,
+    morningEveningWorkoutsCount:
+        (state.morningEveningWorkoutsCount - morningEveningDelta)
+            .clamp(0, 100000),
   );
 }
