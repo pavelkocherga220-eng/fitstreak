@@ -17,6 +17,20 @@ export const SHOP_PRICES: Record<string, number> = {
   badge_iron_will: 1800,
 };
 
+export const ACHIEVEMENT_TIER_REWARDS = [10, 20, 35, 50, 80] as const;
+
+export const ACHIEVEMENT_TRACKS = {
+  streak: [3, 7, 14, 30, 60],
+  total_xp: [500, 2000, 5000, 15000, 30000],
+  workouts: [1, 10, 25, 50, 100],
+  quests: [3, 15, 35, 75, 150],
+  league: [1, 2, 3, 4, 5],
+  time_of_day: [3, 10, 25, 50, 100],
+  lessons: [1, 5, 15, 30, 60],
+} as const;
+
+export type AchievementTrackId = keyof typeof ACHIEVEMENT_TRACKS;
+
 export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {
   3: { xp: 50, crystals: 10 },
   7: { xp: 100, crystals: 20 },
@@ -498,6 +512,51 @@ export function validateGoalClaim(params: {
   }
 
   return { ok: true, claimToken, rewardXp, rewardCrystals };
+}
+
+export function validateAchievementTierClaim(params: {
+  trackId: string;
+  tier: number;
+  progressValue: number;
+  claimedAchievementTiers: Record<string, number>;
+}):
+  | { ok: true; trackId: AchievementTrackId; tier: number; rewardCrystals: number }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  if (!Object.prototype.hasOwnProperty.call(ACHIEVEMENT_TRACKS, params.trackId)) {
+    return { ok: false, code: "invalid-argument", message: "Неизвестная линейка достижений." };
+  }
+  const trackId = params.trackId as AchievementTrackId;
+  const tier = Math.floor(params.tier);
+  if (!Number.isFinite(params.tier) || tier !== params.tier || tier < 1 || tier > 5) {
+    return { ok: false, code: "invalid-argument", message: "Некорректный уровень достижения." };
+  }
+
+  const maxClaimed = Math.max(
+    0,
+    Math.min(5, Math.floor(params.claimedAchievementTiers[trackId] ?? 0))
+  );
+  if (tier <= maxClaimed) {
+    return { ok: false, code: "already-exists", message: "Награда за этот уровень уже получена." };
+  }
+  if (tier !== maxClaimed + 1) {
+    return { ok: false, code: "failed-precondition", message: "Сначала заберите предыдущий уровень." };
+  }
+
+  const threshold = ACHIEVEMENT_TRACKS[trackId][tier - 1];
+  if (params.progressValue < threshold) {
+    return { ok: false, code: "failed-precondition", message: "Уровень достижения ещё не выполнен." };
+  }
+
+  return {
+    ok: true,
+    trackId,
+    tier,
+    rewardCrystals: ACHIEVEMENT_TIER_REWARDS[tier - 1],
+  };
 }
 
 export interface LeagueMemberInput {

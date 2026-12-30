@@ -13,6 +13,9 @@ import {
   resolveRevenueCatProChange,
   rollServerChestRarity,
   SHOP_PRICES,
+  ACHIEVEMENT_TIER_REWARDS,
+  ACHIEVEMENT_TRACKS,
+  validateAchievementTierClaim,
   validateGoalClaim,
   validateQuestClaim,
   verifyWebhookBearer,
@@ -396,4 +399,73 @@ test("SHOP_PRICES includes permanent crystal cosmetics matching ADR 0006", () =>
   assert.equal(SHOP_PRICES.frame_ember, 600);
   assert.equal(SHOP_PRICES.frame_aurora, 1200);
   assert.equal(SHOP_PRICES.badge_iron_will, 1800);
+});
+
+test("ACHIEVEMENT_TRACKS & validateAchievementTierClaim enforce 7x5 tiers and 10/20/35/50/80 once-only rewards", () => {
+  assert.deepEqual([...ACHIEVEMENT_TIER_REWARDS], [10, 20, 35, 50, 80]);
+  assert.deepEqual(Object.keys(ACHIEVEMENT_TRACKS), [
+    "streak",
+    "total_xp",
+    "workouts",
+    "quests",
+    "league",
+    "time_of_day",
+    "lessons",
+  ]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.streak], [3, 7, 14, 30, 60]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.total_xp], [500, 2000, 5000, 15000, 30000]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.workouts], [1, 10, 25, 50, 100]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.quests], [3, 15, 35, 75, 150]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.league], [1, 2, 3, 4, 5]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.time_of_day], [3, 10, 25, 50, 100]);
+  assert.deepEqual([...ACHIEVEMENT_TRACKS.lessons], [1, 5, 15, 30, 60]);
+
+  const ok1 = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 1,
+    progressValue: 7,
+    claimedAchievementTiers: {},
+  });
+  assert.deepEqual(ok1, {
+    ok: true,
+    trackId: "streak",
+    tier: 1,
+    rewardCrystals: 10,
+  });
+
+  const dup1 = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 1,
+    progressValue: 7,
+    claimedAchievementTiers: { streak: 1 },
+  });
+  assert.equal(dup1.ok, false);
+  if (!dup1.ok) assert.equal(dup1.code, "already-exists");
+
+  const skipTier = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 3,
+    progressValue: 30,
+    claimedAchievementTiers: { streak: 1 },
+  });
+  assert.equal(skipTier.ok, false);
+  if (!skipTier.ok) assert.equal(skipTier.code, "failed-precondition");
+
+  const notReached = validateAchievementTierClaim({
+    trackId: "streak",
+    tier: 2,
+    progressValue: 5,
+    claimedAchievementTiers: { streak: 1 },
+  });
+  assert.equal(notReached.ok, false);
+  if (!notReached.ok) assert.equal(notReached.code, "failed-precondition");
+
+  const unknown = validateAchievementTierClaim({
+    trackId: "unknown_track",
+    tier: 1,
+    progressValue: 100,
+    claimedAchievementTiers: {},
+  });
+  assert.equal(unknown.ok, false);
+  if (!unknown.ok) assert.equal(unknown.code, "invalid-argument");
 });
