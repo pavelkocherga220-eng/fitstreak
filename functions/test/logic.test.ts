@@ -23,7 +23,13 @@ import {
   resolveTimedChestWindow,
   ACHIEVEMENT_TIER_REWARDS,
   ACHIEVEMENT_TRACKS,
+  buildCourseChestId,
+  COURSE_CHEST_INTERVAL,
+  COURSE_CHEST_LESSONS,
+  COURSE_CHEST_REWARDS,
+  courseChestRewardForMilestone,
   validateAchievementTierClaim,
+  validateCourseChestClaim,
   validateGoalClaim,
   validateQuestClaim,
   verifyWebhookBearer,
@@ -499,6 +505,79 @@ test("ACHIEVEMENT_TRACKS & validateAchievementTierClaim enforce 7x5 tiers and 10
   });
   assert.equal(unknown.ok, false);
   if (!unknown.ok) assert.equal(unknown.code, "invalid-argument");
+});
+
+test("COURSE_CHEST_LESSONS & validateCourseChestClaim enforce deterministic 5-lesson milestones and 15/20/25 once-only rewards", () => {
+  assert.equal(COURSE_CHEST_INTERVAL, 5);
+  assert.deepEqual([...COURSE_CHEST_REWARDS], [15, 20, 25]);
+  assert.equal(buildCourseChestId("starter_habit", 1), "course_starter_habit_chest_1");
+  assert.equal(courseChestRewardForMilestone(1), 15);
+  assert.equal(courseChestRewardForMilestone(2), 20);
+  assert.equal(courseChestRewardForMilestone(3), 25);
+  assert.equal(courseChestRewardForMilestone(4), 15);
+
+  assert.deepEqual([...COURSE_CHEST_LESSONS.starter_habit], [
+    "starter_d5",
+    "starter_d10",
+  ]);
+  assert.deepEqual([...COURSE_CHEST_LESSONS.personal_back_base], [
+    "pback_w1_d5",
+    "pback_w2_d4",
+    "pback_w3_d3",
+    "pback_w4_d2",
+  ]);
+  assert.equal(COURSE_CHEST_LESSONS.get_in_shape.length, 12);
+
+  const ok = validateCourseChestClaim({
+    courseId: "personal_back_base",
+    milestoneIndex: 2,
+    completedLessonIds: ["pback_w2_d4"],
+    claimedCourseChestIds: [],
+  });
+  assert.deepEqual(ok, {
+    ok: true,
+    chestId: "course_personal_back_base_chest_2",
+    courseId: "personal_back_base",
+    milestoneIndex: 2,
+    requiredLessonId: "pback_w2_d4",
+    rewardCrystals: 20,
+  });
+
+  const locked = validateCourseChestClaim({
+    courseId: "starter_habit",
+    milestoneIndex: 1,
+    completedLessonIds: ["starter_d4"],
+    claimedCourseChestIds: [],
+  });
+  assert.equal(locked.ok, false);
+  if (!locked.ok) assert.equal(locked.code, "failed-precondition");
+
+  const dup = validateCourseChestClaim({
+    courseId: "starter_habit",
+    milestoneIndex: 1,
+    completedLessonIds: ["starter_d5"],
+    claimedCourseChestIds: ["course_starter_habit_chest_1"],
+  });
+  assert.equal(dup.ok, false);
+  if (!dup.ok) assert.equal(dup.code, "already-exists");
+
+  const invalidCourse = validateCourseChestClaim({
+    courseId: "unknown_course",
+    milestoneIndex: 1,
+    completedLessonIds: ["starter_d5"],
+    claimedCourseChestIds: [],
+  });
+  assert.equal(invalidCourse.ok, false);
+  if (!invalidCourse.ok) assert.equal(invalidCourse.code, "invalid-argument");
+
+  const invalidMilestone = validateCourseChestClaim({
+    courseId: "starter_habit",
+    milestoneIndex: 3,
+    completedLessonIds: ["starter_d5", "starter_d10"],
+    claimedCourseChestIds: [],
+  });
+  assert.equal(invalidMilestone.ok, false);
+  if (!invalidMilestone.ok) assert.equal(invalidMilestone.code, "invalid-argument");
 });
 
 test("Streak wager & timed chest constants and rules match client economy", () => {

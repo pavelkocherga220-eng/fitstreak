@@ -1,17 +1,27 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../logic/wager_and_timed_chests_logic.dart';
 import '../models/cosmetic_item.dart';
+import '../models/course_chest.dart';
+import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../screens/shop_screen.dart';
 import '../theme/app_theme.dart';
 
 /// Провайдер-хук для дополнительных готовых к получению сундуков
-/// (например, сундуки утра/вечера #48 или сундуки на карте курса #52).
-final extraUnclaimedChestProvider = Provider<bool>((ref) => false);
+/// (сундуки утра/вечера #48 и сундуки на карте курса #52).
+final extraUnclaimedChestProvider = Provider<bool>((ref) {
+  final state = ref.watch(streakProvider);
+  if (hasOpenTimedChest(state, clock.now())) return true;
+  final catalog = ref.watch(courseCatalogProvider).valueOrNull;
+  if (catalog == null) return false;
+  return hasUnclaimedCourseChest(catalog, state);
+});
 
 /// Показывает ли точка-индикатор на кристальном пилле, что можно купить
 /// новый предмет в текущей витрине ИЛИ ждёт доступный сундук.

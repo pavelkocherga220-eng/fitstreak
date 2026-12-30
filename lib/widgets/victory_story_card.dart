@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart';
 import '../models/workout_effort.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
@@ -41,6 +42,7 @@ class VictoryStoryCard extends StatelessWidget {
   final Set<MuscleRegion> activeRegions;
   final String? backgroundAssetPath;
   final String? victoryBgId;
+  final String? frameId;
 
   const VictoryStoryCard({
     super.key,
@@ -55,6 +57,7 @@ class VictoryStoryCard extends StatelessWidget {
     this.activeRegions = const {},
     this.backgroundAssetPath,
     this.victoryBgId,
+    this.frameId,
   });
 
   static const Set<int> milestoneBadges = {3, 7, 14, 30, 60, 100};
@@ -86,8 +89,11 @@ class VictoryStoryCard extends StatelessWidget {
     const primary = AppColors.primary;
     final hasBg = backgroundAssetPath != null;
     final hasCustomBg = !hasBg && victoryBgId != null && victoryBgId!.isNotEmpty;
+    final frameItem = cosmeticById(frameId);
+    final hasFrame =
+        frameItem != null && frameItem.slot == CosmeticSlot.frame;
 
-    return Container(
+    final card = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: const Color(0xFF0E1015),
@@ -332,6 +338,29 @@ class VictoryStoryCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    if (!hasFrame) return card;
+
+    return Container(
+      key: Key('victory_frame_border_${frameItem.id}'),
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26.5),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: frameItem.gradientColors,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: frameItem.gradientColors.first.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: card,
     );
   }
 }
@@ -763,6 +792,9 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
                   backgroundAssetPath: _bgPath,
                   victoryBgId: ref.watch(
                     streakProvider.select((st) => st.equippedVictoryBgId),
+                  ),
+                  frameId: ref.watch(
+                    streakProvider.select((st) => st.equippedFrameId),
                   ),
                 ),
               ),

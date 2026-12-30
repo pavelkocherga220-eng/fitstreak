@@ -168,6 +168,8 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
       }
 
       final beforeState = ref.read(streakProvider);
+      final beforeCompletedQuests =
+          beforeState.dailyQuests.where((q) => q.isCompleted).length;
       final workoutType = beforeState.selectedWorkoutType;
       final savedTitle = (_activeTitle != null && _activeTitle!.isNotEmpty)
           ? _activeTitle!
@@ -175,7 +177,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
       final savedLaps = _activeLaps.clamp(1, 20);
       final savedExerciseIds = List<String>.from(_activeExerciseIds);
 
-      // Save BEFORE showing VictoryScreenBody (unified with WorkoutPlayerScreen).
+      // Save BEFORE showing VictoryRitualOverlay / VictoryScreenBody (unified with WorkoutPlayerScreen).
       final result = await ref
           .read(streakProvider.notifier)
           .finishWorkout(
@@ -192,6 +194,13 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
       final savedSession = afterState.sessions.isNotEmpty
           ? afterState.sessions.last
           : null;
+      final afterCompletedQuests =
+          afterState.dailyQuests.where((q) => q.isCompleted).length;
+      final completedQuestsDelta =
+          (afterCompletedQuests - beforeCompletedQuests).clamp(0, 10);
+      final readyChestsCount = afterState.dailyQuests
+          .where((q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null)
+          .length;
 
       await Navigator.push<bool>(
         context,
@@ -206,6 +215,11 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
             laps: savedLaps,
             leveledUp: result.leveledUp,
             currentLevel: ref.read(streakProvider.notifier).level,
+            showVictoryRitual: true,
+            previousStreakCount: beforeState.streakCount,
+            boostApplied: result.boostApplied,
+            completedQuestsCount: completedQuestsDelta,
+            readyChestsCount: readyChestsCount,
           ),
         ),
       );

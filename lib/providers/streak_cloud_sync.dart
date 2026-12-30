@@ -49,6 +49,7 @@ class StreakCloudSync {
     'early_bird_chest',
     'night_owl_chest',
     'claimed_achievement_tiers',
+    'claimed_course_chest_ids',
   };
 
   static const Set<String> _validDivisions = {
@@ -381,6 +382,10 @@ class StreakCloudSync {
               completedLessonIds: {
                 ...cloudState.completedLessonIds,
                 ...current.completedLessonIds,
+              },
+              claimedCourseChestIds: {
+                ...cloudState.claimedCourseChestIds,
+                ...current.claimedCourseChestIds,
               },
               claimedAchievementTiers: mergedClaimedTiers,
               totalQuestsCompleted: math.max(

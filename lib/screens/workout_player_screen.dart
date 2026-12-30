@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../l10n/app_strings.dart';
 import '../logic/mascot_phrases.dart';
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
@@ -25,6 +26,7 @@ import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
+import '../widgets/victory_ritual_overlay.dart';
 import '../widgets/victory_story_card.dart';
 import '../widgets/workout_encouragement_overlay.dart';
 
@@ -91,6 +93,12 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   int _earnedXp = 0;
   bool _leveledUp = false;
+  bool _ritualDone = false;
+  int _previousStreak = 0;
+  bool _boostApplied = false;
+  int _ritualCompletedQuests = 0;
+  int _ritualReadyChests = 0;
+  int? _unlockedCourseChestCrystals;
   bool _skippedAnyStep = false;
   int _skippedWorkSteps = 0;
 
@@ -737,6 +745,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         .toSet()
         .toList();
     final notifier = ref.read(streakProvider.notifier);
+    final beforeState = ref.read(streakProvider);
+    final beforeCompletedQuests =
+        beforeState.dailyQuests.where((q) => q.isCompleted).length;
     final result = await notifier.finishWorkout(
       seconds,
       AppStrings.of(context)
@@ -759,15 +770,39 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       skippedAny: _skippedAnyStep,
     );
 
+    final afterState = ref.read(streakProvider);
+    final afterCompletedQuests =
+        afterState.dailyQuests.where((q) => q.isCompleted).length;
+    final completedQuestsDelta =
+        (afterCompletedQuests - beforeCompletedQuests).clamp(0, 10);
+    final readyChestsCount = afterState.dailyQuests
+        .where((q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null)
+        .length;
+    int? unlockedCourseChestCrystals;
+    if (isValidLessonCompletion && course != null) {
+      for (final chest in chestsForCourse(course)) {
+        if (chest.lessonId == widget.lesson.id &&
+            !afterState.claimedCourseChestIds.contains(chest.id)) {
+          unlockedCourseChestCrystals = chest.rewardCrystals;
+          break;
+        }
+      }
+    }
+
     final clampedSeconds = seconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
     final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
     if (!mounted) return;
     setState(() {
       _isCompleted = true;
+      _ritualDone = false;
+      _previousStreak = beforeState.streakCount;
+      _boostApplied = result.boostApplied;
+      _ritualCompletedQuests = completedQuestsDelta;
+      _ritualReadyChests = readyChestsCount;
+      _unlockedCourseChestCrystals = unlockedCourseChestCrystals;
       _earnedXp = result.boostApplied ? baseXp * 2 : baseXp;
       _leveledUp = result.leveledUp;
     });
-    await _openPendingChests();
   }
 
   Future<void> _openPendingChests() async {
@@ -842,6 +877,26 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   Widget build(BuildContext context) {
     if (_isCompleted) {
+      if (!_ritualDone) {
+        final state = ref.watch(streakProvider);
+        return VictoryRitualOverlay(
+          previousStreak: _previousStreak,
+          streakCount: state.streakCount,
+          isWeeklyStreak: state.isWeeklyStreak,
+          earnedXp: _earnedXp,
+          boostApplied: _boostApplied,
+          completedQuestsCount: _ritualCompletedQuests,
+          readyChestsCount: _ritualReadyChests,
+          unlockedCourseChestCrystals: _unlockedCourseChestCrystals,
+          leveledUp: _leveledUp,
+          currentLevel: ref.read(streakProvider.notifier).level,
+          onCompleted: () {
+            if (!mounted) return;
+            setState(() => _ritualDone = true);
+            unawaited(_openPendingChests());
+          },
+        );
+      }
       return _buildSummaryScreen();
     }
 
