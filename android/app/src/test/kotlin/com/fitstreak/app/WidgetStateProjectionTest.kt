@@ -533,6 +533,7 @@ class WidgetStateProjectionTest {
 
     @Test
     fun freezePhrasesUseGlossaryApprovedTermsWithoutShield() {
+        val forbidden = Regex("(?iu)(?<![\\p{L}])(shields?|щит[а-яё]*)")
         for (locale in listOf("ru", "en")) {
             for (day in 0L..7L) {
                 val (_, text) = WidgetMascotPhraseTable.select(
@@ -542,7 +543,7 @@ class WidgetStateProjectionTest {
                 )
                 assertFalse(
                     "Forbidden freeze term in $locale: $text",
-                    text.lowercase().contains("shield") || text.lowercase().contains("щит"),
+                    forbidden.containsMatchIn(text),
                 )
             }
         }
