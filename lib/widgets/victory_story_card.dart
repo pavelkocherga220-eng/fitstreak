@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart';
 import '../models/workout_effort.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
@@ -21,6 +22,7 @@ import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import 'cosmetic_backgrounds.dart';
 import 'mascot_companion.dart';
 import 'muscle_map_widget.dart';
 
@@ -39,6 +41,9 @@ class VictoryStoryCard extends StatelessWidget {
   final String thirdLabel;
   final Set<MuscleRegion> activeRegions;
   final String? backgroundAssetPath;
+  final String? victoryBgId;
+  final String? frameId;
+  final String? mascotLookId;
 
   const VictoryStoryCard({
     super.key,
@@ -52,6 +57,9 @@ class VictoryStoryCard extends StatelessWidget {
     required this.thirdLabel,
     this.activeRegions = const {},
     this.backgroundAssetPath,
+    this.victoryBgId,
+    this.frameId,
+    this.mascotLookId,
   });
 
   static const Set<int> milestoneBadges = {3, 7, 14, 30, 60, 100};
@@ -80,10 +88,14 @@ class VictoryStoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    const primary = AppColors.primary;
-    final hasBg = backgroundAssetPath != null;
+    final primary = context.appColors.primary;
+    final hasCustomBg = victoryBgId != null && victoryBgId!.isNotEmpty;
+    final hasMilestoneBg = !hasCustomBg && backgroundAssetPath != null;
+    final frameItem = cosmeticById(frameId);
+    final hasFrame =
+        frameItem != null && frameItem.slot == CosmeticSlot.frame;
 
-    return Container(
+    final card = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: const Color(0xFF0E1015),
@@ -102,21 +114,27 @@ class VictoryStoryCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // 1. Фон: реальная картинка из assets/victory/ или объёмный прожектор с искрами
+          // 1. Фон: выбранный фон из Гардероба имеет приоритет над авто-фоном вехи,
+          // иначе реальная картинка из assets/victory/ или объёмный прожектор
           Positioned.fill(
-            child: hasBg
-                ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
-                : CustomPaint(painter: _CinematicSpotlightPainter()),
+            child: hasCustomBg
+                ? VictoryBackgroundLayer(bgId: victoryBgId!)
+                : (hasMilestoneBg
+                    ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
+                    : CustomPaint(
+                        painter: _CinematicSpotlightPainter(primary: primary),
+                      )),
           ),
 
-          const Positioned(
+          Positioned(
             right: 8,
             top: 36,
             child: MascotCompanion(
               pose: 'bear_victory',
+              lookId: mascotLookId,
               size: 152,
               animate: false,
-              fallback: SizedBox.shrink(),
+              fallback: const SizedBox.shrink(),
             ),
           ),
 
@@ -129,8 +147,8 @@ class VictoryStoryCard extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   stops: const [0.0, 0.45, 0.78, 1.0],
                   colors: [
-                    Colors.black.withValues(alpha: hasBg ? 0.25 : 0.05),
-                    Colors.black.withValues(alpha: hasBg ? 0.35 : 0.15),
+                    Colors.black.withValues(alpha: hasMilestoneBg ? 0.25 : 0.05),
+                    Colors.black.withValues(alpha: hasMilestoneBg ? 0.35 : 0.15),
                     const Color(0xFF0C0E13).withValues(alpha: 0.90),
                     const Color(0xFF0A0C10),
                   ],
@@ -228,7 +246,7 @@ class VictoryStoryCard extends StatelessWidget {
                 // Статус серии + название тренировки
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.local_fire_department_rounded,
                       color: primary,
                       size: 14,
@@ -239,7 +257,7 @@ class VictoryStoryCard extends StatelessWidget {
                         s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: primary,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -327,13 +345,41 @@ class VictoryStoryCard extends StatelessWidget {
         ],
       ),
     );
+
+    if (!hasFrame) return card;
+
+    return Container(
+      key: Key('victory_frame_border_${frameItem.id}'),
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26.5),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: frameItem.gradientColors,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: frameItem.gradientColors.first.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: card,
+    );
   }
 }
 
 class _CinematicSpotlightPainter extends CustomPainter {
+  final Color primary;
+
+  const _CinematicSpotlightPainter({required this.primary});
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final highlight = Color.lerp(primary, Colors.white, 0.36) ?? primary;
 
     // 1. Глубокий фон обсидиана
     canvas.drawRect(rect, Paint()..color = const Color(0xFF0E1015));
@@ -350,27 +396,27 @@ class _CinematicSpotlightPainter extends CustomPainter {
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
         colors: [
-          const Color(0xFFFFA86A).withValues(alpha: 0.34),
-          AppColors.primary.withValues(alpha: 0.22),
-          AppColors.primary.withValues(alpha: 0.0),
+          highlight.withValues(alpha: 0.34),
+          primary.withValues(alpha: 0.22),
+          primary.withValues(alpha: 0.0),
         ],
       ).createShader(rect);
     canvas.drawPath(beamPath, beamPaint);
 
-    // 3. Мягкое радиальное коралловое свечение у верхнего правого края
+    // 3. Мягкое радиальное свечение акцента у верхнего правого края
     final glowPaint = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0.75, -0.75),
         radius: 1.0,
         colors: [
-          AppColors.primary.withValues(alpha: 0.42),
-          const Color(0xFFF59E0B).withValues(alpha: 0.12),
+          primary.withValues(alpha: 0.42),
+          highlight.withValues(alpha: 0.12),
           Colors.transparent,
         ],
       ).createShader(rect);
     canvas.drawRect(rect, glowPaint);
 
-    // 4. Деликатные парящие золотисто-коралловые микро-искры
+    // 4. Деликатные парящие микро-искры
     const sparks = [
       (0.74, 0.18, 2.2, 0.65),
       (0.86, 0.28, 1.5, 0.45),
@@ -384,13 +430,14 @@ class _CinematicSpotlightPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(size.width * sp.$1, size.height * sp.$2),
         sp.$3,
-        Paint()..color = const Color(0xFFFFB780).withValues(alpha: sp.$4),
+        Paint()..color = highlight.withValues(alpha: sp.$4),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CinematicSpotlightPainter oldDelegate) =>
+      oldDelegate.primary != primary;
 }
 
 class _PosterMetric extends StatelessWidget {
@@ -755,6 +802,15 @@ class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
                   thirdLabel: widget.thirdLabel,
                   activeRegions: widget.activeRegions,
                   backgroundAssetPath: _bgPath,
+                  victoryBgId: ref.watch(
+                    streakProvider.select((st) => st.equippedVictoryBgId),
+                  ),
+                  frameId: ref.watch(
+                    streakProvider.select((st) => st.equippedFrameId),
+                  ),
+                  mascotLookId: ref.watch(
+                    streakProvider.select((st) => st.equippedMascotLookId),
+                  ),
                 ),
               ),
 

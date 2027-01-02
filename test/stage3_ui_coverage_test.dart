@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
@@ -319,10 +318,21 @@ void main() {
       expect(find.text('Рекорд: 12 дн.'), findsOneWidget);
       expect(find.text('14'), findsOneWidget);
       expect(find.text('01:02'), findsOneWidget);
-      expect(find.text('Магазин (45 кристаллов)'), findsOneWidget);
+      expect(find.byKey(const Key('crystal_shop_pill')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('crystal_shop_pill')),
+          matching: find.text('45'),
+        ),
+        findsOneWidget,
+      );
 
       // Scroll down to verify settings and unauthenticated account rows.
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.text('09:30'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
 
       expect(find.text('Тема'), findsOneWidget);
@@ -334,13 +344,25 @@ void main() {
         tester.element(find.byType(ProfileScreen)),
       );
       expect(container.read(themeModeProvider), ThemeMode.dark);
+      await tester.ensureVisible(find.text('Тема'));
+      await tester.pump();
       await tester.tap(find.byType(Switch).first);
       await tester.pump();
       expect(container.read(themeModeProvider), ThemeMode.light);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.text('Войти через Google'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
       expect(find.text('Войти через Google'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Сбросить локальные данные'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       expect(find.text('Сбросить локальные данные'), findsOneWidget);
     });
   });
@@ -356,24 +378,10 @@ void main() {
         streakCount: 7,
         goalConfig: GoalConfig(streakMode: StreakMode.daily),
       );
-      const themes = [
-        AppThemeData(
-          name: 'Default',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: AppColors.darkBg,
-        ),
-      ];
-
       await tester.pumpWidget(
         _wrap(
           state,
-          MainShell(
-            currentTheme: themes.first,
-            themes: themes,
-            selectedThemeIndex: 0,
-            onThemeChanged: (_) {},
-          ),
+          const MainShell(),
           catalog: catalog,
         ),
       );

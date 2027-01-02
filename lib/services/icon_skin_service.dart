@@ -30,18 +30,53 @@ enum IconSkin {
     previewAsset: 'assets/icons/skins/gold_champion.webp',
     streakDaysRequired: 0,
     requiresPro: true,
+  ),
+  emeraldPulse(
+    id: 'emerald_pulse',
+    previewAsset: 'assets/icons/skins/emerald_pulse.webp',
+    streakDaysRequired: 0,
+    requiresPro: false,
+    cosmeticId: 'skin_emerald_pulse',
+  ),
+  arcticIce(
+    id: 'arctic_ice',
+    previewAsset: 'assets/icons/skins/arctic_ice.webp',
+    streakDaysRequired: 0,
+    requiresPro: false,
+    cosmeticId: 'skin_arctic_ice',
+  ),
+  neonIndigo(
+    id: 'neon_indigo',
+    previewAsset: 'assets/icons/skins/neon_indigo.webp',
+    streakDaysRequired: 0,
+    requiresPro: false,
+    cosmeticId: 'skin_neon_indigo',
+  ),
+  streakSociety(
+    id: 'streak_society',
+    previewAsset: 'assets/icons/skins/streak_society.webp',
+    streakDaysRequired: 0,
+    requiresPro: false,
+    cosmeticId: 'skin_streak_society',
+    requiresStreakSociety: true,
   );
 
   final String id;
   final String previewAsset;
   final int streakDaysRequired;
   final bool requiresPro;
+  final String? cosmeticId;
+  final bool requiresStreakSociety;
+
+  bool get requiresPurchase => cosmeticId != null && !requiresStreakSociety;
 
   const IconSkin({
     required this.id,
     required this.previewAsset,
     required this.streakDaysRequired,
     required this.requiresPro,
+    this.cosmeticId,
+    this.requiresStreakSociety = false,
   });
 
   static IconSkin fromId(String? id) {
@@ -49,6 +84,14 @@ enum IconSkin {
       if (skin.id == id) return skin;
     }
     return IconSkin.classic;
+  }
+
+  static IconSkin? fromCosmeticId(String? cosmeticId) {
+    if (cosmeticId == null || cosmeticId.isEmpty) return null;
+    for (final skin in values) {
+      if (skin.cosmeticId == cosmeticId) return skin;
+    }
+    return null;
   }
 
   String localizedTitle(AppStrings s) {
@@ -61,10 +104,35 @@ enum IconSkin {
         return s.t('Огненный стрик', 'Fire Streak');
       case IconSkin.goldChampion:
         return s.t('Золотой чемпион', 'Gold Champion');
+      case IconSkin.emeraldPulse:
+        return s.t('Изумрудный пульс', 'Emerald Pulse');
+      case IconSkin.arcticIce:
+        return s.t('Арктический лёд', 'Arctic Ice');
+      case IconSkin.neonIndigo:
+        return s.t('Неон-индиго', 'Neon Indigo');
+      case IconSkin.streakSociety:
+        return s.t('Клуб стрика', 'Streak Society');
     }
   }
 
-  bool isUnlocked({required int streakCount, required bool hasProAccess}) {
+  bool isUnlocked({
+    required int streakCount,
+    required bool hasProAccess,
+    bool streakSocietyUnlocked = false,
+    Iterable<String> ownedIconSkinIds = const [],
+    Iterable<String> ownedCosmetics = const [],
+  }) {
+    if (requiresStreakSociety) {
+      return streakSocietyUnlocked ||
+          ownedIconSkinIds.contains(id) ||
+          ownedIconSkinIds.contains(cosmeticId) ||
+          ownedCosmetics.contains(cosmeticId);
+    }
+    if (requiresPurchase) {
+      return ownedIconSkinIds.contains(id) ||
+          ownedIconSkinIds.contains(cosmeticId) ||
+          ownedCosmetics.contains(cosmeticId);
+    }
     if (requiresPro && !hasProAccess) return false;
     if (streakDaysRequired > 0 && streakCount < streakDaysRequired) {
       return false;

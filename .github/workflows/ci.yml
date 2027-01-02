@@ -159,7 +159,7 @@ jobs:
             -keypass android \
             -dname "CN=FitStreak CI, OU=CI, O=FitStreak, L=NA, S=NA, C=RU"
           printf 'storeFile=ci-dummy-upload.jks\nstorePassword=android\nkeyAlias=upload\nkeyPassword=android\n' > android/key.properties
-          DART_DEF=$(printf 'STORE_CHANNEL=rustore,BILLING_ENABLED=true' | tr ',' '\n' | while read -r kv; do printf '%s' "$kv" | base64 -w0; printf ','; done | sed 's/,$//')
+          DART_DEF="$(printf '%s' 'STORE_CHANNEL=rustore' | base64 -w0),$(printf '%s' 'BILLING_ENABLED=true' | base64 -w0)"
           LOG_FILE=$(mktemp)
           (cd android && ./gradlew :app:assembleRustoreRelease --dry-run -Pdart-defines="$DART_DEF") 2>&1 | tee "$LOG_FILE"
           status=${PIPESTATUS[0]}
@@ -200,9 +200,9 @@ jobs:
           test -n "$RUSTORE_MANIFEST"
           test -n "$APPGALLERY_MANIFEST"
           test -n "$GOOGLEPLAY_MANIFEST"
-          dart run tools/validate_manifest.dart --flavor rustore --manifest "$RUSTORE_MANIFEST" --expected-aliases=4
+          dart run tools/validate_manifest.dart --flavor rustore --manifest "$RUSTORE_MANIFEST" --expected-aliases=8
           dart run tools/validate_manifest.dart --flavor appGallery --manifest "$APPGALLERY_MANIFEST" --expected-aliases=0
-          dart run tools/validate_manifest.dart --flavor googlePlay --manifest "$GOOGLEPLAY_MANIFEST" --expected-aliases=4
+          dart run tools/validate_manifest.dart --flavor googlePlay --manifest "$GOOGLEPLAY_MANIFEST" --expected-aliases=8
 
       - name: Run Kotlin JUnit WidgetStateProjectionTest
         working-directory: android

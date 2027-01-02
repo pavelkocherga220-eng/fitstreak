@@ -54,7 +54,8 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('С нуля к привычке'), findsAtLeastNWidgets(1));
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);

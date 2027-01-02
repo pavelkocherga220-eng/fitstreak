@@ -1,15 +1,20 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/legal_config.dart';
 import '../config/store_config.dart';
+import '../logic/notification_phrases.dart';
 import '../providers/app_info_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/ad_service.dart';
 import '../l10n/app_strings.dart';
+import '../logic/league_engine.dart' as league_engine;
+import '../logic/monthly_challenge_logic.dart' as monthly_logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/cosmetic_item.dart';
 import '../models/league_division.dart';
 import '../providers/streak_provider.dart';
@@ -18,6 +23,7 @@ import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
@@ -26,6 +32,9 @@ import '../services/subscription_service.dart';
 import '../services/workout_music_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/icon_skin_picker_sheet.dart';
+import '../widgets/cosmetic_backgrounds.dart';
+import '../widgets/crystal_shop_pill.dart';
+import '../widgets/monthly_badges_shelf.dart';
 import '../widgets/user_avatar.dart';
 import 'achievements_screen.dart';
 import 'analytics_screen.dart';
@@ -40,11 +49,6 @@ part 'profile_screen_dialogs.dart';
 
 const Color _skyBlue = Color(0xFF38BDF8);
 const Color _violetAccent = Color(0xFFA78BFA);
-
-bool _isSameDay(DateTime? a, DateTime? b) {
-  if (a == null || b == null) return false;
-  return a.year == b.year && a.month == b.month && a.day == b.day;
-}
 
 class ProfileScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
@@ -93,24 +97,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required bool isEn,
     List<TimeOfDay>? overrideTimes,
     bool? overrideRescue,
+    NotificationTone? overrideTone,
   }) async {
     final st = ref.read(streakProvider);
-    final doneToday = _isSameDay(st.lastCompletionDate, DateTime.now());
-    final hasUnclaimedChest = st.dailyQuests.any(
-      (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
-    );
-    await scheduleReminders(
-      overrideTimes ?? st.reminderTimes,
-      skipToday: doneToday,
+    final hasProAccess = ref.read(hasProAccessProvider);
+    final cachedRoom = ref.read(lastLeagueRoomProvider);
+    final seasonWeek = st.seasonWeek.isNotEmpty
+        ? st.seasonWeek
+        : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+    final useCached = cachedRoom != null &&
+        cachedRoom.division == st.leagueDivision &&
+        cachedRoom.seasonWeek == seasonWeek;
+    await scheduleRemindersForState(
+      st,
       isEn: isEn,
-      streakCount: st.streakCount,
-      enableEveningRescue:
-          overrideRescue ?? st.streakRescueNotificationsEnabled,
-      streakFreezes: st.streakFreezes,
-      isWeeklyStreak: st.isWeeklyStreak,
-      plannedWorkouts: st.plannedWorkouts,
-      hasUnclaimedChest: hasUnclaimedChest,
-      weeklyXp: st.weeklyXp,
+      overrideTimes: overrideTimes,
+      overrideRescue: overrideRescue,
+      overrideTone: overrideTone,
+      hasProAccess: hasProAccess,
+      leagueRealMembers: useCached ? cachedRoom.members : const [],
+      currentUserUid: useCached ? cachedRoom.userUid : null,
     );
   }
 
@@ -118,12 +124,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required bool isEn,
     List<TimeOfDay>? overrideTimes,
     bool? overrideRescue,
+    NotificationTone? overrideTone,
   }) async {
     try {
       await _rescheduleProfileReminders(
         isEn: isEn,
         overrideTimes: overrideTimes,
         overrideRescue: overrideRescue,
+        overrideTone: overrideTone,
       );
     } catch (e, stack) {
       ErrorReporter.record(
@@ -147,7 +155,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _onTestNotification() async {
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final sent = await sendTestNotification(isEn: s.isEn);
+    final accentThemeId = ref.read(effectiveAccentThemeIdProvider);
+    final accentColor = resolveAccentPalette(
+      accentThemeId,
+      brightness: Brightness.dark,
+    ).primary;
+    final sent = await sendTestNotification(
+      isEn: s.isEn,
+      accentColor: accentColor,
+    );
     if (!mounted) return;
     await _refreshNotificationStatus();
     if (!mounted) return;
@@ -630,6 +646,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       appBar: AppBar(
         backgroundColor: c.bg,
         title: Text(s.tabProfile),
+        actions: const [
+          Center(child: CrystalShopPill()),
+          SizedBox(width: 16),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: c.border),
@@ -660,6 +680,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               showProBadge: billingEnabled,
               equippedFrameId: state.equippedFrameId,
               equippedBadgeId: state.equippedBadgeId,
+              equippedProfileBgId: state.equippedProfileBgId,
               division: division,
               s: s,
               onTapAvatar: _showAvatarSelector,
@@ -679,19 +700,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _BentoStatTile(
-                          icon: Icons.local_fire_department_rounded,
-                          accent: c.primary,
-                          highlightRim: true,
-                          label: s.t('Стрик', 'Streak'),
-                          value: s.streakShort(
-                            state.streakCount,
-                            isWeekly: state.isWeeklyStreak,
-                          ),
-                          subtitle: s.t(
-                            'Рекорд: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
-                            'Best: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
-                          ),
+                        child: Builder(
+                          builder: (_) {
+                            final societyActive =
+                                streak_society_logic.isStreakSocietyActive(
+                              state,
+                              now: clock.now(),
+                            );
+                            final streakAccent = societyActive
+                                ? (isDark
+                                    ? const Color(0xFFF5B731)
+                                    : const Color(0xFFB45309))
+                                : c.primary;
+                            final bestLabel = s.t(
+                              'Рекорд: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
+                              'Best: ${s.streakShort(state.maxStreak, isWeekly: state.isWeeklyStreak)}',
+                            );
+                            return _BentoStatTile(
+                              icon: Icons.local_fire_department_rounded,
+                              accent: streakAccent,
+                              highlightRim: true,
+                              label: societyActive
+                                  ? s.t('Клуб стрика', 'Streak Society')
+                                  : s.t('Стрик', 'Streak'),
+                              value: s.streakShort(
+                                state.streakCount,
+                                isWeekly: state.isWeeklyStreak,
+                              ),
+                              subtitle: bestLabel,
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -743,6 +781,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // 2.5. Collectible Monthly Badges Shelf (Wave 2 #56)
+          MonthlyBadgesShelf(
+            unlockedBadges: state.unlockedMonthlyBadges,
+            currentProgress: monthly_logic.resolveMonthlyChallenge(
+              state.monthlyQuestProgress,
+              clock.now(),
+              unlockedMonthlyBadges: state.unlockedMonthlyBadges,
             ),
           ),
           const SizedBox(height: 22),
@@ -1149,8 +1198,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   'Evening streak rescue',
                 ),
                 subtitle: s.t(
-                  'Пуш в 21:00 и 22:30, если тренировка не завершена',
-                  'Smart nudge at 21:00 & 22:30 if unfinished',
+                  'Напоминания в 20:00 и 22:00, если тренировка не завершена',
+                  'Smart nudges at 20:00 & 22:00 if unfinished',
                 ),
                 trailing: Switch(
                   value: state.streakRescueNotificationsEnabled,
@@ -1164,8 +1213,91 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   },
                 ),
               ),
+              const _SettingsDivider(),
+              _SettingsRow(
+                icon: Icons.record_voice_over_rounded,
+                iconAccent: c.primary,
+                title: s.t('Тон уведомлений', 'Notification tone'),
+                subtitle: state.notificationTone.localizedDescription(s),
+              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(64, 2, 14, 14),
+                padding: const EdgeInsets.fromLTRB(64, 0, 14, 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final tone in NotificationTone.values)
+                        Semantics(
+                          button: true,
+                          selected: state.notificationTone == tone,
+                          label: tone.localizedLabel(s),
+                          child: InkWell(
+                            key: Key('notification_tone_${tone.id}'),
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () async {
+                              final isEn = s.isEn;
+                              ref
+                                  .read(streakProvider.notifier)
+                                  .setNotificationTone(tone);
+                              await _safeRescheduleReminders(
+                                isEn: isEn,
+                                overrideTone: tone,
+                              );
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              constraints: const BoxConstraints(
+                                minHeight: 48,
+                                minWidth: 48,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: state.notificationTone == tone
+                                    ? c.primary.withValues(alpha: 0.14)
+                                    : c.surfaceElevated,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: state.notificationTone == tone
+                                      ? c.primary
+                                      : c.border,
+                                  width: state.notificationTone == tone
+                                      ? 1.5
+                                      : 1,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    tone.localizedLabel(s),
+                                    style: TextStyle(
+                                      color: state.notificationTone == tone
+                                          ? c.primary
+                                          : c.textPrimary,
+                                      fontSize: 12.5,
+                                      fontWeight: state.notificationTone == tone
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const _SettingsDivider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(64, 12, 14, 14),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(

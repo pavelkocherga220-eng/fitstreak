@@ -8,14 +8,118 @@ export const REWARDED_AD_CRYSTALS = 10;
 export const MAX_REWARDED_ADS_PER_DAY = 2;
 export const MAX_FREE_FREEZES = 2;
 export const MAX_PRO_FREEZES = 4;
+export const WAGER_COST = 100;
+export const WAGER_REWARD = 200;
+export const WAGER_DAILY_TARGET_DAYS = 7;
+export const WAGER_WEEKLY_TARGET_WEEKS = 2;
+export const TIMED_CHEST_BOOST_MINUTES = 15;
+export const MORNING_WINDOW_START_HOUR = 6;
+export const MORNING_WINDOW_END_HOUR = 12;
+export const EVENING_WINDOW_START_HOUR = 18;
+export const EVENING_WINDOW_END_HOUR = 24;
+export const MONTHLY_CHALLENGE_TARGET_QUESTS = 20;
+export const MONTHLY_CHALLENGE_REWARD_CRYSTALS = 100;
+export const STREAK_SOCIETY_DAILY_THRESHOLD = 30;
+export const STREAK_SOCIETY_WEEKLY_THRESHOLD = 4;
+export const STREAK_SOCIETY_FRAME_ID = "frame_streak_society";
+export const STREAK_SOCIETY_ICON_SKIN_ID = "streak_society";
+export const STREAK_SOCIETY_COSMETIC_ICON_ID = "skin_streak_society";
+export const STREAK_SOCIETY_REWARD_IDS = [
+  STREAK_SOCIETY_FRAME_ID,
+  STREAK_SOCIETY_COSMETIC_ICON_ID,
+] as const;
 
 export const SHOP_PRICES: Record<string, number> = {
   freeze: 250,
   xp_boost: 150,
+  // v2.0 cosmetics (preserved verbatim)
   frame_ember: 600,
   frame_aurora: 1200,
   badge_iron_will: 1800,
+  // Wave 1 frames
+  frame_cobalt: 500,
+  frame_solar_flare: 2200,
+  // Wave 1 titles
+  badge_first_spark: 150,
+  badge_momentum: 300,
+  badge_legend: 2400,
+  // Wave 1 accent themes (450-900)
+  emerald: 500,
+  neon_indigo: 650,
+  ultraviolet: 750,
+  arctic_ice: 850,
+  // Wave 1 profile backgrounds (150-350)
+  profile_bg_graphite: 200,
+  profile_bg_ember: 280,
+  profile_bg_ocean: 350,
+  // Wave 1 victory backgrounds (500-1000)
+  victory_bg_neon_grid: 550,
+  victory_bg_aurora_veil: 800,
+  victory_bg_gold_horizon: 950,
+  // Wave 2 purchasable icon skins (800-1200)
+  skin_emerald_pulse: 850,
+  skin_arctic_ice: 950,
+  skin_neon_indigo: 1150,
+  // Wave 2 mascot looks (1000-2000)
+  mascot_fire_warrior: 1200,
+  mascot_arctic_athlete: 1500,
+  mascot_neon_sprinter: 1800,
 };
+
+export const ACHIEVEMENT_TIER_REWARDS = [10, 20, 35, 50, 80] as const;
+
+export const ACHIEVEMENT_TRACKS = {
+  streak: [3, 7, 14, 30, 60],
+  total_xp: [500, 2000, 5000, 15000, 30000],
+  workouts: [1, 10, 25, 50, 100],
+  quests: [3, 15, 35, 75, 150],
+  league: [1, 2, 3, 4, 5],
+  time_of_day: [3, 10, 25, 50, 100],
+  lessons: [1, 5, 15, 30, 60],
+} as const;
+
+export type AchievementTrackId = keyof typeof ACHIEVEMENT_TRACKS;
+
+export const COURSE_CHEST_INTERVAL = 5;
+export const COURSE_CHEST_REWARDS = [15, 20, 25] as const;
+
+/**
+ * Детерминированный каталог 5-х уроков каждого курса (синхронизирован с `courses_ru.json` / `courses_en.json`).
+ */
+export const COURSE_CHEST_LESSONS: Record<string, readonly string[]> = {
+  starter_habit: ["starter_d5", "starter_d10"],
+  personal_back_base: ["pback_w1_d5", "pback_w2_d4", "pback_w3_d3", "pback_w4_d2"],
+  morning_charge: ["morning_d5", "morning_d10"],
+  legs_glutes: ["legs_d5", "legs_d10"],
+  upper_body: ["upper_d5", "upper_d10"],
+  core_abs: ["core_d5", "core_d10"],
+  healthy_back: ["back_d5", "back_d10"],
+  quiet_cardio: ["cardio_d5", "cardio_d10"],
+  calisthenics_pro: ["cali_d5", "cali_d10"],
+  get_in_shape: [
+    "shape_d5",
+    "shape_d10",
+    "shape_d15",
+    "shape_d20",
+    "shape_d25",
+    "shape_d30",
+    "shape_d35",
+    "shape_d40",
+    "shape_d45",
+    "shape_d50",
+    "shape_d55",
+    "shape_d60",
+  ],
+};
+
+export function buildCourseChestId(courseId: string, milestoneIndex: number): string {
+  return `course_${courseId}_chest_${milestoneIndex}`;
+}
+
+export function courseChestRewardForMilestone(milestoneIndex: number): number {
+  if (milestoneIndex < 1) return COURSE_CHEST_REWARDS[0];
+  return COURSE_CHEST_REWARDS[(milestoneIndex - 1) % COURSE_CHEST_REWARDS.length];
+}
 
 export const DAILY_MILESTONES: Record<number, { xp: number; crystals: number }> = {
   3: { xp: 50, crystals: 10 },
@@ -500,6 +604,108 @@ export function validateGoalClaim(params: {
   return { ok: true, claimToken, rewardXp, rewardCrystals };
 }
 
+export function validateAchievementTierClaim(params: {
+  trackId: string;
+  tier: number;
+  progressValue: number;
+  claimedAchievementTiers: Record<string, number>;
+}):
+  | { ok: true; trackId: AchievementTrackId; tier: number; rewardCrystals: number }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  if (!Object.prototype.hasOwnProperty.call(ACHIEVEMENT_TRACKS, params.trackId)) {
+    return { ok: false, code: "invalid-argument", message: "Неизвестная линейка достижений." };
+  }
+  const trackId = params.trackId as AchievementTrackId;
+  const tier = Math.floor(params.tier);
+  if (!Number.isFinite(params.tier) || tier !== params.tier || tier < 1 || tier > 5) {
+    return { ok: false, code: "invalid-argument", message: "Некорректный уровень достижения." };
+  }
+
+  const maxClaimed = Math.max(
+    0,
+    Math.min(5, Math.floor(params.claimedAchievementTiers[trackId] ?? 0))
+  );
+  if (tier <= maxClaimed) {
+    return { ok: false, code: "already-exists", message: "Награда за этот уровень уже получена." };
+  }
+  if (tier !== maxClaimed + 1) {
+    return { ok: false, code: "failed-precondition", message: "Сначала заберите предыдущий уровень." };
+  }
+
+  const threshold = ACHIEVEMENT_TRACKS[trackId][tier - 1];
+  if (params.progressValue < threshold) {
+    return { ok: false, code: "failed-precondition", message: "Уровень достижения ещё не выполнен." };
+  }
+
+  return {
+    ok: true,
+    trackId,
+    tier,
+    rewardCrystals: ACHIEVEMENT_TIER_REWARDS[tier - 1],
+  };
+}
+
+export function validateCourseChestClaim(params: {
+  courseId: string;
+  milestoneIndex: number;
+  completedLessonIds: readonly string[];
+  claimedCourseChestIds: readonly string[];
+}):
+  | {
+      ok: true;
+      chestId: string;
+      courseId: string;
+      milestoneIndex: number;
+      requiredLessonId: string;
+      rewardCrystals: number;
+    }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  if (!Object.prototype.hasOwnProperty.call(COURSE_CHEST_LESSONS, params.courseId)) {
+    return { ok: false, code: "invalid-argument", message: "Неизвестный курс." };
+  }
+  const lessons = COURSE_CHEST_LESSONS[params.courseId];
+  const milestoneIndex = Math.floor(params.milestoneIndex);
+  if (
+    !Number.isFinite(params.milestoneIndex) ||
+    milestoneIndex !== params.milestoneIndex ||
+    milestoneIndex < 1 ||
+    milestoneIndex > lessons.length
+  ) {
+    return { ok: false, code: "invalid-argument", message: "Некорректный сундук курса." };
+  }
+
+  const chestId = buildCourseChestId(params.courseId, milestoneIndex);
+  if (params.claimedCourseChestIds.includes(chestId)) {
+    return { ok: false, code: "already-exists", message: "Сундук курса уже открыт." };
+  }
+
+  const requiredLessonId = lessons[milestoneIndex - 1];
+  if (!params.completedLessonIds.includes(requiredLessonId)) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Сначала завершите соответствующий урок курса.",
+    };
+  }
+
+  return {
+    ok: true,
+    chestId,
+    courseId: params.courseId,
+    milestoneIndex,
+    requiredLessonId,
+    rewardCrystals: courseChestRewardForMilestone(milestoneIndex),
+  };
+}
+
 export interface LeagueMemberInput {
   uid: string;
   weeklyXp: number;
@@ -569,4 +775,215 @@ export function buildRuStoreVerificationUrl(
     return `https://${RUSTORE_API_HOST}/public/payment/app/${packageName}/product/${encodeURIComponent(productId)}/purchase/${encodeURIComponent(purchaseToken)}`;
   }
   return `https://${RUSTORE_API_HOST}/public/v4/subscription/${packageName}/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`;
+}
+
+export function evaluateStartWager(params: {
+  crystals: number;
+  hasActiveOrUnclaimedWager: boolean;
+  mode: "daily" | "weekly";
+}): { ok: boolean; nextCrystals: number; targetCount: number } {
+  if (params.hasActiveOrUnclaimedWager || params.crystals < WAGER_COST) {
+    return { ok: false, nextCrystals: params.crystals, targetCount: 0 };
+  }
+  const targetCount =
+    params.mode === "weekly" ? WAGER_WEEKLY_TARGET_WEEKS : WAGER_DAILY_TARGET_DAYS;
+  return {
+    ok: true,
+    nextCrystals: params.crystals - WAGER_COST,
+    targetCount,
+  };
+}
+
+export function resolveTimedChestWindow(
+  now: Date,
+  tzOffsetMinutes: number
+): {
+  kind: "early_bird" | "night_owl";
+  availableFromIso: string;
+  availableUntilIso: string;
+} | null {
+  const clamped = clampTzOffsetMinutes(tzOffsetMinutes);
+  const shifted = new Date(now.getTime() + clamped * 60_000);
+  const localHour = shifted.getUTCHours();
+
+  if (localHour >= MORNING_WINDOW_START_HOUR && localHour < MORNING_WINDOW_END_HOUR) {
+    const fromUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate(),
+        EVENING_WINDOW_START_HOUR
+      ) -
+      clamped * 60_000;
+    const untilUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate() + 1,
+        0
+      ) -
+      clamped * 60_000;
+    return {
+      kind: "night_owl",
+      availableFromIso: new Date(fromUtcMs).toISOString(),
+      availableUntilIso: new Date(untilUtcMs).toISOString(),
+    };
+  }
+
+  if (localHour >= EVENING_WINDOW_START_HOUR && localHour < EVENING_WINDOW_END_HOUR) {
+    const fromUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate() + 1,
+        MORNING_WINDOW_START_HOUR
+      ) -
+      clamped * 60_000;
+    const untilUtcMs =
+      Date.UTC(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth(),
+        shifted.getUTCDate() + 1,
+        MORNING_WINDOW_END_HOUR
+      ) -
+      clamped * 60_000;
+    return {
+      kind: "early_bird",
+      availableFromIso: new Date(fromUtcMs).toISOString(),
+      availableUntilIso: new Date(untilUtcMs).toISOString(),
+    };
+  }
+
+  return null;
+}
+
+export function claimTimedChestBoost(params: {
+  now: Date;
+  availableFromIso: string;
+  availableUntilIso: string;
+  isClaimed: boolean;
+  currentBoostExpiresAtIso: string | null;
+}): { ok: boolean; nextBoostExpiresAtIso: string | null } {
+  if (params.isClaimed) {
+    return { ok: false, nextBoostExpiresAtIso: params.currentBoostExpiresAtIso };
+  }
+  const fromMs = Date.parse(params.availableFromIso);
+  const untilMs = Date.parse(params.availableUntilIso);
+  const nowMs = params.now.getTime();
+  if (
+    !Number.isFinite(fromMs) ||
+    !Number.isFinite(untilMs) ||
+    nowMs < fromMs ||
+    nowMs >= untilMs
+  ) {
+    return { ok: false, nextBoostExpiresAtIso: params.currentBoostExpiresAtIso };
+  }
+  const currentExpiryMs = params.currentBoostExpiresAtIso
+    ? Date.parse(params.currentBoostExpiresAtIso)
+    : Number.NaN;
+  const baseMs =
+    Number.isFinite(currentExpiryMs) && currentExpiryMs > nowMs
+      ? currentExpiryMs
+      : nowMs;
+  return {
+    ok: true,
+    nextBoostExpiresAtIso: new Date(
+      baseMs + TIMED_CHEST_BOOST_MINUTES * 60_000
+    ).toISOString(),
+  };
+}
+
+const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * Validates a one-time Monthly Challenge claim (`20` daily quests in `YYYY-MM` ->
+ * `+100` crystals + permanent collectible monthly badge).
+ */
+export function validateMonthlyChallengeClaim(params: {
+  monthKey: string;
+  currentMonthKey: string;
+  completedQuests: number;
+  isClaimed: boolean;
+  unlockedMonthlyBadges: readonly string[];
+}):
+  | {
+      ok: true;
+      monthKey: string;
+      rewardCrystals: number;
+      unlockedBadgeMonthKey: string;
+    }
+  | {
+      ok: false;
+      code: "invalid-argument" | "already-exists" | "failed-precondition";
+      message: string;
+    } {
+  if (!MONTH_KEY_PATTERN.test(params.monthKey)) {
+    return {
+      ok: false,
+      code: "invalid-argument",
+      message: "Некорректный формат месяца (YYYY-MM).",
+    };
+  }
+  if (params.monthKey !== params.currentMonthKey) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Награду можно забрать только за текущий календарный месяц.",
+    };
+  }
+  if (
+    params.isClaimed ||
+    params.unlockedMonthlyBadges.includes(params.monthKey)
+  ) {
+    return {
+      ok: false,
+      code: "already-exists",
+      message: "Награда Месячного вызова за этот месяц уже получена.",
+    };
+  }
+  if (
+    !Number.isFinite(params.completedQuests) ||
+    params.completedQuests < MONTHLY_CHALLENGE_TARGET_QUESTS
+  ) {
+    return {
+      ok: false,
+      code: "failed-precondition",
+      message: "Цель Месячного вызова ещё не выполнена.",
+    };
+  }
+  return {
+    ok: true,
+    monthKey: params.monthKey,
+    rewardCrystals: MONTHLY_CHALLENGE_REWARD_CRYSTALS,
+    unlockedBadgeMonthKey: params.monthKey,
+  };
+}
+
+/**
+ * Evaluates active Streak Society flame status and permanent cosmetic/icon unlocks.
+ * Once unlocked, reward cosmetics remain forever even if the streak later resets.
+ */
+export function evaluateStreakSocietyStatus(params: {
+  streakCount: number;
+  mode: "daily" | "weekly";
+  alreadyUnlocked: boolean;
+}): {
+  isActive: boolean;
+  unlocked: boolean;
+  rewardCosmeticIds: readonly string[];
+  rewardIconSkinIds: readonly string[];
+} {
+  const threshold =
+    params.mode === "weekly"
+      ? STREAK_SOCIETY_WEEKLY_THRESHOLD
+      : STREAK_SOCIETY_DAILY_THRESHOLD;
+  const isActive =
+    Number.isFinite(params.streakCount) && params.streakCount >= threshold;
+  const unlocked = params.alreadyUnlocked || isActive;
+  return {
+    isActive,
+    unlocked,
+    rewardCosmeticIds: unlocked ? STREAK_SOCIETY_REWARD_IDS : [],
+    rewardIconSkinIds: unlocked ? [STREAK_SOCIETY_ICON_SKIN_ID] : [],
+  };
 }

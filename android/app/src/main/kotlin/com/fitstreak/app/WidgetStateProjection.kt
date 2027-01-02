@@ -15,6 +15,181 @@ enum class WidgetMascotPose(val drawableName: String) {
 }
 
 /**
+ * Dynamic background styles for the native `2x2` and `4x2` Live Widget cards.
+ */
+enum class WidgetBackgroundStyle(val drawableName: String) {
+    HOT_STREAK("widget_bg_hot_streak"),
+    FREEZE("widget_bg_freeze"),
+    EVENING_URGENT("widget_bg_urgent"),
+    ACCENT_CORAL("widget_bg_accent_coral"),
+    ACCENT_EMERALD("widget_bg_accent_emerald"),
+    ACCENT_NEON_INDIGO("widget_bg_accent_neon_indigo"),
+    ACCENT_ULTRAVIOLET("widget_bg_accent_ultraviolet"),
+    ACCENT_ARCTIC_ICE("widget_bg_accent_arctic_ice"),
+    ACCENT_GOLD_CHAMPION("widget_bg_accent_gold_champion"),
+}
+
+/**
+ * Accent theme normalization & background mapping matching Dart `cosmetic_item.dart`.
+ */
+object WidgetAccentTheme {
+    const val DEFAULT_ID = "coral"
+
+    val knownThemes = setOf(
+        "coral",
+        "emerald",
+        "neon_indigo",
+        "ultraviolet",
+        "arctic_ice",
+        "gold_champion",
+    )
+
+    fun normalize(raw: String?): String {
+        if (raw.isNullOrBlank()) return DEFAULT_ID
+        val trimmed = raw.trim()
+        return if (trimmed in knownThemes) trimmed else DEFAULT_ID
+    }
+
+    fun backgroundStyleFor(themeId: String): WidgetBackgroundStyle = when (normalize(themeId)) {
+        "emerald" -> WidgetBackgroundStyle.ACCENT_EMERALD
+        "neon_indigo" -> WidgetBackgroundStyle.ACCENT_NEON_INDIGO
+        "ultraviolet" -> WidgetBackgroundStyle.ACCENT_ULTRAVIOLET
+        "arctic_ice" -> WidgetBackgroundStyle.ACCENT_ARCTIC_ICE
+        "gold_champion" -> WidgetBackgroundStyle.ACCENT_GOLD_CHAMPION
+        else -> WidgetBackgroundStyle.ACCENT_CORAL
+    }
+}
+
+/**
+ * Resolves 3D Mascot Look drawables for showcase poses (`ready`, `victory`) with
+ * safe fallback to base `bear_<pose>` for rare poses (`welcome`, `urgent`, `freeze`, `sad`)
+ * and for null/unknown look IDs.
+ */
+object WidgetMascotLookResolver {
+    val knownLooks = setOf(
+        "fire_warrior",
+        "arctic_athlete",
+        "neon_sprinter",
+    )
+
+    fun normalizeLookId(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        val normalized = if (trimmed.startsWith("mascot_")) {
+            trimmed.removePrefix("mascot_")
+        } else {
+            trimmed
+        }
+        return if (normalized in knownLooks) normalized else null
+    }
+
+    fun resolveDrawableName(pose: WidgetMascotPose, mascotLookId: String?): String {
+        val look = normalizeLookId(mascotLookId) ?: return pose.drawableName
+        return when (pose) {
+            WidgetMascotPose.READY -> "bear_${look}_ready"
+            WidgetMascotPose.VICTORY -> "bear_${look}_victory"
+            WidgetMascotPose.WELCOME,
+            WidgetMascotPose.URGENT,
+            WidgetMascotPose.FREEZE,
+            WidgetMascotPose.SAD,
+            -> pose.drawableName
+        }
+    }
+}
+
+/**
+ * Deterministic short RU/EN mascot phrases for native Live Widgets (zero system emojis).
+ * Mirrors `lib/logic/widget_mascot_phrase.dart` so autonomous background refreshes at
+ * 00:01 and 19:00 stay consistent with Dart snapshots.
+ */
+object WidgetMascotPhraseTable {
+    private val ruPhrases: Map<WidgetMascotPose, List<String>> = mapOf(
+        WidgetMascotPose.WELCOME to listOf(
+            "Начнём серию сегодня!",
+            "Две минуты — и ты в деле",
+            "Первый шаг к привычке",
+            "Готов к первому старту?",
+        ),
+        WidgetMascotPose.READY to listOf(
+            "Пора размяться!",
+            "Огонёк ждёт твой старт",
+            "Держим ритм сегодня",
+            "Короткий рывок — и готово",
+        ),
+        WidgetMascotPose.VICTORY to listOf(
+            "Стрик горит ярко!",
+            "Отличная работа сегодня",
+            "Так держат чемпионы!",
+            "Цель закрыта, круто!",
+        ),
+        WidgetMascotPose.URGENT to listOf(
+            "Успей спасти стрик!",
+            "2 минуты спасут серию",
+            "Не дай огню погаснуть",
+            "Вечерний рывок — пора!",
+        ),
+        WidgetMascotPose.FREEZE to listOf(
+            "Стрик под защитой льда",
+            "Заморозка спасла серию",
+            "Передышка — и снова в бой",
+            "Лёд держит твой стрик",
+        ),
+        WidgetMascotPose.SAD to listOf(
+            "Вернёмся в ритм мягко",
+            "Камбэк с одного шага",
+            "Я рядом — начнём снова",
+            "Новый старт уже ждёт",
+        ),
+    )
+
+    private val enPhrases: Map<WidgetMascotPose, List<String>> = mapOf(
+        WidgetMascotPose.WELCOME to listOf(
+            "Start your streak today!",
+            "Two minutes sparks the habit",
+            "First step builds momentum",
+            "Ready for day one?",
+        ),
+        WidgetMascotPose.READY to listOf(
+            "Time to move!",
+            "Your flame is ready",
+            "Keep your rhythm alive",
+            "Quick session, big win",
+        ),
+        WidgetMascotPose.VICTORY to listOf(
+            "Streak is burning bright!",
+            "Awesome work today",
+            "That is how champs train!",
+            "Goal crushed for today!",
+        ),
+        WidgetMascotPose.URGENT to listOf(
+            "Save your streak tonight!",
+            "2 minutes keeps it alive",
+            "Do not let the flame fade",
+            "Evening boost — go now!",
+        ),
+        WidgetMascotPose.FREEZE to listOf(
+            "Streak safe under ice",
+            "Freeze saved your streak",
+            "Rest up, come back strong",
+            "Ice held the line",
+        ),
+        WidgetMascotPose.SAD to listOf(
+            "Let us bounce back gently",
+            "Every comeback starts small",
+            "Still cheering for you",
+            "Fresh streak starts now",
+        ),
+    )
+
+    fun select(pose: WidgetMascotPose, locale: String, epochDay: Long): Pair<String, String> {
+        val pool = (if (locale == "en") enPhrases else ruPhrases)[pose]!!
+        val idx = (((epochDay % pool.size.toLong()) + pool.size.toLong()) % pool.size.toLong()).toInt()
+        val key = "${pose.name.lowercase()}_$idx"
+        return key to pool[idx]
+    }
+}
+
+/**
  * Primary action zone for the native Live Widget CTA button.
  */
 enum class WidgetCtaAction(val deepLinkUri: String, val requestCode: Int) {
@@ -25,11 +200,12 @@ enum class WidgetCtaAction(val deepLinkUri: String, val requestCode: Int) {
 }
 
 /**
- * Compact `widget_state_v2` JSON snapshot written by Flutter's `HomeWidgetSyncService`.
+ * Compact `widget_state_v2` JSON snapshot (backward-compatible v2 -> v3)
+ * written by Flutter's `HomeWidgetSyncService`.
  * Read-only in Kotlin: never writes back to Hive or modifies user data.
  */
 data class WidgetStateV2(
-    val version: Int = 2,
+    val version: Int = 3,
     val locale: String = "ru",
     val streakMode: String = "daily",
     val streakCount: Int = 0,
@@ -48,6 +224,13 @@ data class WidgetStateV2(
     val weeklyXp: Int = 0,
     val workoutLabel: String = "",
     val eveningHour: Int = 19,
+    val accentThemeId: String = WidgetAccentTheme.DEFAULT_ID,
+    val mascotLookId: String? = null,
+    val dailyQuestsDone: Int = 0,
+    val dailyQuestsTotal: Int = 0,
+    val questDate: String? = null,
+    val mascotPhraseKey: String? = null,
+    val mascotPhrase: String = "",
     val updatedAtMs: Long = 0L,
 )
 
@@ -70,6 +253,10 @@ data class LocalNow(
  */
 data class WidgetProjection(
     val mascotPose: WidgetMascotPose,
+    val mascotDrawableName: String,
+    val backgroundStyle: WidgetBackgroundStyle,
+    val accentThemeId: String,
+    val mascotLookId: String?,
     val ctaAction: WidgetCtaAction,
     val streakMode: String,
     val streakCount: Int,
@@ -85,6 +272,10 @@ data class WidgetProjection(
     val weeklyWorkoutsTarget: Int,
     val weeklyCompletedDays: Set<Int>,
     val weeklyXp: Int,
+    val dailyQuestsDone: Int,
+    val dailyQuestsTotal: Int,
+    val mascotPhraseKey: String,
+    val mascotPhrase: String,
     val todayDayIndex: Int, // 0 = Mon ... 6 = Sun
     val locale: String,
     val workoutLabel: String,
@@ -210,7 +401,8 @@ object WidgetStateProjection {
         if (raw.isNullOrBlank()) return null
         return try {
             val obj = JSONObject(raw)
-            if (obj.optInt("v", 0) != 2) return null
+            val version = obj.optInt("v", 0)
+            if (version != 2 && version != 3) return null
 
             val completedDays = mutableSetOf<Int>()
             val daysArr = obj.optJSONArray("weeklyCompletedDays")
@@ -255,8 +447,33 @@ object WidgetStateProjection {
                 obj.optString("weekStartDate").takeIf { it.isNotBlank() }
             }
 
+            val accentThemeId = WidgetAccentTheme.normalize(
+                if (obj.isNull("accentThemeId")) null else obj.optString("accentThemeId"),
+            )
+            val mascotLookId = WidgetMascotLookResolver.normalizeLookId(
+                if (obj.isNull("mascotLookId")) null else obj.optString("mascotLookId"),
+            )
+            val dailyQuestsTotal = obj.optInt("dailyQuestsTotal", 0).coerceAtLeast(0)
+            val dailyQuestsDone = obj.optInt("dailyQuestsDone", 0)
+                .coerceIn(0, dailyQuestsTotal.coerceAtLeast(0))
+            val questDate = if (obj.isNull("questDate")) {
+                null
+            } else {
+                obj.optString("questDate").takeIf { it.isNotBlank() }
+            }
+            val mascotPhraseKey = if (obj.isNull("mascotPhraseKey")) {
+                null
+            } else {
+                obj.optString("mascotPhraseKey").takeIf { it.isNotBlank() }
+            }
+            val mascotPhrase = if (obj.isNull("mascotPhrase")) {
+                ""
+            } else {
+                obj.optString("mascotPhrase", "")
+            }
+
             WidgetStateV2(
-                version = 2,
+                version = version,
                 locale = if (obj.optString("locale") == "en") "en" else "ru",
                 streakMode = if (obj.optString("streakMode") == "weekly") "weekly" else "daily",
                 streakCount = obj.optInt("streakCount", 0).coerceAtLeast(0),
@@ -275,6 +492,13 @@ object WidgetStateProjection {
                 weeklyXp = obj.optInt("weeklyXp", 0).coerceAtLeast(0),
                 workoutLabel = obj.optString("workoutLabel", ""),
                 eveningHour = obj.optInt("eveningHour", 19).coerceIn(0, 23),
+                accentThemeId = accentThemeId,
+                mascotLookId = mascotLookId,
+                dailyQuestsDone = dailyQuestsDone,
+                dailyQuestsTotal = dailyQuestsTotal,
+                questDate = questDate,
+                mascotPhraseKey = mascotPhraseKey,
+                mascotPhrase = mascotPhrase,
                 updatedAtMs = obj.optLong("updatedAtMs", 0L),
             )
         } catch (_: Exception) {
@@ -422,8 +646,56 @@ object WidgetStateProjection {
             else -> WidgetCtaAction.START
         }
 
+        val normalizedAccent = WidgetAccentTheme.normalize(state.accentThemeId)
+        val normalizedLook = WidgetMascotLookResolver.normalizeLookId(state.mascotLookId)
+        val mascotDrawableName = WidgetMascotLookResolver.resolveDrawableName(
+            pose = mascotPose,
+            mascotLookId = normalizedLook,
+        )
+
+        val backgroundStyle = when {
+            usedFreeze -> WidgetBackgroundStyle.FREEZE
+            isEveningUrgent -> WidgetBackgroundStyle.EVENING_URGENT
+            isGoalCoveredToday && projectedStreak > 0 -> WidgetBackgroundStyle.HOT_STREAK
+            else -> WidgetAccentTheme.backgroundStyleFor(normalizedAccent)
+        }
+
+        val questDateDay = EpochDay.parseYmd(state.questDate)
+        val questsRolledOver = questDateDay != null && questDateDay != today
+        val snapshotRolledOver = questsRolledOver ||
+            (questDateDay == null &&
+                state.updatedAtMs > 0L &&
+                (state.updatedAtMs < now.todayMidnightEpochMs ||
+                    state.updatedAtMs >= now.todayMidnightEpochMs + MILLIS_PER_DAY))
+        val projectedQuestsTotal = state.dailyQuestsTotal.coerceAtLeast(0)
+        val projectedQuestsDone = if (questsRolledOver) {
+            0
+        } else {
+            state.dailyQuestsDone.coerceIn(0, projectedQuestsTotal)
+        }
+
+        val expectedPrefix = "${mascotPose.name.lowercase()}_"
+        val rawPhraseKey = state.mascotPhraseKey
+        val snapshotPhraseMatches = !snapshotRolledOver &&
+            state.mascotPhrase.isNotBlank() &&
+            rawPhraseKey != null &&
+            rawPhraseKey.startsWith(expectedPrefix)
+        val (phraseKey, phraseText) = if (snapshotPhraseMatches) {
+            rawPhraseKey to state.mascotPhrase
+        } else {
+            WidgetMascotPhraseTable.select(
+                pose = mascotPose,
+                locale = state.locale,
+                epochDay = today,
+            )
+        }
+
         return WidgetProjection(
             mascotPose = mascotPose,
+            mascotDrawableName = mascotDrawableName,
+            backgroundStyle = backgroundStyle,
+            accentThemeId = normalizedAccent,
+            mascotLookId = normalizedLook,
             ctaAction = ctaAction,
             streakMode = state.streakMode,
             streakCount = projectedStreak,
@@ -439,6 +711,10 @@ object WidgetStateProjection {
             weeklyWorkoutsTarget = state.weeklyWorkoutsTarget,
             weeklyCompletedDays = projectedCompletedDays,
             weeklyXp = projectedWeeklyXp,
+            dailyQuestsDone = projectedQuestsDone,
+            dailyQuestsTotal = projectedQuestsTotal,
+            mascotPhraseKey = phraseKey,
+            mascotPhrase = phraseText,
             todayDayIndex = todayDayIdx,
             locale = state.locale,
             workoutLabel = state.workoutLabel,

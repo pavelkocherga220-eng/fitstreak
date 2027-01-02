@@ -602,18 +602,21 @@ void main() {
           catalog: catalog,
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Open course program bottom sheet via "Карта тренировок" header link
       final mapHeader = find.text('Карта тренировок');
       await tester.ensureVisible(mapHeader);
       await tester.tap(mapHeader);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       final lesson2 = find.text('Урок 2');
       await tester.ensureVisible(lesson2);
       await tester.tap(lesson2);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // SnackBar must live inside the DraggableScrollableSheet's scoped ScaffoldMessenger
       final sheetSnackBar = find.descendant(
@@ -727,6 +730,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final monday = find.text('Пн');
+      await tester.scrollUntilVisible(
+        monday,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.ensureVisible(monday);
       await tester.pumpAndSettle();
 
@@ -818,7 +826,8 @@ void main() {
             textScale: 1.3,
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         final err = tester.takeException();
         expect(
           err,

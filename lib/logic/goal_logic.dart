@@ -2,6 +2,7 @@ import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/workout_session.dart';
+import 'monthly_challenge_logic.dart' as monthly_logic;
 import 'streak_logic.dart';
 
 /// Ключ недели в формате YYYY-MM-DD (понедельник этой недели).
@@ -156,6 +157,11 @@ bool hasPendingGoalsBadge(StreakState state, DateTime now) {
     (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
   );
   if (hasQuestChest) return true;
+
+  if (state.activeWager?.canClaim == true) return true;
+  if (state.earlyBirdChest?.isOpenAt(now) ?? false) return true;
+  if (state.nightOwlChest?.isOpenAt(now) ?? false) return true;
+  if (monthly_logic.hasClaimableMonthlyChallenge(state, now)) return true;
 
   if (state.isWeeklyStreak) {
     final weekly = computeWeeklyProgress(state.sessions, state.goalConfig, now);

@@ -1,19 +1,25 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/monthly_challenge_logic.dart' as monthly_logic;
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
+import '../models/streak_wager.dart';
 import '../providers/streak_provider.dart';
 import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chest_opening_dialog.dart';
+import '../widgets/crystal_shop_pill.dart';
+import '../widgets/monthly_challenge_card.dart';
+import '../widgets/wager_and_timed_chests_cards.dart';
 
 /// Вкладка «Цели» (FitStreak 2.0):
 /// - Переключатель режима «Ежедневный / Понедельный»
@@ -143,6 +149,60 @@ class GoalsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _claimWager(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.mediumImpact();
+    final earned = await ref.read(streakProvider.notifier).claimWagerReward();
+    if (earned <= 0 || !context.mounted) return;
+    playSound('achievement');
+    await showChestOpeningDialog(
+      context,
+      rarity: ChestRarity.epic,
+      gems: earned,
+      xpReward: 0,
+    );
+  }
+
+  Future<void> _claimMonthlyChallenge(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    HapticFeedback.mediumImpact();
+    final res = await ref
+        .read(streakProvider.notifier)
+        .claimMonthlyChallengeReward();
+    if (res.crystals <= 0 || !context.mounted) return;
+    playSound('achievement');
+    await showChestOpeningDialog(
+      context,
+      rarity: ChestRarity.legendary,
+      gems: res.crystals,
+      xpReward: 0,
+    );
+  }
+
+  Future<void> _claimTimedChest(
+    BuildContext context,
+    WidgetRef ref,
+    TimedChestKind kind,
+  ) async {
+    HapticFeedback.mediumImpact();
+    final claimed =
+        await ref.read(streakProvider.notifier).claimTimedChest(kind);
+    if (!claimed || !context.mounted) return;
+    playSound('achievement');
+    final s = AppStrings.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          s.t(
+            'Буст 2x XP активирован на 15 минут!',
+            '2x XP boost activated for 15 minutes!',
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = AppStrings.of(context);
@@ -151,7 +211,7 @@ class GoalsScreen extends ConsumerWidget {
     final notifier = ref.read(streakProvider.notifier);
     final config = state.goalConfig;
     final isWeekly = state.isWeeklyStreak;
-    final now = DateTime.now();
+    final now = clock.now();
 
     final doneQuests = state.dailyQuests.where((q) => q.isCompleted).length;
     final claimedQuests =
@@ -202,6 +262,8 @@ class GoalsScreen extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
           ],
+          const Center(child: CrystalShopPill()),
+          const SizedBox(width: 16),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -276,28 +338,41 @@ class GoalsScreen extends ConsumerWidget {
           // 3. Секция «КВЕСТЫ ДНЯ» с обратным отсчётом
           Row(
             children: [
-              Text(
-                s.t('КВЕСТЫ ДНЯ', 'DAILY QUESTS'),
-                style: TextStyle(
-                  color: c.textMuted,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    Text(
+                      s.t('КВЕСТЫ ДНЯ', 'DAILY QUESTS'),
+                      style: TextStyle(
+                        color: c.textMuted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.schedule_rounded, size: 13, color: c.textMuted),
+                        const SizedBox(width: 4),
+                        Text(
+                          resetCountdown,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(Icons.schedule_rounded, size: 13, color: c.textMuted),
-              const SizedBox(width: 4),
-              Text(
-                resetCountdown,
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const Spacer(),
               Text(
                 '$doneQuests / $totalQuests',
                 style: TextStyle(
@@ -366,6 +441,16 @@ class GoalsScreen extends ConsumerWidget {
               ),
             ),
 
+          const SizedBox(height: 18),
+          MonthlyChallengeCard(
+            progress: monthly_logic.resolveMonthlyChallenge(
+              state.monthlyQuestProgress,
+              now,
+              unlockedMonthlyBadges: state.unlockedMonthlyBadges,
+            ),
+            onClaim: () => _claimMonthlyChallenge(context, ref),
+          ),
+
           if (!isWeekly) ...[
             const SizedBox(height: 18),
             _buildWeeklyChallengeCard(
@@ -382,6 +467,21 @@ class GoalsScreen extends ConsumerWidget {
 
           const SizedBox(height: 18),
           _buildWeeklyScheduleCard(context, ref, state.plannedWorkouts, now),
+
+          const SizedBox(height: 18),
+          StreakWagerCard(
+            state: state,
+            onStartWager: () => notifier.startWager(),
+            onClaimWager: () => _claimWager(context, ref),
+            onDismissFailed: () => notifier.dismissFailedWager(),
+          ),
+
+          const SizedBox(height: 18),
+          TimedChestsCard(
+            state: state,
+            now: now,
+            onClaimChest: (kind) => _claimTimedChest(context, ref, kind),
+          ),
         ],
       ),
     );
@@ -800,12 +900,16 @@ class GoalsScreen extends ConsumerWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            s.t('Все вехи', 'All milestones'),
-                            style: TextStyle(
-                              color: c.primary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                          Flexible(
+                            child: Text(
+                              s.t('Все вехи', 'All milestones'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),

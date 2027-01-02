@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/cosmetic_item.dart';
 import '../services/error_reporter.dart';
 import '../services/storage_service.dart';
+import '../services/subscription_service.dart';
+import 'streak_provider.dart';
 
 /// Провайдер темы приложения: Тёмная (по умолчанию) или Светлая.
 final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
   ref,
 ) {
   return ThemeModeNotifier();
+});
+
+/// Эффективный ID акцентной темы (с учётом владения предметом и Pro-доступа).
+/// Безопасно откатывается к `coral` при отсутствии прав.
+final effectiveAccentThemeIdProvider = Provider<String>((ref) {
+  final state = ref.watch(streakProvider);
+  final hasPro = ref.watch(hasProAccessProvider);
+  return resolveEffectiveAccentThemeId(state, hasProAccess: hasPro);
 });
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {

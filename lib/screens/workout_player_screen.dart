@@ -10,7 +10,9 @@ import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../logic/mascot_phrases.dart';
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
@@ -24,7 +26,9 @@ import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
+import '../widgets/victory_ritual_overlay.dart';
 import '../widgets/victory_story_card.dart';
+import '../widgets/workout_encouragement_overlay.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -89,8 +93,21 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   int _earnedXp = 0;
   bool _leveledUp = false;
+  bool _ritualDone = false;
+  int _previousStreak = 0;
+  bool _boostApplied = false;
+  int _ritualCompletedQuests = 0;
+  int _ritualReadyChests = 0;
+  int? _unlockedCourseChestCrystals;
   bool _skippedAnyStep = false;
   int _skippedWorkSteps = 0;
+
+  Timer? _encouragementTimer;
+  String? _encouragementPhrase;
+  String _encouragementPose = 'bear_ready';
+  bool _encouragementIsFinal = false;
+  bool _shownHalfwayEncouragement = false;
+  bool _shownFinalEncouragement = false;
 
   @override
   void initState() {
@@ -191,6 +208,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _encouragementTimer?.cancel();
     _ringController.dispose();
     VoiceService.instance.stop();
     WorkoutMusicService.instance.stop();
@@ -468,6 +486,50 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     WorkoutMusicService.instance.setRestPhase(_queue[_idx].isRest);
     _signalTransition();
     _speakCurrentStep();
+    if (!_queue[_idx].isRest) {
+      _maybeTriggerEncouragement(_queue[_idx].stepNumber);
+    }
+  }
+
+  void _maybeTriggerEncouragement(int stepNumber) {
+    final milestone = workoutEncouragementForStep(
+      stepNumber: stepNumber,
+      totalWorkSteps: _totalWorkSteps,
+    );
+    if (milestone == null) return;
+    if (milestone == WorkoutEncouragementMilestone.halfway &&
+        _shownHalfwayEncouragement) {
+      return;
+    }
+    if (milestone == WorkoutEncouragementMilestone.finalExercise &&
+        _shownFinalEncouragement) {
+      return;
+    }
+
+    final isFinal = milestone == WorkoutEncouragementMilestone.finalExercise;
+    if (isFinal) {
+      _shownFinalEncouragement = true;
+    } else {
+      _shownHalfwayEncouragement = true;
+    }
+    final s = AppStrings.of(context);
+    final pool = mascotPhrasesFor(
+      isFinal
+          ? MascotPhraseContext.workoutFinal
+          : MascotPhraseContext.workoutHalfway,
+      s,
+    );
+    final phrase = pool[widget.lesson.id.hashCode.abs() % pool.length];
+    _encouragementTimer?.cancel();
+    setState(() {
+      _encouragementPhrase = phrase;
+      _encouragementPose = isFinal ? 'bear_victory' : 'bear_ready';
+      _encouragementIsFinal = isFinal;
+    });
+    _encouragementTimer = Timer(const Duration(milliseconds: 3000), () {
+      if (!mounted) return;
+      setState(() => _encouragementPhrase = null);
+    });
   }
 
   void _togglePause() {
@@ -683,6 +745,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         .toSet()
         .toList();
     final notifier = ref.read(streakProvider.notifier);
+    final beforeState = ref.read(streakProvider);
+    final beforeCompletedQuests =
+        beforeState.dailyQuests.where((q) => q.isCompleted).length;
     final result = await notifier.finishWorkout(
       seconds,
       AppStrings.of(context)
@@ -705,15 +770,39 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       skippedAny: _skippedAnyStep,
     );
 
+    final afterState = ref.read(streakProvider);
+    final afterCompletedQuests =
+        afterState.dailyQuests.where((q) => q.isCompleted).length;
+    final completedQuestsDelta =
+        (afterCompletedQuests - beforeCompletedQuests).clamp(0, 10);
+    final readyChestsCount = afterState.dailyQuests
+        .where((q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null)
+        .length;
+    int? unlockedCourseChestCrystals;
+    if (isValidLessonCompletion && course != null) {
+      for (final chest in chestsForCourse(course)) {
+        if (chest.lessonId == widget.lesson.id &&
+            !afterState.claimedCourseChestIds.contains(chest.id)) {
+          unlockedCourseChestCrystals = chest.rewardCrystals;
+          break;
+        }
+      }
+    }
+
     final clampedSeconds = seconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
     final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
     if (!mounted) return;
     setState(() {
       _isCompleted = true;
+      _ritualDone = false;
+      _previousStreak = beforeState.streakCount;
+      _boostApplied = result.boostApplied;
+      _ritualCompletedQuests = completedQuestsDelta;
+      _ritualReadyChests = readyChestsCount;
+      _unlockedCourseChestCrystals = unlockedCourseChestCrystals;
       _earnedXp = result.boostApplied ? baseXp * 2 : baseXp;
       _leveledUp = result.leveledUp;
     });
-    await _openPendingChests();
   }
 
   Future<void> _openPendingChests() async {
@@ -788,6 +877,26 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   Widget build(BuildContext context) {
     if (_isCompleted) {
+      if (!_ritualDone) {
+        final state = ref.watch(streakProvider);
+        return VictoryRitualOverlay(
+          previousStreak: _previousStreak,
+          streakCount: state.streakCount,
+          isWeeklyStreak: state.isWeeklyStreak,
+          earnedXp: _earnedXp,
+          boostApplied: _boostApplied,
+          completedQuestsCount: _ritualCompletedQuests,
+          readyChestsCount: _ritualReadyChests,
+          unlockedCourseChestCrystals: _unlockedCourseChestCrystals,
+          leveledUp: _leveledUp,
+          currentLevel: ref.read(streakProvider.notifier).level,
+          onCompleted: () {
+            if (!mounted) return;
+            setState(() => _ritualDone = true);
+            unawaited(_openPendingChests());
+          },
+        );
+      }
       return _buildSummaryScreen();
     }
 
@@ -1174,6 +1283,23 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                     ),
                   );
                 },
+              ),
+            ),
+            // Неблокирующее мини-подбадривание от Маскота-компаньона (50% / финал).
+            Positioned(
+              top: 66,
+              left: 16,
+              right: 16,
+              child: SafeArea(
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: WorkoutEncouragementOverlay(
+                    phrase: _encouragementPhrase,
+                    pose: _encouragementPose,
+                    isFinal: _encouragementIsFinal,
+                  ),
+                ),
               ),
             ),
           ],

@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/legal_config.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart' show resolveAccentPalette;
+import '../providers/theme_provider.dart' show effectiveAccentThemeIdProvider;
 import '../services/analytics_service.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_navigator.dart';
@@ -96,7 +98,17 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       );
       final trialDays = RemoteConfigService.current.paywallTrialDays;
       if (_selectedPlan == ProPlan.yearly && trialDays >= 3) {
-        unawaited(scheduleTrialReminder(isEn: s.isEn, trialDays: trialDays));
+        final accentColor = resolveAccentPalette(
+          ref.read(effectiveAccentThemeIdProvider),
+          brightness: Brightness.dark,
+        ).primary;
+        unawaited(
+          scheduleTrialReminder(
+            isEn: s.isEn,
+            trialDays: trialDays,
+            accentColor: accentColor,
+          ),
+        );
         unawaited(
           AnalyticsService.logTrialReminderScheduled(trialDays: trialDays),
         );

@@ -48,7 +48,7 @@ void main() {
         try {
           tempDir.deleteSync(recursive: true);
           break;
-        } on PathAccessException {
+        } on FileSystemException {
           await Future<void>.delayed(const Duration(milliseconds: 50));
         }
       }

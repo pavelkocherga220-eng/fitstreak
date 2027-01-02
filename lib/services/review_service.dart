@@ -76,7 +76,7 @@ class ReviewService {
     Future<bool> Function()? isInAppReviewAvailable,
     Future<void> Function()? requestInAppReview,
   }) async {
-    if (kIsWeb) return;
+    if (kIsWeb || totalWorkouts < triggerWorkoutCount) return;
     try {
       final config = storeConfig ?? StoreConfig.fromEnvironment();
       final box = await _openPrefs();

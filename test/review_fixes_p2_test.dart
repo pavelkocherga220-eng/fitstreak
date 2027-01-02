@@ -344,31 +344,47 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       // Verify state loaded AND Pro free repair is displayed!
       final shopContext = tester.element(find.byType(ShopScreen));
       final container = ProviderScope.containerOf(shopContext);
       await container.read(streakProvider.notifier).ready;
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(container.read(streakProvider).lostStreakCount, 10);
       expect(container.read(streakProvider.notifier).canRepairStreak, isTrue);
       expect(container.read(streakProvider.notifier).hasFreeProRepairAvailable(), isTrue);
       expect(find.text('Бесплатно (Pro)'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Оформление профиля'),
-        200,
-        scrollable: find.byType(Scrollable).first,
+
+      // Switch to Cosmetics tab where permanent frames & badges live (Ticket #47).
+      await tester.tap(find.byKey(const Key('shop_tab_cosmetics')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final cosmeticsScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
       );
-      expect(find.text('Оформление профиля'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Рамка «Пламя»'),
+        200,
+        scrollable: cosmeticsScrollable,
+      );
       expect(find.text('Рамка «Пламя»'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Рамка «Северное сияние»'),
+        200,
+        scrollable: cosmeticsScrollable,
+      );
+      expect(find.text('Рамка «Северное сияние»'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Титул «Стальная воля»'),
         200,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: cosmeticsScrollable,
       );
-      expect(find.text('Рамка «Северное сияние»'), findsOneWidget);
       expect(find.text('Титул «Стальная воля»'), findsOneWidget);
     });
 

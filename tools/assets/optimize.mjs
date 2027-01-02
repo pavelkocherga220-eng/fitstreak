@@ -21,6 +21,48 @@ const ROOT = path.resolve(__dirname, '..', '..');
 
 const MASCOT_POSES = ['welcome', 'ready', 'victory', 'urgent', 'freeze', 'sad'];
 
+const MASCOT_LOOKS = ['fire_warrior', 'arctic_athlete', 'neon_sprinter'];
+const MASCOT_LOOK_POSES = ['ready', 'victory'];
+
+const WAVE2_SKINS = [
+  {
+    id: 'emerald_pulse',
+    master: 'emerald_pulse.jpg',
+    bgStops: ['#065F46', '#04120D'],
+    fgDir: (d) => `android/app/src/iconSkins/res/drawable-${d}/ic_launcher_emerald_pulse_foreground.webp`,
+    legacyDir: (d) => `android/app/src/iconSkins/res/mipmap-${d}/ic_launcher_emerald_pulse.webp`,
+    fgScale: 0.90,
+    chromaMode: 'dark_neutral',
+  },
+  {
+    id: 'arctic_ice',
+    master: 'arctic_ice.jpg',
+    bgStops: ['#075985', '#06111B'],
+    fgDir: (d) => `android/app/src/iconSkins/res/drawable-${d}/ic_launcher_arctic_ice_foreground.webp`,
+    legacyDir: (d) => `android/app/src/iconSkins/res/mipmap-${d}/ic_launcher_arctic_ice.webp`,
+    fgScale: 0.90,
+    chromaMode: 'dark_neutral',
+  },
+  {
+    id: 'neon_indigo',
+    master: 'neon_indigo.jpg',
+    bgStops: ['#3730A3', '#0B0B1E'],
+    fgDir: (d) => `android/app/src/iconSkins/res/drawable-${d}/ic_launcher_neon_indigo_foreground.webp`,
+    legacyDir: (d) => `android/app/src/iconSkins/res/mipmap-${d}/ic_launcher_neon_indigo.webp`,
+    fgScale: 0.90,
+    chromaMode: 'dark_neutral',
+  },
+  {
+    id: 'streak_society',
+    master: 'streak_society.jpg',
+    bgStops: ['#4A320A', '#090A0E'],
+    fgDir: (d) => `android/app/src/iconSkins/res/drawable-${d}/ic_launcher_streak_society_foreground.webp`,
+    legacyDir: (d) => `android/app/src/iconSkins/res/mipmap-${d}/ic_launcher_streak_society.webp`,
+    fgScale: 0.90,
+    chromaMode: 'dark_neutral',
+  },
+];
+
 const DENSITIES = [
   { name: 'mdpi', fg: 108, mipmap: 48, splash: 192, a12splash: 288 },
   { name: 'hdpi', fg: 162, mipmap: 72, splash: 288, a12splash: 432 },
@@ -137,6 +179,8 @@ async function removeStudioBackground(inputPath, opts = {}) {
     onlyLargestComponent = false,
     darkHaloMaxLum = 0,
     darkHaloMaxSat = 22,
+    haloZones = [],
+    protectZones = [],
   } = opts;
 
   const { data: srcBuf, info } = await sharp(inputPath)
@@ -169,14 +213,36 @@ async function removeStudioBackground(inputPath, opts = {}) {
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);
       const sat = maxC - minC;
-      // Protect warm reddish/orange fur, bright highlights, and saturated blue scarf/ice
-      if (sat > 24 && lum > 28) {
+      // Check pose-specific local glow zones (e.g. warm flame aura on studio backdrop)
+      let inHaloZone = false;
+      let inProtectZone = false;
+      if (haloZones.length > 0 || protectZones.length > 0) {
+        const px = (i % w) / w;
+        const py = ((i - (i % w)) / w) / h;
+        for (const z of haloZones) {
+          if (px >= z.x0 && px <= z.x1 && py >= z.y0 && py <= z.y1 && lum < z.maxLum && sat <= z.maxSat) {
+            inHaloZone = true;
+            break;
+          }
+        }
+        for (const z of protectZones) {
+          if (px >= z.x0 && px <= z.x1 && py >= z.y0 && py <= z.y1) {
+            inProtectZone = true;
+            break;
+          }
+        }
+      }
+      // Protect warm reddish/orange fur, bright highlights, and saturated blue scarf/ice,
+      // but classify connected low-luminance halo glow around flames/edges as background first.
+      if (inProtectZone && d > 16) {
+        bgDist[i] = d + 48;
+      } else if (inHaloZone || (darkHaloMaxLum > 0 && lum < darkHaloMaxLum && sat <= darkHaloMaxSat)) {
+        // Treat studio halo/glow directly connected to exterior as background
+        bgDist[i] = Math.min(d, lowThresh + 6);
+      } else if (sat > 24 && lum > 28) {
         bgDist[i] = d + sat * 1.3;
       } else if (lum > 76) {
         bgDist[i] = d + 48;
-      } else if (darkHaloMaxLum > 0 && lum < darkHaloMaxLum && sat <= darkHaloMaxSat) {
-        // Treat low-saturation grey/slate studio glow directly connected to exterior as background
-        bgDist[i] = Math.min(d, lowThresh + 8);
       } else {
         bgDist[i] = d;
       }
@@ -319,9 +385,11 @@ async function removeStudioBackground(inputPath, opts = {}) {
     // Unmix studio background color from semi-transparent edge pixels
     // C_obs = a * C_fg + (1 - a) * C_bg  =>  C_fg = (C_obs - (1 - a) * C_bg) / a
     if (a > 0.05 && a < 0.98) {
-      r = (r - (1 - a) * br) / a;
-      g = (g - (1 - a) * bg) / a;
-      b = (b - (1 - a) * bb) / a;
+      // Avoid crushing dark edge pixels to [0,0,0] on low-alpha fringe
+      const safeA = Math.max(a, 0.35);
+      r = (r - (1 - safeA) * br) / safeA;
+      g = (g - (1 - safeA) * bg) / safeA;
+      b = (b - (1 - safeA) * bb) / safeA;
     }
 
     out[p] = Math.max(0, Math.min(255, Math.round(r)));
@@ -367,10 +435,16 @@ async function removeStudioBackground(inputPath, opts = {}) {
             out[p + 2] = Math.round(nb);
           } else {
             // Blend semi-transparent edge RGB strongly toward clean interior fur color
-            const blend = 1.0 - a / 255;
-            out[p] = Math.round(rgbScratch[p] * (1 - blend * 0.72) + nr * (blend * 0.72));
-            out[p + 1] = Math.round(rgbScratch[p + 1] * (1 - blend * 0.72) + ng * (blend * 0.72));
-            out[p + 2] = Math.round(rgbScratch[p + 2] * (1 - blend * 0.72) + nb * (blend * 0.72));
+            // If pixel is darker than interior neighbor (dark studio halo), replace even more aggressively.
+            const curLum = 0.299 * rgbScratch[p] + 0.587 * rgbScratch[p + 1] + 0.114 * rgbScratch[p + 2];
+            const nbLum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+            const isDarkFringe = curLum < Math.min(82, nbLum - 18);
+            const blend = isDarkFringe
+              ? 0.92
+              : (1.0 - a / 255) * 0.84;
+            out[p] = Math.round(rgbScratch[p] * (1 - blend) + nr * blend);
+            out[p + 1] = Math.round(rgbScratch[p + 1] * (1 - blend) + ng * blend);
+            out[p + 2] = Math.round(rgbScratch[p + 2] * (1 - blend) + nb * blend);
           }
         }
       }
@@ -466,13 +540,17 @@ async function processMascots() {
     }
     const cutout = await removeStudioBackground(src, {
       chromaMode: 'dark_neutral',
-      lowThresh: pose === 'victory' ? 28 : pose === 'urgent' ? 24 : 22,
-      highThresh: pose === 'victory' ? 68 : pose === 'urgent' ? 60 : 58,
-      despillPasses: 4,
+      lowThresh: pose === 'victory' ? 28 : pose === 'urgent' ? 26 : 22,
+      highThresh: pose === 'victory' ? 68 : pose === 'urgent' ? 62 : 58,
+      despillPasses: pose === 'urgent' ? 5 : 4,
       keepFloatingParticles: false,
       onlyLargestComponent: pose === 'victory' || pose === 'welcome' || pose === 'ready' || pose === 'sad',
-      darkHaloMaxLum: pose === 'victory' ? 66 : pose === 'urgent' ? 48 : 42,
-      darkHaloMaxSat: pose === 'victory' ? 26 : 20,
+      darkHaloMaxLum: pose === 'victory' ? 66 : pose === 'urgent' ? 48 : pose === 'freeze' ? 56 : 48,
+      darkHaloMaxSat: pose === 'victory' ? 26 : pose === 'urgent' ? 22 : pose === 'freeze' ? 24 : 22,
+      // Clear warm studio glow cast by the floating flame without eating shadowed lower-arm fur.
+      haloZones: pose === 'urgent'
+        ? [{ x0: 0.04, y0: 0.34, x1: 0.32, y1: 0.68, maxLum: 76, maxSat: 72 }]
+        : [],
     });
 
     // Bottom-anchored 512x512 square matching original bust framing
@@ -782,12 +860,273 @@ async function processVictoryMilestones() {
   }
 }
 
+async function processMascotLooks() {
+  console.log('\n=== Wave 2.1. Mascot Looks (3 looks x ready/victory/icon -> Flutter + nodpi) ===');
+  const qaReady = [];
+  const qaVictory = [];
+  const qaIcons = [];
+  let flutterTotal = 0;
+  let nodpiTotal = 0;
+
+  for (const look of MASCOT_LOOKS) {
+    for (const pose of MASCOT_LOOK_POSES) {
+      const src = path.join(ROOT, 'design_sources', 'mascot', 'looks', look, `bear_${pose}.jpg`);
+      if (!(await exists(src))) {
+        throw new Error(`Missing mascot look master: ${src}`);
+      }
+      const isArctic = look === 'arctic_athlete';
+      const isNeonVictory = look === 'neon_sprinter' && pose === 'victory';
+      const cutout = await removeStudioBackground(src, {
+        chromaMode: 'dark_neutral',
+        // Wave 2 studio renders share a flat #13161C backdrop; keep darkHaloMaxSat tight
+        // so neutral dark studio fringe is cleaned without eating colored headbands/wraps.
+        lowThresh: isArctic ? 28 : 22,
+        highThresh: isArctic ? 70 : (pose === 'victory' ? 58 : 54),
+        despillPasses: (isArctic || isNeonVictory) ? 8 : 6,
+        keepFloatingParticles: false,
+        onlyLargestComponent: true,
+        darkHaloMaxLum: isArctic ? 68 : 52,
+        darkHaloMaxSat: isArctic ? 30 : 22,
+        // Preserve dark navy inner shadow of neon_sprinter's raised left wrist wrap.
+        protectZones: isNeonVictory
+          ? [{ x0: 0.09, y0: 0.36, x1: 0.21, y1: 0.49 }]
+          : [],
+      });
+
+      const fullPng = await sharp(cutout.raw, {
+        raw: { width: cutout.width, height: cutout.height, channels: 4 },
+      })
+        .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .png()
+        .toBuffer();
+
+      const { buf: buf512, quality: q512 } = await encodeWebpWithinBudget(
+        () => sharp(fullPng),
+        52 * 1024,
+        84,
+        54,
+      );
+      const dst512 = path.join(ROOT, 'assets', 'mascot', 'looks', look, `bear_${pose}.webp`);
+      await ensureDir(dst512);
+      await fs.writeFile(dst512, buf512);
+      flutterTotal += buf512.length;
+
+      const buf256Png = await sharp(fullPng)
+        .resize(256, 256, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .png()
+        .toBuffer();
+      const { buf: buf256, quality: q256 } = await encodeWebpWithinBudget(
+        () => sharp(buf256Png),
+        24 * 1024,
+        82,
+        52,
+      );
+      const dst256 = path.join(
+        ROOT,
+        'android',
+        'app',
+        'src',
+        'main',
+        'res',
+        'drawable-nodpi',
+        `bear_${look}_${pose}.webp`,
+      );
+      await ensureDir(dst256);
+      await fs.writeFile(dst256, buf256);
+      nodpiTotal += buf256.length;
+
+      console.log(
+        `  [OK] look ${look}/bear_${pose}: 512=${(buf512.length / 1024).toFixed(1)}KB (q${q512}), 256=${(buf256.length / 1024).toFixed(1)}KB (q${q256})`,
+      );
+      if (pose === 'ready') qaReady.push(buf512);
+      else qaVictory.push(buf512);
+    }
+
+    // Mini avatar bear_icon.webp (256x256 flattened on #181B22)
+    const iconSrc = path.join(ROOT, 'design_sources', 'mascot', 'looks', look, 'bear_icon.jpg');
+    if (!(await exists(iconSrc))) {
+      throw new Error(`Missing mascot look icon master: ${iconSrc}`);
+    }
+    const iconCutout = await removeStudioBackground(iconSrc, {
+      chromaMode: 'dark_neutral',
+      lowThresh: 20,
+      highThresh: 58,
+      despillPasses: 4,
+      onlyLargestComponent: true,
+      darkHaloMaxLum: 46,
+      darkHaloMaxSat: 24,
+    });
+    const fgIcon = await sharp(iconCutout.raw, {
+      raw: { width: iconCutout.width, height: iconCutout.height, channels: 4 },
+    })
+      .resize(240, 240, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+
+    const composited = await sharp({
+      create: { width: 256, height: 256, channels: 4, background: '#181B22' },
+    })
+      .composite([{ input: fgIcon, gravity: 'center' }])
+      .flatten({ background: '#181B22' })
+      .png()
+      .toBuffer();
+
+    const { buf: iconBuf, quality: iq } = await encodeWebpWithinBudget(
+      () => sharp(composited),
+      14 * 1024,
+      86,
+      50,
+    );
+    const iconDst = path.join(ROOT, 'assets', 'mascot', 'looks', look, 'bear_icon.webp');
+    await ensureDir(iconDst);
+    await fs.writeFile(iconDst, iconBuf);
+    flutterTotal += iconBuf.length;
+    qaIcons.push(iconBuf);
+    console.log(`  [OK] look ${look}/bear_icon: ${(iconBuf.length / 1024).toFixed(1)}KB (q${iq})`);
+  }
+
+  console.log(
+    `  Mascot looks subtotal: Flutter=${(flutterTotal / 1024).toFixed(1)}KB, nodpi=${(nodpiTotal / 1024).toFixed(1)}KB, sum=${((flutterTotal + nodpiTotal) / 1024).toFixed(1)}KB`,
+  );
+
+  if (QA_MODE) {
+    await buildQaContactSheet('looks_ready', qaReady);
+    await buildQaContactSheet('looks_victory', qaVictory);
+    await buildQaContactSheet('looks_icon', qaIcons);
+  }
+}
+
+async function processWave2IconSkins() {
+  console.log('\n=== Wave 2.2. Purchasable Icon Skins (3 skins -> fg WebPs, legacy mipmaps, 192x192 previews) ===');
+  const qaCutouts = [];
+  const qaPreviews = [];
+  let totalBytes = 0;
+
+  for (const skin of WAVE2_SKINS) {
+    const src = path.join(ROOT, 'design_sources', 'icons', skin.master);
+    if (!(await exists(src))) {
+      throw new Error(`Missing Wave 2 icon master: ${src}`);
+    }
+
+    const cutout = await removeStudioBackground(src, {
+      chromaMode: skin.chromaMode,
+      lowThresh: 20,
+      highThresh: 62,
+      despillPasses: 4,
+      onlyLargestComponent: true,
+      darkHaloMaxLum: 48,
+      darkHaloMaxSat: 24,
+    });
+
+    const masterCutout512 = await trimAndPlaceSquare(cutout, 512, 0.14);
+    qaCutouts.push(masterCutout512);
+
+    for (const d of DENSITIES) {
+      const fgDst = path.join(ROOT, skin.fgDir(d.name));
+      await ensureDir(fgDst);
+      const fgInner = await sharp(masterCutout512)
+        .resize(Math.round(d.fg * skin.fgScale), Math.round(d.fg * skin.fgScale), {
+          fit: 'contain',
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        })
+        .toBuffer();
+      const fgCanvas = await sharp({
+        create: { width: d.fg, height: d.fg, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+      })
+        .composite([{ input: fgInner, gravity: 'center' }])
+        .png()
+        .toBuffer();
+
+      const { buf: fgWebp } = await encodeWebpWithinBudget(
+        () => sharp(fgCanvas),
+        d.name === 'xxxhdpi' ? 32 * 1024 : 24 * 1024,
+        84,
+        52,
+      );
+      await fs.writeFile(fgDst, fgWebp);
+      totalBytes += fgWebp.length;
+
+      const mipDst = path.join(ROOT, skin.legacyDir(d.name));
+      await ensureDir(mipDst);
+      const cornerR = Math.round(d.mipmap * 0.22);
+      const maskSvg = Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${d.mipmap}" height="${d.mipmap}">
+          <rect width="${d.mipmap}" height="${d.mipmap}" rx="${cornerR}" ry="${cornerR}" fill="#FFFFFF"/>
+        </svg>`,
+      );
+      const bgSvg = makeRadialGradientSvg(d.mipmap, skin.bgStops[0], skin.bgStops[1]);
+      const fgMip = await sharp(masterCutout512)
+        .resize(Math.round(d.mipmap * 0.96), Math.round(d.mipmap * 0.96), {
+          fit: 'contain',
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        })
+        .toBuffer();
+
+      const mipPng = await sharp(bgSvg)
+        .resize(d.mipmap, d.mipmap)
+        .composite([
+          { input: fgMip, gravity: 'center' },
+          { input: maskSvg, blend: 'dest-in' },
+        ])
+        .png()
+        .toBuffer();
+      const { buf: mipWebp } = await encodeWebpWithinBudget(
+        () => sharp(mipPng),
+        16 * 1024,
+        84,
+        52,
+      );
+      await fs.writeFile(mipDst, mipWebp);
+      totalBytes += mipWebp.length;
+    }
+
+    const prevBg = makeRadialGradientSvg(192, skin.bgStops[0], skin.bgStops[1]);
+    const prevFg = await sharp(masterCutout512)
+      .resize(184, 184, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .toBuffer();
+    const prevPng = await sharp(prevBg)
+      .resize(192, 192)
+      .composite([{ input: prevFg, gravity: 'center' }])
+      .flatten({ background: skin.bgStops[1] })
+      .png()
+      .toBuffer();
+    const { buf: prevWebp, quality: pq } = await encodeWebpWithinBudget(
+      () => sharp(prevPng),
+      12 * 1024,
+      84,
+      46,
+    );
+    const prevDst = path.join(ROOT, 'assets', 'icons', 'skins', `${skin.id}.webp`);
+    await ensureDir(prevDst);
+    await fs.writeFile(prevDst, prevWebp);
+    totalBytes += prevWebp.length;
+    qaPreviews.push(prevWebp);
+    console.log(`  [OK] skin_${skin.id}: preview=${(prevWebp.length / 1024).toFixed(1)}KB (q${pq})`);
+  }
+
+  console.log(`  Wave 2 icon skins subtotal: ${(totalBytes / 1024).toFixed(1)}KB`);
+  if (QA_MODE && qaCutouts.length > 0) {
+    await buildQaContactSheet('wave2_skin_cutouts', qaCutouts);
+    await buildQaContactSheet('wave2_skin_previews', qaPreviews);
+  }
+}
+
 async function main() {
-  console.log('FitStreak v2.0 Asset Optimization Pipeline');
+  console.log('FitStreak Asset Optimization Pipeline');
+  const mascotsOnly = process.argv.includes('--mascots-only');
+  const wave2Only = process.argv.includes('--wave2-only');
+  if (wave2Only) {
+    await processMascotLooks();
+    await processWave2IconSkins();
+    console.log('\nDone (Wave 2 only)!');
+    return;
+  }
   await processMascots();
-  await processBearIcon();
-  await processIconSkins();
-  await processVictoryMilestones();
+  if (!mascotsOnly) {
+    await processBearIcon();
+    await processIconSkins();
+    await processVictoryMilestones();
+  }
   console.log('\nDone!');
 }
 

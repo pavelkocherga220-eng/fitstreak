@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:fitstreak/config/store_config.dart';
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/custom_interval.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -678,7 +677,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Открыть с Pro'), findsNothing);
       expect(find.text('Начать урок'), findsOneWidget);
 
@@ -712,10 +712,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Открыть с Pro'), findsOneWidget);
       await tester.tap(find.text('Открыть с Pro'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(PaywallScreen), findsOneWidget);
       expect(find.text('Открой курс «Здоровая спина»'), findsOneWidget);
@@ -796,25 +798,8 @@ void main() {
               GlobalCupertinoLocalizations.delegate,
             ],
             theme: AppTheme.dark(),
-            home: Scaffold(
-              body: StreakHomeScreen(
-                currentTheme: const AppThemeData(
-                  name: 'Coral',
-                  primary: AppColors.primary,
-                  secondary: AppColors.success,
-                  background: Color(0xFF0F1115),
-                ),
-                themes: const [
-                  AppThemeData(
-                    name: 'Coral',
-                    primary: AppColors.primary,
-                    secondary: AppColors.success,
-                    background: Color(0xFF0F1115),
-                  ),
-                ],
-                selectedThemeIndex: 0,
-                onThemeChanged: (_) {},
-              ),
+            home: const Scaffold(
+              body: StreakHomeScreen(),
             ),
           ),
         ),

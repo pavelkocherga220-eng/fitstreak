@@ -21,10 +21,17 @@ abstract class LeagueDataSource {
   });
 }
 
-LeagueMember _memberFromDoc(
-  QueryDocumentSnapshot<Map<String, dynamic>> doc,
+String? _readOptionalId(Object? raw) {
+  if (raw is! String) return null;
+  final trimmed = raw.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}
+
+/// Разбирает документ таблицы лидеров в [LeagueMember], включая опциональную косметику.
+LeagueMember leagueMemberFromDocData(
+  String uid,
+  Map<String, dynamic> data,
 ) {
-  final data = doc.data();
   final rawName = (data['user_name'] as String?)?.trim() ?? '';
   final avatarUpdatedRaw = data['avatar_updated_at'];
   DateTime? avatarUpdatedAt;
@@ -34,16 +41,23 @@ LeagueMember _memberFromDoc(
     avatarUpdatedAt = DateTime.tryParse(avatarUpdatedRaw);
   }
   return LeagueMember(
-    uid: doc.id,
+    uid: uid,
     userName: rawName.isEmpty ? 'Атлет' : rawName,
     weeklyXp: (data['weekly_xp'] as num?)?.toInt() ?? 0,
     avatarIndex: ((data['avatar_index'] as num?)?.toInt() ?? 0).clamp(0, 20),
     avatarB64: data['avatar_b64'] as String?,
     avatarMime: data['avatar_mime'] as String?,
     avatarUpdatedAt: avatarUpdatedAt,
+    equippedFrameId: _readOptionalId(data['equipped_frame_id']),
+    equippedBadgeId: _readOptionalId(data['equipped_badge_id']),
     isBot: false,
   );
 }
+
+LeagueMember _memberFromDoc(
+  QueryDocumentSnapshot<Map<String, dynamic>> doc,
+) =>
+    leagueMemberFromDocData(doc.id, doc.data());
 
 List<LeagueMember> _filterBySeason(
   Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
@@ -208,3 +222,14 @@ class FirestoreLeagueDataSource implements LeagueDataSource {
 final leagueDataSourceProvider = Provider<LeagueDataSource>(
   (ref) => const FirestoreLeagueDataSource(),
 );
+
+typedef CachedLeagueRoom = ({
+  String division,
+  String seasonWeek,
+  String? userUid,
+  List<LeagueMember> members,
+});
+
+/// Последняя загруженная комната Гибридной лиги для точного расчёта
+/// расстояния до зоны повышения в локальных уведомлениях.
+final lastLeagueRoomProvider = StateProvider<CachedLeagueRoom?>((ref) => null);

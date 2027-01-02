@@ -161,7 +161,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('×1 / 2'), findsOneWidget);
     expect(find.textContaining('30 минут'), findsOneWidget);
@@ -173,7 +174,7 @@ void main() {
     await tester.tap(freezePriceBtn);
     await tester.tap(freezePriceBtn);
     await tester.pump(const Duration(milliseconds: 120));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
 
     // Only one purchase should have succeeded (1000 - 250 = 750, freezes = 2)
     expect(find.text('750'), findsOneWidget);
@@ -228,7 +229,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.textContaining('Восстановить за 500'), findsOneWidget);
   });

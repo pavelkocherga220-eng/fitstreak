@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,12 +8,19 @@ import 'package:home_widget/home_widget.dart';
 
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/mascot_asset_resolver.dart';
 import '../logic/streak_logic.dart' as streak_logic;
+import '../logic/widget_mascot_phrase.dart';
+import '../models/cosmetic_item.dart';
 import '../models/streak_state.dart';
 import 'error_reporter.dart';
 
-/// SharedPreferences key storing the compact `widget_state_v2` JSON snapshot.
+/// SharedPreferences key storing the compact `widget_state_v2` JSON snapshot
+/// (backward-compatible v2 -> v3 payload).
 const String kWidgetStateV2Key = 'widget_state_v2';
+
+/// Current JSON schema version for the native Live Widget snapshot.
+const int kWidgetStateSchemaVersion = 3;
 
 /// Android `AppWidgetProvider` class names for both native XML widget sizes.
 const String kCompactWidgetClassName = 'FitStreakWidget';
@@ -37,12 +45,25 @@ String _formatYmd(DateTime d) {
   return '$y-$m-$day';
 }
 
-/// Builds the compact `widget_state_v2` JSON payload consumed read-only by Kotlin.
+bool _matchesCalendarDate(String rawDate, DateTime target) {
+  final trimmed = rawDate.trim();
+  if (trimmed.isEmpty) return true;
+  final parts = trimmed.split('-');
+  if (parts.length != 3) return false;
+  final y = int.tryParse(parts[0]);
+  final m = int.tryParse(parts[1]);
+  final d = int.tryParse(parts[2]);
+  return y == target.year && m == target.month && d == target.day;
+}
+
+/// Builds the compact backward-compatible v2 -> v3 `widget_state_v2` JSON payload
+/// consumed read-only by Kotlin's `WidgetStateProjection`.
 String buildWidgetStateV2Json(
   StreakState state, {
   required String localeCode,
   required DateTime now,
   int eveningHour = kWidgetEveningUrgentHour,
+  String? accentThemeId,
 }) {
   final normalizedLocale = localeCode == 'en' ? 'en' : 'ru';
   final s = AppStrings.forCode(normalizedLocale);
@@ -69,8 +90,34 @@ String buildWidgetStateV2Json(
     cappedWeekCounts[k] = countsByWeek[k]!;
   }
 
+  final effectiveAccent = normalizeAccentThemeId(
+    accentThemeId ?? state.equippedAccentThemeId,
+  );
+  final normalizedLook = MascotAssetResolver.normalizeLookFolder(
+    state.equippedMascotLookId,
+  );
+
+  final dailyQuestsTotal = state.dailyQuests.length;
+  final questsMatchToday =
+      dailyQuestsTotal > 0 && _matchesCalendarDate(state.questDate, now);
+  final dailyQuestsDone = questsMatchToday
+      ? state.dailyQuests.where((q) => q.isCompleted).length
+      : 0;
+  final questDateYmd = dailyQuestsTotal > 0 ? _formatYmd(now) : null;
+
+  final pose = resolveWidgetMascotPose(
+    state,
+    now: now,
+    eveningHour: eveningHour,
+  );
+  final phrase = selectWidgetMascotPhrase(
+    pose,
+    localeCode: normalizedLocale,
+    now: now,
+  );
+
   final payload = <String, dynamic>{
-    'v': 2,
+    'v': kWidgetStateSchemaVersion,
     'locale': normalizedLocale,
     'streakMode': state.goalConfig.streakMode.id,
     'streakCount': state.streakCount,
@@ -93,6 +140,13 @@ String buildWidgetStateV2Json(
     'weeklyXp': state.weeklyXp,
     'workoutLabel': s.workoutType(state.selectedWorkoutType),
     'eveningHour': eveningHour,
+    'accentThemeId': effectiveAccent,
+    'mascotLookId': normalizedLook,
+    'dailyQuestsDone': dailyQuestsDone,
+    'dailyQuestsTotal': dailyQuestsTotal,
+    'questDate': questDateYmd,
+    'mascotPhraseKey': phrase.key,
+    'mascotPhrase': phrase.text,
     'updatedAtMs': now.millisecondsSinceEpoch,
   };
 
@@ -114,14 +168,16 @@ class HomeWidgetSyncService {
     StreakState state, {
     required String localeCode,
     DateTime? now,
+    String? accentThemeId,
     bool force = false,
   }) async {
     if (kIsWeb) return false;
-    final effectiveNow = now ?? DateTime.now();
+    final effectiveNow = now ?? clock.now();
     final json = buildWidgetStateV2Json(
       state,
       localeCode: localeCode,
       now: effectiveNow,
+      accentThemeId: accentThemeId,
     );
     final fingerprint = _fingerprintWithoutTimestamp(json);
     if (!force && fingerprint == _lastSyncedFingerprint) {

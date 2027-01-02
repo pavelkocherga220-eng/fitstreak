@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,13 +10,15 @@ import 'package:home_widget/home_widget.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
-import '../models/app_theme.dart';
+import '../logic/league_engine.dart' as league_engine;
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
 import '../services/review_service.dart';
@@ -29,18 +32,10 @@ import 'workout_player_screen.dart';
 
 /// Главная оболочка приложения с 5 вкладками: Путь, Таймер, Цели, Лига, Профиль.
 class MainShell extends ConsumerStatefulWidget {
-  final AppThemeData currentTheme;
-  final List<AppThemeData> themes;
-  final int selectedThemeIndex;
-  final ValueChanged<int> onThemeChanged;
   final bool autoStartIntroWorkout;
 
   const MainShell({
     super.key,
-    required this.currentTheme,
-    required this.themes,
-    required this.selectedThemeIndex,
-    required this.onThemeChanged,
     this.autoStartIntroWorkout = false,
   });
 
@@ -73,11 +68,6 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
-  static bool _isSameDay(DateTime? a, DateTime? b) {
-    if (a == null || b == null) return false;
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
   Future<void> _onAppStart() async {
     await ref.read(streakProvider.notifier).ready;
     if (!mounted) return;
@@ -105,6 +95,7 @@ class _MainShellState extends ConsumerState<MainShell>
     await ref.read(homeWidgetSyncServiceProvider).sync(
           ref.read(streakProvider),
           localeCode: _currentLocaleCode(),
+          accentThemeId: ref.read(effectiveAccentThemeIdProvider),
           force: force,
         );
   }
@@ -129,26 +120,25 @@ class _MainShellState extends ConsumerState<MainShell>
   Future<void> _rescheduleReminders() async {
     if (!mounted || kIsWeb) return;
     final state = ref.read(streakProvider);
-    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
+    final accentThemeId = ref.read(effectiveAccentThemeIdProvider);
+    final cachedRoom = ref.read(lastLeagueRoomProvider);
+    final seasonWeek = state.seasonWeek.isNotEmpty
+        ? state.seasonWeek
+        : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+    final useCached = cachedRoom != null &&
+        cachedRoom.division == state.leagueDivision &&
+        cachedRoom.seasonWeek == seasonWeek;
     final isEn =
         (ref.read(localeProvider)?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) ==
         'en';
     try {
-      final hasUnclaimedChest = state.dailyQuests.any(
-        (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
-      );
-      await scheduleReminders(
-        state.reminderTimes,
-        skipToday: doneToday,
+      await scheduleRemindersForState(
+        state,
         isEn: isEn,
-        streakCount: state.streakCount,
-        enableEveningRescue: state.streakRescueNotificationsEnabled,
-        streakFreezes: state.streakFreezes,
-        isWeeklyStreak: state.isWeeklyStreak,
-        plannedWorkouts: state.plannedWorkouts,
-        hasUnclaimedChest: hasUnclaimedChest,
-        weeklyXp: state.weeklyXp,
+        accentThemeId: accentThemeId,
+        leagueRealMembers: useCached ? cachedRoom.members : const [],
+        currentUserUid: useCached ? cachedRoom.userUid : null,
       );
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');
@@ -329,7 +319,7 @@ class _MainShellState extends ConsumerState<MainShell>
     final isDark = context.isDarkTheme;
     final hasGoalsBadge = ref.watch(
       streakProvider.select(
-        (st) => goal_logic.hasPendingGoalsBadge(st, DateTime.now()),
+        (st) => goal_logic.hasPendingGoalsBadge(st, clock.now()),
       ),
     );
     final hasUnreadLeagueSummary = ref.watch(
@@ -352,8 +342,17 @@ class _MainShellState extends ConsumerState<MainShell>
             st.goalConfig.streakMode,
             st.goalConfig.weeklyWorkoutsTarget,
             st.sessions.length,
+            st.equippedAccentThemeId,
+            st.equippedMascotLookId,
+            st.questDate,
+            st.dailyQuests.length,
+            st.dailyQuests.where((q) => q.isCompleted).length,
           ),
         ),
+        (_, _) => unawaited(_syncHomeWidget()),
+      );
+      ref.listen(
+        effectiveAccentThemeIdProvider,
         (_, _) => unawaited(_syncHomeWidget()),
       );
       ref.listen(
@@ -375,10 +374,6 @@ class _MainShellState extends ConsumerState<MainShell>
               : const SizedBox.shrink(key: ValueKey('lazy_tab_0')),
           _mountedTabs.contains(1)
               ? StreakHomeScreen(
-                  currentTheme: widget.currentTheme,
-                  themes: widget.themes,
-                  selectedThemeIndex: widget.selectedThemeIndex,
-                  onThemeChanged: widget.onThemeChanged,
                   pauseSignal: _pauseWorkoutSignal,
                 )
               : const SizedBox.shrink(key: ValueKey('lazy_tab_1')),

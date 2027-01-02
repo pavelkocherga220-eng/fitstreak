@@ -142,6 +142,20 @@ void main() {
       ReviewService.openPrefsBoxOverride = null;
     });
 
+    test('maybeRequestReview при < 3 тренировок не открывает Hive prefs box',
+        () async {
+      var opened = false;
+      ReviewService.openPrefsBoxOverride = () async {
+        opened = true;
+        return _createInMemoryPrefsBox();
+      };
+      await ReviewService.maybeRequestReview(
+        2,
+        storeConfig: const StoreConfig(channel: 'rustore'),
+      );
+      expect(opened, isFalse);
+    });
+
     test('maybeRequestReview для googlePlay вызывает in_app_review ровно один раз',
         () async {
       var requestedCount = 0;
