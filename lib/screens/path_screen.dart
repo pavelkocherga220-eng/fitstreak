@@ -355,6 +355,8 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                           MascotCompanion(
                             pose: 'bear_freeze',
                             size: 46,
+                            interactive: true,
+                            showFloatingBubble: true,
                             fallback: Container(
                               width: 40,
                               height: 40,

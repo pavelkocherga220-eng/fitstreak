@@ -403,7 +403,7 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
-    var didMigrateAchievements = false;
+    var didMigrateOnLoad = false;
     try {
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
@@ -411,8 +411,13 @@ class StreakNotifier extends Notifier<StreakState> {
         achievement_tier_logic.migrateAchievementState(loaded),
         now: clock.now(),
       );
-      didMigrateAchievements = !achievement_tier_logic
+      final didMigrateAchievements = !achievement_tier_logic
           .hasSameAchievementMigrationState(loaded, migrated);
+      final didMigrateStreakSociety =
+          loaded.streakSocietyUnlocked != migrated.streakSocietyUnlocked ||
+          loaded.ownedCosmetics.length != migrated.ownedCosmetics.length ||
+          loaded.ownedIconSkinIds.length != migrated.ownedIconSkinIds.length;
+      didMigrateOnLoad = didMigrateAchievements || didMigrateStreakSociety;
       state = migrated;
       _setLoadFailed(false);
     } catch (e, stack) {
@@ -423,7 +428,7 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     _checkWeekReset();
-    if (didMigrateAchievements) {
+    if (didMigrateOnLoad) {
       await _saveAllUnlocked(cloud: false);
     }
     await _migrateLegacyEffortsIfNeeded();
@@ -451,11 +456,21 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
-      state = streak_society_logic.syncStreakSocietyRewards(
+      final migrated = streak_society_logic.syncStreakSocietyRewards(
         achievement_tier_logic.migrateAchievementState(loaded),
         now: clock.now(),
       );
+      final didMigrateAchievements = !achievement_tier_logic
+          .hasSameAchievementMigrationState(loaded, migrated);
+      final didMigrateStreakSociety =
+          loaded.streakSocietyUnlocked != migrated.streakSocietyUnlocked ||
+          loaded.ownedCosmetics.length != migrated.ownedCosmetics.length ||
+          loaded.ownedIconSkinIds.length != migrated.ownedIconSkinIds.length;
+      state = migrated;
       _checkWeekReset();
+      if (didMigrateAchievements || didMigrateStreakSociety) {
+        await _saveAllUnlocked(cloud: false);
+      }
       await _processGapIfNeeded();
       await _generateDailyQuests();
     } catch (e, stack) {
@@ -874,6 +889,7 @@ class StreakNotifier extends Notifier<StreakState> {
             state,
             isEn: isEn,
             skipToday: true,
+            hasProAccess: ref.read(hasProAccessProvider),
           );
         } catch (e, stack) {
           ErrorReporter.record(

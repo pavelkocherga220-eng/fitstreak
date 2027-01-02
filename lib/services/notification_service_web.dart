@@ -124,6 +124,8 @@ Future<void> scheduleRemindersForState(
   List<TimeOfDay>? overrideTimes,
   bool? overrideRescue,
   NotificationTone? overrideTone,
+  bool hasProAccess = false,
+  String? accentThemeId,
   Color? accentColor,
   int? overrideXpToLeaguePromotion,
 }) async {}

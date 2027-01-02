@@ -98,12 +98,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     NotificationTone? overrideTone,
   }) async {
     final st = ref.read(streakProvider);
+    final hasProAccess = ref.read(hasProAccessProvider);
     await scheduleRemindersForState(
       st,
       isEn: isEn,
       overrideTimes: overrideTimes,
       overrideRescue: overrideRescue,
       overrideTone: overrideTone,
+      hasProAccess: hasProAccess,
     );
   }
 

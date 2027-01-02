@@ -105,7 +105,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.drag(find.byType(ListView), const Offset(0, -900));
+        await tester.scrollUntilVisible(
+          find.text('Удалить аккаунт и данные'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
 
         expect(find.text('Гостевой профиль'), findsOneWidget, reason: channel);
@@ -140,7 +144,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -900));
+      await tester.scrollUntilVisible(
+        find.text('Войти через Google'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Войти через Google'), findsOneWidget);
@@ -179,9 +187,11 @@ void main() {
           gateway: gateway,
         ),
       );
-      // Only a single pump (do NOT pumpAndSettle): verifies initialData works!
-      await tester.drag(find.byType(ListView), const Offset(0, -950));
-      await tester.pump();
+      // Scroll directly to the bottom without pumpAndSettle: verifies initialData works!
+      for (var i = 0; i < 4; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.pump();
+      }
 
       expect(find.text('Удалить аккаунт и данные'), findsOneWidget);
       expect(find.text('Сбросить локальные данные'), findsNothing);

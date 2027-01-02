@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -170,14 +171,21 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     );
   }
 
-  bool _isItemEquipped(StreakState state, CosmeticItem item) {
+  bool _isItemEquipped(
+    StreakState state,
+    CosmeticItem item, {
+    required bool hasProAccess,
+  }) {
     switch (item.slot) {
       case CosmeticSlot.frame:
         return state.equippedFrameId == item.id;
       case CosmeticSlot.badge:
         return state.equippedBadgeId == item.id;
       case CosmeticSlot.accentTheme:
-        final active = state.equippedAccentThemeId ?? kDefaultAccentThemeId;
+        final active = resolveEffectiveAccentThemeId(
+          state,
+          hasProAccess: hasProAccess,
+        );
         return active == item.id;
       case CosmeticSlot.profileBackground:
         return state.equippedProfileBgId == item.id;
@@ -238,7 +246,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
         storeConfig.billingEnabled && ref.watch(subscriptionProvider).isPro;
     final freezeCap = isRealPro ? logic.maxProFreezes : logic.maxFreeFreezes;
     final atFreezeCap = state.streakFreezes >= freezeCap;
-    final boostActive = state.isXpBoostActive(DateTime.now());
+    final boostActive = state.isXpBoostActive(clock.now());
     final canRepair = notifier.canRepairStreak;
     final hasFreeProRepair = notifier.hasFreeProRepairAvailable();
     final adsLeft = notifier.remainingAdRewardsToday;
@@ -815,7 +823,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     required bool isSelectedForPreview,
   }) {
     final unlocked = _isItemUnlocked(state, item, hasProAccess);
-    final equipped = _isItemEquipped(state, item);
+    final equipped = _isItemEquipped(state, item, hasProAccess: hasProAccess);
 
     String priceLabel;
     bool hideCrystalIcon = false;
@@ -940,33 +948,44 @@ class _ShopSegmentedTabs extends StatelessWidget {
         children: [
           for (var i = 0; i < labels.length; i++)
             Expanded(
-              child: GestureDetector(
-                key: labels[i].key,
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelect(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 9,
-                    horizontal: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selectedIndex == i ? c.primary : Colors.transparent,
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      labels[i].text,
-                      maxLines: 1,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+              child: Semantics(
+                button: true,
+                selected: selectedIndex == i,
+                label: labels[i].text,
+                child: GestureDetector(
+                  key: labels[i].key,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelect(i),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 4,
+                      ),
+                      decoration: BoxDecoration(
                         color: selectedIndex == i
-                            ? Colors.white
-                            : c.textSecondary,
+                            ? c.primary
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          labels[i].text,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: selectedIndex == i
+                                ? Colors.white
+                                : c.textSecondary,
+                          ),
+                        ),
                       ),
                     ),
                   ),

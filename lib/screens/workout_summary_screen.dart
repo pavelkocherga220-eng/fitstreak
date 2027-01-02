@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,11 +66,12 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final state = ref.watch(streakProvider);
+    final now = clock.now();
     final clampedSeconds =
         widget.durationSeconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
     final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
     final displayXp = widget.earnedXp ??
-        (state.isXpBoostActive(DateTime.now()) ? baseXp * 2 : baseXp);
+        (state.isXpBoostActive(now) ? baseXp * 2 : baseXp);
     final isWeekly = state.isWeeklyStreak;
     final int nextStreak;
     if (widget.streakCount != null) {
@@ -78,14 +80,13 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
       final weekly = goal_logic.computeWeeklyProgress(
         state.sessions,
         state.goalConfig,
-        DateTime.now(),
+        now,
       );
       nextStreak = (weekly.workoutsDone < weekly.workoutsTarget &&
               weekly.workoutsDone + 1 >= weekly.workoutsTarget)
           ? state.streakCount + 1
           : state.streakCount;
     } else {
-      final now = DateTime.now();
       final wasCompletedToday = state.lastCompletionDate != null &&
           state.lastCompletionDate!.year == now.year &&
           state.lastCompletionDate!.month == now.month &&

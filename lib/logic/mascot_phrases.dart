@@ -95,7 +95,7 @@ List<String> mascotPhrasesFor(MascotPhraseContext context, AppStrings s) {
           'Keep that fire burning tonight!',
         ],
       MascotPhraseContext.freeze => const [
-          'Chill! Your freeze shield is ready.',
+          'Chill! Your Streak Freeze is ready.',
           'Rest smart, come back stronger.',
           'Your streak is safe under the ice.',
           'One breather will not stop you!',
@@ -173,7 +173,7 @@ List<String> mascotPhrasesFor(MascotPhraseContext context, AppStrings s) {
     MascotPhraseContext.freeze => const [
         'Спокойно! Заморозка на страже.',
         'Отдохни с умом и вернись сильнее.',
-        'Стрик под надёжным ледяным щитом.',
+        'Стрик под надёжной защитой льда.',
         'Одна пауза не собьёт с пути!',
       ],
     MascotPhraseContext.sad => const [
@@ -185,7 +185,7 @@ List<String> mascotPhrasesFor(MascotPhraseContext context, AppStrings s) {
     MascotPhraseContext.shopBonuses => const [
         'Запас заморозок — спокойствие на весь сезон!',
         'Двойной опыт умножает каждую тренировку.',
-        'Умный атлет всегда держит щит про запас.',
+        'Умный атлет всегда держит заморозку про запас.',
         'Бери буст перед следующим заходом!',
       ],
     MascotPhraseContext.shopCosmetics => const [

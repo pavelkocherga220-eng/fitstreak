@@ -118,10 +118,10 @@ void main() {
       await tester.pumpWidget(_wrapEn(state, const AchievementsScreen()));
       await tester.pump();
 
-      expect(find.text('First Step'), findsOneWidget);
-      expect(find.text('Weekly Rhythm'), findsOneWidget);
-      expect(find.text('Iron Will'), findsOneWidget);
-      expect(find.text('Первый шаг'), findsNothing);
+      expect(find.text('Streak Master'), findsOneWidget);
+      expect(find.text('XP Collector'), findsOneWidget);
+      expect(find.text('Iron Athlete'), findsOneWidget);
+      expect(find.text('Мастер серии'), findsNothing);
     });
 
     testWidgets('WorkoutSummaryScreen в EN переводит тип тренировки', (tester) async {

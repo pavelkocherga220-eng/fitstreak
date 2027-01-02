@@ -88,9 +88,9 @@ class VictoryStoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    const primary = AppColors.primary;
-    final hasBg = backgroundAssetPath != null;
-    final hasCustomBg = !hasBg && victoryBgId != null && victoryBgId!.isNotEmpty;
+    final primary = context.appColors.primary;
+    final hasCustomBg = victoryBgId != null && victoryBgId!.isNotEmpty;
+    final hasMilestoneBg = !hasCustomBg && backgroundAssetPath != null;
     final frameItem = cosmeticById(frameId);
     final hasFrame =
         frameItem != null && frameItem.slot == CosmeticSlot.frame;
@@ -114,13 +114,16 @@ class VictoryStoryCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // 1. Фон: реальная картинка из assets/victory/, выбранный фон или объёмный прожектор
+          // 1. Фон: выбранный фон из Гардероба имеет приоритет над авто-фоном вехи,
+          // иначе реальная картинка из assets/victory/ или объёмный прожектор
           Positioned.fill(
-            child: hasBg
-                ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
-                : (hasCustomBg
-                    ? VictoryBackgroundLayer(bgId: victoryBgId!)
-                    : CustomPaint(painter: _CinematicSpotlightPainter())),
+            child: hasCustomBg
+                ? VictoryBackgroundLayer(bgId: victoryBgId!)
+                : (hasMilestoneBg
+                    ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
+                    : CustomPaint(
+                        painter: _CinematicSpotlightPainter(primary: primary),
+                      )),
           ),
 
           Positioned(
@@ -144,8 +147,8 @@ class VictoryStoryCard extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   stops: const [0.0, 0.45, 0.78, 1.0],
                   colors: [
-                    Colors.black.withValues(alpha: hasBg ? 0.25 : 0.05),
-                    Colors.black.withValues(alpha: hasBg ? 0.35 : 0.15),
+                    Colors.black.withValues(alpha: hasMilestoneBg ? 0.25 : 0.05),
+                    Colors.black.withValues(alpha: hasMilestoneBg ? 0.35 : 0.15),
                     const Color(0xFF0C0E13).withValues(alpha: 0.90),
                     const Color(0xFF0A0C10),
                   ],
@@ -243,7 +246,7 @@ class VictoryStoryCard extends StatelessWidget {
                 // Статус серии + название тренировки
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.local_fire_department_rounded,
                       color: primary,
                       size: 14,
@@ -254,7 +257,7 @@ class VictoryStoryCard extends StatelessWidget {
                         s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: primary,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -369,9 +372,14 @@ class VictoryStoryCard extends StatelessWidget {
 }
 
 class _CinematicSpotlightPainter extends CustomPainter {
+  final Color primary;
+
+  const _CinematicSpotlightPainter({required this.primary});
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final highlight = Color.lerp(primary, Colors.white, 0.36) ?? primary;
 
     // 1. Глубокий фон обсидиана
     canvas.drawRect(rect, Paint()..color = const Color(0xFF0E1015));
@@ -388,27 +396,27 @@ class _CinematicSpotlightPainter extends CustomPainter {
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
         colors: [
-          const Color(0xFFFFA86A).withValues(alpha: 0.34),
-          AppColors.primary.withValues(alpha: 0.22),
-          AppColors.primary.withValues(alpha: 0.0),
+          highlight.withValues(alpha: 0.34),
+          primary.withValues(alpha: 0.22),
+          primary.withValues(alpha: 0.0),
         ],
       ).createShader(rect);
     canvas.drawPath(beamPath, beamPaint);
 
-    // 3. Мягкое радиальное коралловое свечение у верхнего правого края
+    // 3. Мягкое радиальное свечение акцента у верхнего правого края
     final glowPaint = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0.75, -0.75),
         radius: 1.0,
         colors: [
-          AppColors.primary.withValues(alpha: 0.42),
-          const Color(0xFFF59E0B).withValues(alpha: 0.12),
+          primary.withValues(alpha: 0.42),
+          highlight.withValues(alpha: 0.12),
           Colors.transparent,
         ],
       ).createShader(rect);
     canvas.drawRect(rect, glowPaint);
 
-    // 4. Деликатные парящие золотисто-коралловые микро-искры
+    // 4. Деликатные парящие микро-искры
     const sparks = [
       (0.74, 0.18, 2.2, 0.65),
       (0.86, 0.28, 1.5, 0.45),
@@ -422,13 +430,14 @@ class _CinematicSpotlightPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(size.width * sp.$1, size.height * sp.$2),
         sp.$3,
-        Paint()..color = const Color(0xFFFFB780).withValues(alpha: sp.$4),
+        Paint()..color = highlight.withValues(alpha: sp.$4),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CinematicSpotlightPainter oldDelegate) =>
+      oldDelegate.primary != primary;
 }
 
 class _PosterMetric extends StatelessWidget {

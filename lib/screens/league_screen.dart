@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/league_engine.dart';
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/league_division.dart';
 import '../providers/auth_provider.dart';
 import '../providers/streak_provider.dart';
@@ -211,6 +212,14 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
       isEn: s.isEn,
     );
 
+    final isSocietyActive = streak_society_logic.isStreakSocietyActive(
+      state,
+      now: clock.now(),
+    );
+    final streakFlameColor = isSocietyActive
+        ? (isDark ? const Color(0xFFF5B731) : const Color(0xFFB45309))
+        : c.primary;
+
     return Scaffold(
       backgroundColor: c.bg,
       appBar: AppBar(
@@ -222,8 +231,11 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
         ),
         actions: [
           _LeagueHeaderPill(
+            key: isSocietyActive
+                ? const Key('league_streak_society_gold_flame')
+                : null,
             icon: Icons.local_fire_department_rounded,
-            color: c.primary,
+            color: streakFlameColor,
             value: s.streakShort(
               state.streakCount,
               isWeekly: state.isWeeklyStreak,
@@ -1129,6 +1141,7 @@ class _LeagueHeaderPill extends StatelessWidget {
   final String value;
 
   const _LeagueHeaderPill({
+    super.key,
     required this.icon,
     required this.color,
     required this.value,

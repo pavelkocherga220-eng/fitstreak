@@ -30,6 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'helpers/hive_test_cleanup.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 
 class _InMemoryRepo implements StreakRepository {
@@ -222,9 +223,7 @@ void main() {
     tearDown(() async {
       await Hive.close();
       StorageService.resetInstanceForTesting();
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     test('gates claim until 5th lesson completed, grants once, and guards concurrent calls', () async {
@@ -334,9 +333,7 @@ void main() {
     tearDown(() async {
       await Hive.close();
       StorageService.resetInstanceForTesting();
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     testWidgets('lights up CrystalShopPill indicator dot when a course chest is claimable and clears after claim', (tester) async {
@@ -492,9 +489,7 @@ void main() {
     tearDown(() async {
       await Hive.close();
       StorageService.resetInstanceForTesting();
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     CourseCatalog catalogFor(Course course) => CourseCatalog(
@@ -647,13 +642,15 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
         final miniChest = find.byKey(
           const Key('path_map_chest_course_starter_habit_chest_1'),
         );
         await tester.ensureVisible(miniChest);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         expect(miniChest, findsOneWidget);
 
         await tester.tap(miniChest);
@@ -669,7 +666,8 @@ void main() {
           await tester.pump(const Duration(milliseconds: 150));
         }
         await tester.tap(find.text('Продолжить'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
 
         final container = ProviderScope.containerOf(
           tester.element(find.byType(PathScreen)),
@@ -852,9 +850,7 @@ void main() {
       }
       await Hive.close();
       StorageService.resetInstanceForTesting();
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     testWidgets(
@@ -1060,9 +1056,7 @@ void main() {
     tearDown(() async {
       await Hive.close();
       StorageService.resetInstanceForTesting();
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     for (final brightness in [Brightness.dark, Brightness.light]) {
@@ -1214,7 +1208,8 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
             expect(
               find.byKey(const Key('path_map_chest_course_starter_habit_chest_1')),
               findsOneWidget,

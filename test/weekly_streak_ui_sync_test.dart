@@ -151,8 +151,8 @@ void main() {
       await tester.pumpWidget(_wrap(state, const AchievementsScreen()));
       await tester.pump();
 
-      expect(find.text('Стрик в 7 нед. подряд'), findsOneWidget);
-      expect(find.text('Стрик в 14 нед. подряд'), findsOneWidget);
+      expect(find.text('Стрик в 3 нед. подряд'), findsOneWidget);
+      expect(find.textContaining('дн. подряд'), findsNothing);
     });
   });
 }

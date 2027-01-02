@@ -171,7 +171,7 @@ object WidgetMascotPhraseTable {
             "Streak safe under ice",
             "Freeze saved your streak",
             "Rest up, come back strong",
-            "Ice shield held the line",
+            "Ice held the line",
         ),
         WidgetMascotPose.SAD to listOf(
             "Let us bounce back gently",
@@ -662,6 +662,11 @@ object WidgetStateProjection {
 
         val questDateDay = EpochDay.parseYmd(state.questDate)
         val questsRolledOver = questDateDay != null && questDateDay != today
+        val snapshotRolledOver = questsRolledOver ||
+            (questDateDay == null &&
+                state.updatedAtMs > 0L &&
+                (state.updatedAtMs < now.todayMidnightEpochMs ||
+                    state.updatedAtMs >= now.todayMidnightEpochMs + MILLIS_PER_DAY))
         val projectedQuestsTotal = state.dailyQuestsTotal.coerceAtLeast(0)
         val projectedQuestsDone = if (questsRolledOver) {
             0
@@ -671,7 +676,7 @@ object WidgetStateProjection {
 
         val expectedPrefix = "${mascotPose.name.lowercase()}_"
         val rawPhraseKey = state.mascotPhraseKey
-        val snapshotPhraseMatches = !questsRolledOver &&
+        val snapshotPhraseMatches = !snapshotRolledOver &&
             state.mascotPhrase.isNotBlank() &&
             rawPhraseKey != null &&
             rawPhraseKey.startsWith(expectedPrefix)

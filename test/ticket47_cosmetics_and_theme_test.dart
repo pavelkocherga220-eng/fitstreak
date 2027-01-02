@@ -27,6 +27,7 @@ import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/crystal_shop_pill.dart';
 import 'package:fitstreak/widgets/victory_story_card.dart';
 
+import 'helpers/hive_test_cleanup.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 
 class _InMemorySlowRepo implements StreakRepository {
@@ -169,9 +170,7 @@ void main() {
   tearDown(() async {
     StorageService.resetInstanceForTesting();
     await Hive.close();
-    if (hiveDir.existsSync()) {
-      await hiveDir.delete(recursive: true);
-    }
+    await safeDeleteTempDir(hiveDir);
   });
 
   group('Catalog & backward compatibility', () {

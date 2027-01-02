@@ -288,7 +288,7 @@ List<PlannedNotification> buildNotificationPlan({
   }
 
   // 20:00 / 22:00 — спасение стрика
-  if (enableEveningRescue && !suppressTodayForRestDay) {
+  if (enableEveningRescue) {
     final today2000 = DateTime(now.year, now.month, now.day, 20, 0);
     final today2200 = DateTime(now.year, now.month, now.day, 22, 0);
     final tomorrow2000 = DateTime(now.year, now.month, now.day + 1, 20, 0);
@@ -297,32 +297,34 @@ List<PlannedNotification> buildNotificationPlan({
         ? NotificationScenario.streakRescue
         : NotificationScenario.streakRescueStart;
 
-    if (skipToday) {
-      final copy = pickNotificationCopy(
-        scenario: primaryScenario,
-        tone: notificationTone,
-        isEn: isEn,
-        day: tomorrow2000,
-        streakCount: streakCount,
-        daySeed: daySeed,
-      );
-      candidates.add(
-        _SystemCandidate(
-          priority: 1,
-          notification: PlannedNotification(
-            id: kStreakRescueNotificationId,
-            scheduledAt: tomorrow2000,
-            title: copy.title,
-            body: copy.body,
-            bigText: copy.bigText,
-            repeatsDaily: false,
-            isRescue: true,
-            payload: kPayloadRescue2Min,
-            mascotDrawable: kMascotDrawableUrgent,
+    if (skipToday || !now.isBefore(today2200)) {
+      if (!isSuppressedRestDay(tomorrow2000)) {
+        final copy = pickNotificationCopy(
+          scenario: primaryScenario,
+          tone: notificationTone,
+          isEn: isEn,
+          day: tomorrow2000,
+          streakCount: streakCount,
+          daySeed: daySeed,
+        );
+        candidates.add(
+          _SystemCandidate(
+            priority: 1,
+            notification: PlannedNotification(
+              id: kStreakRescueNotificationId,
+              scheduledAt: tomorrow2000,
+              title: copy.title,
+              body: copy.body,
+              bigText: copy.bigText,
+              repeatsDaily: false,
+              isRescue: true,
+              payload: kPayloadRescue2Min,
+              mascotDrawable: kMascotDrawableUrgent,
+            ),
           ),
-        ),
-      );
-    } else {
+        );
+      }
+    } else if (!suppressTodayForRestDay) {
       if (now.isBefore(today2000)) {
         final copy = pickNotificationCopy(
           scenario: primaryScenario,
@@ -370,32 +372,6 @@ List<PlannedNotification> buildNotificationPlan({
               title: lateCopy.title,
               body: lateCopy.body,
               bigText: lateCopy.bigText,
-              repeatsDaily: false,
-              isRescue: true,
-              payload: kPayloadRescue2Min,
-              mascotDrawable: kMascotDrawableUrgent,
-            ),
-          ),
-        );
-      }
-      if (!now.isBefore(today2200)) {
-        final copy = pickNotificationCopy(
-          scenario: primaryScenario,
-          tone: notificationTone,
-          isEn: isEn,
-          day: tomorrow2000,
-          streakCount: streakCount,
-          daySeed: daySeed,
-        );
-        candidates.add(
-          _SystemCandidate(
-            priority: 1,
-            notification: PlannedNotification(
-              id: kStreakRescueNotificationId,
-              scheduledAt: tomorrow2000,
-              title: copy.title,
-              body: copy.body,
-              bigText: copy.bigText,
               repeatsDaily: false,
               isRescue: true,
               payload: kPayloadRescue2Min,

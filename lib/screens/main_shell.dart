@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -117,12 +118,17 @@ class _MainShellState extends ConsumerState<MainShell>
   Future<void> _rescheduleReminders() async {
     if (!mounted || kIsWeb) return;
     final state = ref.read(streakProvider);
+    final accentThemeId = ref.read(effectiveAccentThemeIdProvider);
     final isEn =
         (ref.read(localeProvider)?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) ==
         'en';
     try {
-      await scheduleRemindersForState(state, isEn: isEn);
+      await scheduleRemindersForState(
+        state,
+        isEn: isEn,
+        accentThemeId: accentThemeId,
+      );
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');
     }
@@ -302,7 +308,7 @@ class _MainShellState extends ConsumerState<MainShell>
     final isDark = context.isDarkTheme;
     final hasGoalsBadge = ref.watch(
       streakProvider.select(
-        (st) => goal_logic.hasPendingGoalsBadge(st, DateTime.now()),
+        (st) => goal_logic.hasPendingGoalsBadge(st, clock.now()),
       ),
     );
     final hasUnreadLeagueSummary = ref.watch(

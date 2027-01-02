@@ -92,7 +92,7 @@ const Map<WidgetMascotStatePose, List<String>> _enPhrases = {
     'Streak safe under ice',
     'Freeze saved your streak',
     'Rest up, come back strong',
-    'Ice shield held the line',
+    'Ice held the line',
   ],
   WidgetMascotStatePose.sad: [
     'Let us bounce back gently',

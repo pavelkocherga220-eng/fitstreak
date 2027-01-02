@@ -437,7 +437,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       await tester.scrollUntilVisible(
         find.text('Все'),
@@ -456,12 +457,14 @@ void main() {
         scrollable: chipScroll,
       );
       await tester.drag(chipScroll, const Offset(-100, 0));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Верх и пресс'), findsOneWidget);
 
       // Filter to Upper & Core -> opens a Pro course ("upper_body")
       await tester.tap(find.text('Верх и пресс'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       final upperCourse = fullCatalog.courses.firstWhere(
         (c) => c.id == 'upper_body',
@@ -472,7 +475,8 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text(upperCourse.title));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(CourseDetailScreen), findsOneWidget);
       expect(find.text('День 1 бесплатно'), findsOneWidget);
@@ -486,14 +490,16 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text(day2.title));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(LessonPreviewScreen), findsOneWidget);
       expect(find.text('Открыть с Pro · 7 дн. бесплатно'), findsOneWidget);
 
       // Tap unlock CTA -> opens PaywallScreen with gym comparison value anchor
       await tester.tap(find.text('Открыть с Pro · 7 дн. бесплатно'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(PaywallScreen), findsOneWidget);
       expect(find.textContaining('141 ₽/мес по годовому плану'), findsOneWidget);

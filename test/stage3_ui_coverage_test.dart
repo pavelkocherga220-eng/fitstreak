@@ -318,10 +318,21 @@ void main() {
       expect(find.text('Рекорд: 12 дн.'), findsOneWidget);
       expect(find.text('14'), findsOneWidget);
       expect(find.text('01:02'), findsOneWidget);
-      expect(find.text('Магазин (45 кристаллов)'), findsOneWidget);
+      expect(find.byKey(const Key('crystal_shop_pill')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('crystal_shop_pill')),
+          matching: find.text('45'),
+        ),
+        findsOneWidget,
+      );
 
       // Scroll down to verify settings and unauthenticated account rows.
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.text('09:30'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
 
       expect(find.text('Тема'), findsOneWidget);
