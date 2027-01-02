@@ -11,11 +11,48 @@ void main() {
         LegalConfig.privacyPolicyUrl,
         LegalConfig.termsOfUseUrl,
         LegalConfig.accountDeletionUrl,
+        LegalConfig.privacyPolicyUrlForLocale(const Locale('ru')),
+        LegalConfig.privacyPolicyUrlForLocale(const Locale('en')),
+        LegalConfig.termsOfUseUrlForLocale(const Locale('ru')),
+        LegalConfig.termsOfUseUrlForLocale(const Locale('en')),
+        LegalConfig.accountDeletionUrlForLocale(const Locale('ru')),
+        LegalConfig.accountDeletionUrlForLocale(const Locale('en')),
+        LegalConfig.repdbUrl,
       ]) {
         expect(uri.scheme, 'https');
         expect(uri.host.isNotEmpty, true);
       }
+      expect(LegalConfig.fallbackAppVersion, '2.0.0');
       expect(LegalConfig.appVersion.isNotEmpty, true);
+      expect(LegalConfig.supportEmail, 'pavelkocherga220@gmail.com');
+      expect(LegalConfig.moderationEmail, 'pavelkocherga220@gmail.com');
+    });
+
+    test('выбирает RU или EN юридические URL по локали приложения', () {
+      expect(
+        LegalConfig.privacyPolicyUrlForLocale(const Locale('ru')).path,
+        endsWith('/privacy-policy.html'),
+      );
+      expect(
+        LegalConfig.privacyPolicyUrlForLocale(const Locale('en')).path,
+        endsWith('/privacy-policy-en.html'),
+      );
+      expect(
+        LegalConfig.termsOfUseUrlForLocale(const Locale('ru')).path,
+        endsWith('/terms-of-use.html'),
+      );
+      expect(
+        LegalConfig.termsOfUseUrlForLocale(const Locale('en')).path,
+        endsWith('/terms-of-use-en.html'),
+      );
+      expect(
+        LegalConfig.accountDeletionUrlForLocale(const Locale('ru')).path,
+        endsWith('/delete-account.html'),
+      );
+      expect(
+        LegalConfig.accountDeletionUrlForLocale(const Locale('en')).path,
+        endsWith('/delete-account-en.html'),
+      );
     });
   });
 

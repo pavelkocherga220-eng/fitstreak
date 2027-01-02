@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +13,8 @@ import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/achievements_screen.dart';
 import 'package:fitstreak/screens/workout_summary_screen.dart';
+import 'package:fitstreak/services/home_widget_sync_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
-import 'package:fitstreak/widgets/widget_ui.dart';
 
 class _EnTestNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -116,10 +118,10 @@ void main() {
       await tester.pumpWidget(_wrapEn(state, const AchievementsScreen()));
       await tester.pump();
 
-      expect(find.text('First Step'), findsOneWidget);
-      expect(find.text('Weekly Rhythm'), findsOneWidget);
-      expect(find.text('Iron Will'), findsOneWidget);
-      expect(find.text('Первый шаг'), findsNothing);
+      expect(find.text('Streak Master'), findsOneWidget);
+      expect(find.text('XP Collector'), findsOneWidget);
+      expect(find.text('Iron Athlete'), findsOneWidget);
+      expect(find.text('Мастер серии'), findsNothing);
     });
 
     testWidgets('WorkoutSummaryScreen в EN переводит тип тренировки', (tester) async {
@@ -139,33 +141,21 @@ void main() {
       expect(find.textContaining('Силовая'), findsNothing);
     });
 
-    testWidgets('FitStreakWidgetUI в EN переводит тип тренировки', (tester) async {
+    test('widget_state_v2 в EN переводит тип тренировки', () {
       const state = StreakState(
         streakCount: 4,
         selectedWorkoutType: 'Растяжка',
       );
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('ru'), Locale('en')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: Scaffold(
-            body: FittedBox(
-              child: FitStreakWidgetUI(
-                state: state,
-                primaryColor: AppColors.primary,
-              ),
-            ),
-          ),
+      final map = jsonDecode(
+        buildWidgetStateV2Json(
+          state,
+          localeCode: 'en',
+          now: DateTime(2026, 12, 29, 12, 0),
         ),
-      );
+      ) as Map<String, dynamic>;
 
-      expect(find.textContaining('Stretch'), findsOneWidget);
-      expect(find.textContaining('Растяжка'), findsNothing);
+      expect(map['locale'], 'en');
+      expect(map['workoutLabel'], 'Stretch');
     });
   });
 }

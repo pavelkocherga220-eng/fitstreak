@@ -48,17 +48,25 @@ enum ProPlan {
   }) {
     switch (this) {
       case ProPlan.yearly:
-        final monthly = monthlyEquivalent ?? s.t('~141 ₽/мес', '~\$2.92/mo');
         final discount = discountPercent ?? yearlyDiscountPercent;
+        if (monthlyEquivalent == null) {
+          if (trialDays > 0) {
+            return s.t(
+              '$trialDays дней бесплатно · −$discount%',
+              '$trialDays days free · Save $discount%',
+            );
+          }
+          return s.t('−$discount%', 'Save $discount%');
+        }
         if (trialDays > 0) {
           return s.t(
-            '$monthly · $trialDays дней бесплатно · −$discount%',
-            '$monthly · $trialDays days free · Save $discount%',
+            '$monthlyEquivalent · $trialDays дней бесплатно · −$discount%',
+            '$monthlyEquivalent · $trialDays days free · Save $discount%',
           );
         }
         return s.t(
-          '$monthly · −$discount%',
-          '$monthly · Save $discount%',
+          '$monthlyEquivalent · −$discount%',
+          '$monthlyEquivalent · Save $discount%',
         );
       case ProPlan.monthly:
         return s.t(
@@ -138,10 +146,11 @@ abstract class BillingAdapter {
 
 final billingAdapterProvider = Provider<BillingAdapter?>((ref) {
   if (kIsWeb) return null;
-  if (StoreConfig.isGooglePlay) {
+  final storeConfig = ref.watch(storeConfigProvider);
+  if (storeConfig.isGooglePlay) {
     return RevenueCatBillingAdapter();
   }
-  if (StoreConfig.isRuStore) {
+  if (storeConfig.isRuStore) {
     return RuStoreBillingAdapter();
   }
   return null;

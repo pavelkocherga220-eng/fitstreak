@@ -23,9 +23,28 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
   bool _accepted = false;
 
   Future<void> _openUrl(Uri url) async {
+    final s = AppStrings.of(context);
     try {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+      final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('Не удалось открыть ссылку', 'Could not open link'),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Не удалось открыть ссылку', 'Could not open link'),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -112,7 +131,11 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
                 runSpacing: 4,
                 children: [
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.privacyPolicyUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.t('Политика конфиденциальности', 'Privacy Policy'),
                       style: TextStyle(
@@ -126,7 +149,11 @@ class _DisclaimerScreenState extends State<DisclaimerScreen> {
                   ),
                   Text('·', style: TextStyle(color: c.textMuted)),
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.termsOfUseUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.t('Условия использования', 'Terms of Use'),
                       style: TextStyle(

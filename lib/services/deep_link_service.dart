@@ -6,6 +6,8 @@ const String kPayloadRescue2Min = 'rescue_2min';
 const String kPayloadWinBack = 'win_back';
 const String kPayloadTrialReminder = 'trial_reminder';
 const String kPayloadHomeWidget = 'home_widget';
+const String kPayloadGoals = 'goals';
+const String kPayloadLeague = 'league';
 
 /// Шина deep-link переходов с буферизацией события холодного старта.
 class DeepLinkService {

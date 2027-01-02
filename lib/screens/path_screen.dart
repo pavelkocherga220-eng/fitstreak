@@ -1,25 +1,33 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
-import '../logic/streak_logic.dart' as logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/paywall_helper.dart';
+import '../services/paywall_navigator.dart';
+import '../services/remote_config_service.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/course_chest_node.dart';
+import '../widgets/crystal_shop_pill.dart';
 import '../widgets/mascot_companion.dart';
+import '../widgets/storage_failure_banner.dart';
 import '../widgets/tactile_button.dart';
 import 'course_detail_screen.dart';
 import 'lesson_preview_screen.dart';
-import 'paywall_screen.dart';
 import 'shop_screen.dart';
 import 'workout_player_screen.dart';
 
@@ -50,7 +58,11 @@ class PathScreen extends ConsumerStatefulWidget {
 }
 
 class _PathScreenState extends ConsumerState<PathScreen> {
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
+
+  static Color _proGoldFor(BuildContext context) =>
+      context.isDarkTheme ? _proGoldDark : _proGoldLight;
 
   String _selectedCategory = 'all';
   String _loadedCoursesKey = '';
@@ -97,6 +109,12 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     );
     if (completed == true && context.mounted) {
       await maybeShowPostFirstWorkoutPaywall(context, ref);
+      if (context.mounted) {
+        await ReviewService.maybeShowPendingSoftReview(
+          context,
+          storeConfig: ref.read(storeConfigProvider),
+        );
+      }
     }
   }
 
@@ -123,19 +141,22 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     );
     if (completed == true && context.mounted) {
       await maybeShowPostFirstWorkoutPaywall(context, ref);
+      if (context.mounted) {
+        await ReviewService.maybeShowPendingSoftReview(
+          context,
+          storeConfig: ref.read(storeConfigProvider),
+        );
+      }
     }
   }
 
-  void _openPaywall(BuildContext context) {
+  Future<void> _openPaywall(BuildContext context, {String? courseTitle}) async {
     HapticFeedback.selectionClick();
-    Navigator.push(
+    await PaywallNavigator.open(
       context,
-      MaterialPageRoute(
-        builder: (_) => const PaywallScreen(
-          primaryColor: AppColors.primary,
-          trigger: PaywallTrigger.homeBanner,
-        ),
-      ),
+      ref,
+      trigger: PaywallTrigger.lockedCourseDay,
+      courseTitle: courseTitle,
     );
   }
 
@@ -162,9 +183,15 @@ class _PathScreenState extends ConsumerState<PathScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final state = ref.watch(streakProvider);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final isPro = ref.watch(hasProAccessProvider);
+    final showProBadges = ref.watch(storeConfigProvider).billingEnabled;
     final catalogAsync = ref.watch(courseCatalogProvider);
-    final now = DateTime.now();
+    final now = clock.now();
+    final isSocietyActive = streak_society_logic.isStreakSocietyActive(
+      state,
+      now: now,
+    );
+    final goldFlameColor = _proGoldFor(context);
 
     final weeklySnapshot = goal_logic.computeWeeklyProgress(
       state.sessions,
@@ -189,8 +216,18 @@ class _PathScreenState extends ConsumerState<PathScreen> {
         ),
         actions: [
           _HeaderPill(
+            key: isSocietyActive
+                ? const Key('streak_society_gold_flame')
+                : const Key('header_streak_pill'),
             icon: Icons.local_fire_department_rounded,
-            color: c.primary,
+            color: isSocietyActive ? goldFlameColor : c.primary,
+            isGoldSociety: isSocietyActive,
+            semanticLabel: isSocietyActive
+                ? s.t(
+                    'Клуб стрика: ${s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak)}',
+                    'Streak Society: ${s.streakShort(state.streakCount, isWeekly: state.isWeeklyStreak)}',
+                  )
+                : null,
             value: s.streakShort(
               state.streakCount,
               isWeekly: state.isWeeklyStreak,
@@ -198,20 +235,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
             onTap: widget.onOpenGoals,
           ),
           const SizedBox(width: 8),
-          _HeaderPill(
-            icon: Icons.diamond_rounded,
-            color: const Color(0xFF38BDF8),
-            value: '${state.crystals}',
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const ShopScreen(
-                  primaryColor: AppColors.primary,
-                  secondaryColor: AppColors.success,
-                ),
-              ),
-            ),
-          ),
+          const Center(child: CrystalShopPill()),
           const SizedBox(width: 16),
         ],
       ),
@@ -282,6 +306,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
             children: [
+              if (ref.watch(loadFailedProvider)) const StorageFailureBanner(),
               // 1. Открытая полоска недельного ритма Пн–Вс (без лишней коробки)
               _OpenWeekStrip(
                 completedDays: weeklySnapshot.completedDayIndices,
@@ -291,71 +316,101 @@ class _PathScreenState extends ConsumerState<PathScreen> {
 
               // Баннер восстановления стрика (если доступен ремонт)
               if (ref.read(streakProvider.notifier).canRepairStreak) ...[
-                AppCard(
-                  padding: const EdgeInsets.all(14),
-                  borderColor: c.primary,
-                  backgroundColor: c.primary.withValues(alpha: 0.08),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const ShopScreen(
-                        primaryColor: AppColors.primary,
-                        secondaryColor: AppColors.success,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      MascotCompanion(
-                        pose: 'bear_freeze',
-                        size: 46,
-                        fallback: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: c.primary.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(10),
+                Builder(
+                  builder: (_) {
+                    final repairCost =
+                        RemoteConfigService.current.streakRepairCost;
+                    final hasFreeProRepair = ref
+                        .read(streakProvider.notifier)
+                        .hasFreeProRepairAvailable();
+                    return AppCard(
+                      padding: const EdgeInsets.all(14),
+                      borderColor: c.primary,
+                      backgroundColor: c.primary.withValues(alpha: 0.08),
+                      onTap: () async {
+                        if (!hasFreeProRepair &&
+                            state.crystals < repairCost &&
+                            ref.read(storeConfigProvider).billingEnabled &&
+                            !ref.read(subscriptionProvider).isPro) {
+                          final opened = await PaywallNavigator.open(
+                            context,
+                            ref,
+                            trigger: PaywallTrigger.streakRepairOffer,
+                          );
+                          if (opened || !context.mounted) return;
+                        }
+                        if (!context.mounted) return;
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ShopScreen(
+                              primaryColor: AppColors.primary,
+                              secondaryColor: AppColors.success,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.restore_rounded,
-                            color: c.primary,
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.streakLostTitle(
-                                state.lostStreakCount,
-                                isWeekly: state.isWeeklyStreak,
+                        );
+                      },
+                      child: Row(
+                        children: [
+                          MascotCompanion(
+                            pose: 'bear_freeze',
+                            size: 46,
+                            interactive: true,
+                            showFloatingBubble: true,
+                            fallback: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: c.primary.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
+                              child: Icon(
+                                Icons.restore_rounded,
+                                color: c.primary,
+                                size: 22,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              s.t(
-                                'Восстановить за ${logic.streakRepairCost} (48 ч)',
-                                'Repair for ${logic.streakRepairCost} (48h)',
-                              ),
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 12,
-                              ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.streakLostTitle(
+                                    state.lostStreakCount,
+                                    isWeekly: state.isWeeklyStreak,
+                                  ),
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  hasFreeProRepair
+                                      ? s.t(
+                                          'Бесплатно (Pro) · 48 ч',
+                                          'Free (Pro) · 48h',
+                                        )
+                                      : s.t(
+                                          'Восстановить за $repairCost (48 ч)',
+                                          'Repair for $repairCost (48h)',
+                                        ),
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: c.primary),
+                        ],
                       ),
-                      Icon(Icons.chevron_right_rounded, color: c.primary),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 14),
               ],
@@ -379,7 +434,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                     lockedByPro: nextProLocked,
                   ),
                   onStart: nextProLocked
-                      ? () => _openPaywall(context)
+                      ? () => _openPaywall(context, courseTitle: course.title)
                       : () => _openLesson(context, displayLesson, catalog),
                 ),
 
@@ -400,6 +455,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                 _WindingWorkoutMapCard(
                   course: course,
                   completedLessonIds: state.completedLessonIds,
+                  claimedCourseChestIds: state.claimedCourseChestIds,
                   nextLesson: nextLesson,
                   isPro: isPro,
                   onOpenProgram: () => _showCourseProgramSheet(
@@ -410,6 +466,15 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                     nextLesson,
                     isPro,
                   ),
+                  onTapChest: (chest, isUnlocked, isClaimed) {
+                    handleCourseChestTap(
+                      context,
+                      ref,
+                      chest,
+                      isUnlocked: isUnlocked,
+                      isClaimed: isClaimed,
+                    );
+                  },
                   onTapLesson: (lesson, isUnlocked, requiresPro) {
                     if (requiresPro) {
                       _openLessonPreview(
@@ -539,6 +604,7 @@ class _PathScreenState extends ConsumerState<PathScreen> {
                   coverPath: _courseCovers[item.id],
                   isActive: item.id == state.activeCourseId,
                   isProUser: isPro,
+                  showProBadges: showProBadges,
                   doneCount: item.lessons
                       .where((l) => state.completedLessonIds.contains(l.id))
                       .length,
@@ -761,24 +827,42 @@ class _HeaderPill extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String value;
+  final bool isGoldSociety;
+  final String? semanticLabel;
   final VoidCallback? onTap;
 
   const _HeaderPill({
+    super.key,
     required this.icon,
     required this.color,
     required this.value,
+    this.isGoldSociety = false,
+    this.semanticLabel,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
+    final isDark = context.isDarkTheme;
     final body = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        gradient: isGoldSociety
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isDark
+                    ? const [Color(0x38FDE047), Color(0x26B45309)]
+                    : const [Color(0x26F59E0B), Color(0x1AB45309)],
+              )
+            : null,
+        color: isGoldSociety ? null : color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: color.withValues(alpha: isGoldSociety ? 0.65 : 0.35),
+          width: isGoldSociety ? 1.3 : 1.0,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -788,19 +872,22 @@ class _HeaderPill extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: c.textPrimary,
+              color: isGoldSociety ? color : c.textPrimary,
               fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
       ),
     );
-    if (onTap == null) return body;
+    final wrapped = semanticLabel != null
+        ? Semantics(label: semanticLabel, button: onTap != null, child: body)
+        : body;
+    if (onTap == null) return wrapped;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
-      child: body,
+      child: wrapped,
     );
   }
 }

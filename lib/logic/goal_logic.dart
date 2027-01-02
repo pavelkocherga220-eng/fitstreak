@@ -2,6 +2,7 @@ import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/workout_session.dart';
+import 'monthly_challenge_logic.dart' as monthly_logic;
 import 'streak_logic.dart';
 
 /// Ключ недели в формате YYYY-MM-DD (понедельник этой недели).
@@ -87,10 +88,12 @@ class DailyStreakMilestone {
 }
 
 const List<DailyStreakMilestone> dailyStreakMilestones = [
+  DailyStreakMilestone(days: 3, rewardXp: 50, rewardCrystals: 10),
   DailyStreakMilestone(days: 7, rewardXp: 100, rewardCrystals: 20),
   DailyStreakMilestone(days: 14, rewardXp: 200, rewardCrystals: 50),
-  DailyStreakMilestone(days: 30, rewardXp: 500, rewardCrystals: 150),
-  DailyStreakMilestone(days: 60, rewardXp: 1000, rewardCrystals: 300),
+  DailyStreakMilestone(days: 30, rewardXp: 500, rewardCrystals: 120),
+  DailyStreakMilestone(days: 60, rewardXp: 1000, rewardCrystals: 250),
+  DailyStreakMilestone(days: 100, rewardXp: 2000, rewardCrystals: 500),
 ];
 
 class DailyMilestoneProgress {
@@ -155,6 +158,11 @@ bool hasPendingGoalsBadge(StreakState state, DateTime now) {
   );
   if (hasQuestChest) return true;
 
+  if (state.activeWager?.canClaim == true) return true;
+  if (state.earlyBirdChest?.isOpenAt(now) ?? false) return true;
+  if (state.nightOwlChest?.isOpenAt(now) ?? false) return true;
+  if (monthly_logic.hasClaimableMonthlyChallenge(state, now)) return true;
+
   if (state.isWeeklyStreak) {
     final weekly = computeWeeklyProgress(state.sessions, state.goalConfig, now);
     final monthly = computeMonthlyProgress(state.sessions, state.goalConfig, now);
@@ -198,7 +206,7 @@ class WeeklyGoalProgress {
   bool get canClaim => isCompleted && !isClaimed;
 
   int get rewardXp => 150;
-  int get rewardCrystals => goalStreakWeeks >= 2 ? 40 : 35;
+  int get rewardCrystals => 25;
 }
 
 class MonthlyGoalProgress {

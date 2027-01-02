@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/l10n/app_strings.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
@@ -110,6 +111,9 @@ void main() {
       final adapter = _FakeBillingAdapter();
       final container = ProviderContainer(
         overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
           billingAdapterProvider.overrideWithValue(adapter),
           streakProvider.overrideWith(
             () => _SilentStreakNotifier(const StreakState()),
@@ -135,6 +139,9 @@ void main() {
       final adapter = _FakeBillingAdapter();
       final container = ProviderContainer(
         overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
           billingAdapterProvider.overrideWithValue(adapter),
           streakProvider.overrideWith(
             () => _SilentStreakNotifier(const StreakState()),
@@ -164,6 +171,9 @@ void main() {
       final adapter = _FakeBillingAdapter();
       final container = ProviderContainer(
         overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
           billingAdapterProvider.overrideWithValue(adapter),
           streakProvider.overrideWith(
             () => _SilentStreakNotifier(const StreakState(streakFreezes: 1)),

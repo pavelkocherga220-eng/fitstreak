@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/logic/notification_plan.dart';
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/custom_interval.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -23,9 +23,10 @@ import 'package:fitstreak/screens/path_screen.dart';
 import 'package:fitstreak/screens/paywall_screen.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
-import 'package:fitstreak/widgets/widget_ui.dart';
 
 class _TestStreakNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -68,6 +69,9 @@ Widget _wrapApp(
   return ProviderScope(
     key: scopeKey,
     overrides: [
+      storeConfigProvider.overrideWithValue(
+        const StoreConfig(channel: 'google_play', billingEnabled: true),
+      ),
       streakProvider.overrideWith(() => _TestStreakNotifier(state)),
       subscriptionProvider.overrideWith(
         () => _TestSubscriptionNotifier(subState),
@@ -103,16 +107,20 @@ void main() {
   setUpAll(() async {
     hiveDir = await Directory.systemTemp.createTemp('fitstreak_flagship_');
     Hive.init(hiveDir.path);
+    StorageService.setInstanceForTesting(
+      StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+    );
     await StorageService.open();
     final raw = File('assets/data/courses_ru.json').readAsStringSync();
     fullCatalog = CourseCatalog.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   });
 
   setUp(() async {
-    await Hive.box<dynamic>(StorageService.boxName).clear();
+    await Hive.box<dynamic>(StorageService.secureBoxName).clear();
   });
 
   tearDownAll(() async {
+    StorageService.resetInstanceForTesting();
     await Hive.close();
     if (hiveDir.existsSync()) {
       hiveDir.deleteSync(recursive: true);
@@ -120,7 +128,7 @@ void main() {
   });
 
   group('1. NotificationPlan (Duolingo-style evening streak rescue)', () {
-    test('schedules daily reminders plus ONE fixed-ID 700 rescue at 21:00', () {
+    test('schedules daily reminders plus rescue at 20:00 (id 700) and 22:00 (id 704)', () {
       final now = DateTime(2026, 12, 16, 14, 0);
       final plan = buildNotificationPlan(
         now: now,
@@ -132,12 +140,15 @@ void main() {
       );
 
       final rescues = plan.where((n) => n.isRescue).toList();
-      expect(rescues.length, 1);
-      expect(rescues.single.id, kStreakRescueNotificationId);
-      expect(rescues.single.id, 700);
-      expect(rescues.single.repeatsDaily, isFalse);
-      expect(rescues.single.scheduledAt, DateTime(2026, 12, 16, 21, 0));
-      expect(rescues.single.title, contains('5'));
+      expect(rescues.length, 2);
+      expect(rescues[0].id, kStreakRescueNotificationId);
+      expect(rescues[0].id, 700);
+      expect(rescues[0].repeatsDaily, isFalse);
+      expect(rescues[0].scheduledAt, DateTime(2026, 12, 16, 20, 0));
+      expect(rescues[0].title, contains('5'));
+      expect(rescues[1].id, kStreakRescueLateNotificationId);
+      expect(rescues[1].id, 704);
+      expect(rescues[1].scheduledAt, DateTime(2026, 12, 16, 22, 0));
 
       final daily = plan.where((n) => !n.isRescue).toList();
       expect(daily.length, 1);
@@ -146,7 +157,7 @@ void main() {
       expect(daily.single.scheduledAt, DateTime(2026, 12, 16, 19, 30));
     });
 
-    test('switches rescue to 22:30 when opened after 21:00 without workout', () {
+    test('switches rescue to 22:00 when opened after 20:00 without workout', () {
       final now = DateTime(2026, 12, 16, 21, 15);
       final plan = buildNotificationPlan(
         now: now,
@@ -158,11 +169,11 @@ void main() {
       );
 
       final rescue = plan.singleWhere((n) => n.isRescue);
-      expect(rescue.scheduledAt, DateTime(2026, 12, 16, 22, 30));
+      expect(rescue.scheduledAt, DateTime(2026, 12, 16, 22, 0));
       expect(rescue.title, contains('Start your streak'));
     });
 
-    test('shifts rescue to tomorrow 21:00 when skipToday=true or after 22:30', () {
+    test('shifts rescue to tomorrow 20:00 when skipToday=true or after 22:00', () {
       final skippedPlan = buildNotificationPlan(
         now: DateTime(2026, 12, 16, 18, 0),
         dailyTimes: const [],
@@ -173,7 +184,7 @@ void main() {
       );
       expect(
         skippedPlan.singleWhere((n) => n.isRescue).scheduledAt,
-        DateTime(2026, 12, 17, 21, 0),
+        DateTime(2026, 12, 17, 20, 0),
       );
 
       final latePlan = buildNotificationPlan(
@@ -186,7 +197,7 @@ void main() {
       );
       expect(
         latePlan.singleWhere((n) => n.isRescue).scheduledAt,
-        DateTime(2026, 12, 17, 21, 0),
+        DateTime(2026, 12, 17, 20, 0),
       );
     });
 
@@ -277,23 +288,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const themes = [
-        AppThemeData(
-          name: 'Dark',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: AppColors.darkBg,
-        ),
-      ];
-
       await tester.pumpWidget(
         _wrapApp(
-          StreakHomeScreen(
-            currentTheme: themes.first,
-            themes: themes,
-            selectedThemeIndex: 0,
-            onThemeChanged: (_) {},
-          ),
+          const StreakHomeScreen(),
           state: const StreakState(
             customCircuit: [
               CustomInterval(name: 'Упр 1', workSeconds: 30, restSeconds: 15),
@@ -348,10 +345,19 @@ void main() {
             secondaryColor: AppColors.success,
             onExport: () {},
             onImport: () {},
-            onTheme: () {},
           ),
           scopeKey: const ValueKey('free_profile'),
-          subState: const SubscriptionState(isPro: false),
+          subState: const SubscriptionState(
+            isPro: false,
+            isConfigured: true,
+            yearlyPrice: '1 690 ₽ / год',
+            yearlyAmount: 1690,
+            monthlyPrice: '299 ₽ / мес',
+            monthlyAmount: 299,
+            lifetimePrice: '3 490 ₽',
+            lifetimeAmount: 3490,
+            currencyCode: 'RUB',
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -375,7 +381,6 @@ void main() {
             secondaryColor: AppColors.success,
             onExport: () {},
             onImport: () {},
-            onTheme: () {},
           ),
           scopeKey: const ValueKey('pro_profile'),
           subState: const SubscriptionState(isPro: true),
@@ -401,30 +406,6 @@ void main() {
       expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.text('Принять и продолжить'), findsOneWidget);
     });
-
-    testWidgets('FitStreakWidgetUI renders cleanly without overflow', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrapApp(
-          Scaffold(
-            body: FittedBox(
-              fit: BoxFit.contain,
-              child: FitStreakWidgetUI(
-                state: StreakState(
-                  streakCount: 4,
-                  lastCompletionDate: null,
-                ),
-                primaryColor: AppColors.primary,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('стрик'), findsAtLeastNWidgets(1));
-    });
   });
 
   group('4. Course Showcase -> CourseDetail -> Locked LessonPreview -> Paywall Funnel', () {
@@ -443,10 +424,21 @@ void main() {
             secondaryColor: AppColors.success,
           ),
           catalog: fullCatalog,
-          subState: const SubscriptionState(isPro: false),
+          subState: const SubscriptionState(
+            isPro: false,
+            isConfigured: true,
+            yearlyPrice: '1 690 ₽ / год',
+            yearlyAmount: 1690,
+            monthlyPrice: '299 ₽ / мес',
+            monthlyAmount: 299,
+            lifetimePrice: '3 490 ₽',
+            lifetimeAmount: 3490,
+            currencyCode: 'RUB',
+          ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       await tester.scrollUntilVisible(
         find.text('Все'),
@@ -465,12 +457,14 @@ void main() {
         scrollable: chipScroll,
       );
       await tester.drag(chipScroll, const Offset(-100, 0));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Верх и пресс'), findsOneWidget);
 
       // Filter to Upper & Core -> opens a Pro course ("upper_body")
       await tester.tap(find.text('Верх и пресс'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       final upperCourse = fullCatalog.courses.firstWhere(
         (c) => c.id == 'upper_body',
@@ -481,7 +475,8 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text(upperCourse.title));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(CourseDetailScreen), findsOneWidget);
       expect(find.text('День 1 бесплатно'), findsOneWidget);
@@ -495,14 +490,16 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.text(day2.title));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(LessonPreviewScreen), findsOneWidget);
       expect(find.text('Открыть с Pro · 7 дн. бесплатно'), findsOneWidget);
 
       // Tap unlock CTA -> opens PaywallScreen with gym comparison value anchor
       await tester.tap(find.text('Открыть с Pro · 7 дн. бесплатно'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(PaywallScreen), findsOneWidget);
       expect(find.textContaining('141 ₽/мес по годовому плану'), findsOneWidget);

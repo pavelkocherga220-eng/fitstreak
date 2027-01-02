@@ -2,24 +2,25 @@ import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/course.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../services/analytics_service.dart';
+import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/tactile_button.dart';
-import 'paywall_screen.dart';
 import 'workout_player_screen.dart';
 
 /// Экран «Программа урока» перед стартом тренировки:
 /// - Блок «Фокус нагрузки» с процентным распределением по группам мышц
 /// - Интерактивный переключатель на многослойный анатомический SVG (Спереди + Сзади)
 /// - Чистый список упражнений с кнопкой «Упростить» и детальной анатомией по тапу
-class LessonPreviewScreen extends StatefulWidget {
+class LessonPreviewScreen extends ConsumerStatefulWidget {
   final WorkoutLesson lesson;
   final String courseTitle;
   final CourseCatalog catalog;
@@ -38,10 +39,11 @@ class LessonPreviewScreen extends StatefulWidget {
   });
 
   @override
-  State<LessonPreviewScreen> createState() => _LessonPreviewScreenState();
+  ConsumerState<LessonPreviewScreen> createState() =>
+      _LessonPreviewScreenState();
 }
 
-class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
+class _LessonPreviewScreenState extends ConsumerState<LessonPreviewScreen> {
   static const Color _proGoldDark = Color(0xFFF5B731);
   static const Color _proGoldLight = Color(0xFFB45309);
 
@@ -103,17 +105,13 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
 
   Future<void> _openPaywall() async {
     HapticFeedback.selectionClick();
-    final result = await Navigator.push<bool>(
+    final unlocked = await PaywallNavigator.open(
       context,
-      MaterialPageRoute(
-        builder: (_) => PaywallScreen(
-          primaryColor: AppColors.primary,
-          trigger: PaywallTrigger.lockedCourseDay,
-          courseTitle: widget.courseTitle,
-        ),
-      ),
+      ref,
+      trigger: PaywallTrigger.lockedCourseDay,
+      courseTitle: widget.courseTitle,
     );
-    if (result == true && mounted) {
+    if (unlocked && mounted) {
       setState(() => _unlockedNow = true);
     }
   }
@@ -564,10 +562,15 @@ class _LessonPreviewScreenState extends State<LessonPreviewScreen> {
                     ? Icons.workspace_premium_rounded
                     : Icons.play_arrow_rounded,
                 label: _isLocked
-                    ? s.t(
-                        'Открыть с Pro · 7 дн. бесплатно',
-                        'Unlock with Pro · 7 days free',
-                      )
+                    ? (RemoteConfigService.current.paywallTrialDays > 0
+                        ? s.t(
+                            'Открыть с Pro · ${RemoteConfigService.current.paywallTrialDays} дн. бесплатно',
+                            'Unlock with Pro · ${RemoteConfigService.current.paywallTrialDays} days free',
+                          )
+                        : s.t(
+                            'Открыть с FitStreak Pro',
+                            'Unlock with FitStreak Pro',
+                          ))
                     : s.t('Начать тренировку', 'Start Workout'),
                 onPressed: _isLocked ? _openPaywall : _startWorkout,
               ),

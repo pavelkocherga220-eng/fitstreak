@@ -1,8 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/streak_state.dart';
+import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
 import '../services/streak_repository.dart';
@@ -21,6 +26,8 @@ class StreakCloudSync {
     'streak_freezes',
     'has_xp_boost',
     'league_division',
+    'season_week',
+    'processed_season_week',
     'last_league_summary',
     '_daily_xp_date',
     '_daily_xp_earned',
@@ -39,6 +46,14 @@ class StreakCloudSync {
     'total_workouts_completed',
     'total_seconds_spent',
     'completed_lesson_ids',
+    'active_wager',
+    'early_bird_chest',
+    'night_owl_chest',
+    'claimed_achievement_tiers',
+    'claimed_course_chest_ids',
+    'monthly_quest_progress',
+    'unlocked_monthly_badges',
+    'streak_society_unlocked',
   };
 
   static const Set<String> _validDivisions = {
@@ -67,6 +82,11 @@ class StreakCloudSync {
     final data = Map<String, dynamic>.from(s.toJson());
     data.remove('is_pro');
     data.remove('pro_updated_at');
+    // Локальные поля UI и оффлайн-снапшота не отправляются на сервер.
+    data.remove('seen_league_summary_week');
+    data.remove('pending_league_week');
+    data.remove('pending_league_xp');
+    data.remove('pending_league_division');
 
     if (!includeEconomy) {
       for (final field in serverEconomyFields) {
@@ -85,6 +105,15 @@ class StreakCloudSync {
       data['streak_freezes'] = s.streakFreezes.clamp(0, 99);
       data['has_xp_boost'] = s.hasXpBoost;
       data['league_division'] = safeDivision(s.leagueDivision);
+      if (s.seasonWeek.isNotEmpty) {
+        data['season_week'] = s.seasonWeek;
+      }
+      if (s.processedSeasonWeek.isNotEmpty) {
+        data['processed_season_week'] = s.processedSeasonWeek;
+      }
+      if (s.lastLeagueSummary != null) {
+        data['last_league_summary'] = s.lastLeagueSummary!.toJson();
+      }
     } else if (isCreate) {
       data['xp'] = 0;
       data['weekly_xp'] = 0;
@@ -130,9 +159,62 @@ class StreakCloudSync {
     return null;
   }
 
+  /// Best-effort read of the current user's cloud backup for Keystore/storage recovery.
+  /// Returns `null` when Firebase is unavailable, signed out, offline, or no document exists.
+  static Future<StreakState?> tryFetchCurrentUserState() async {
+    if (Firebase.apps.isEmpty) return null;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      if (!doc.exists || doc.data() == null) return null;
+      return StreakState.fromJson(doc.data()!);
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'StreakCloudSync.tryFetchCurrentUserState',
+      );
+      return null;
+    }
+  }
+
+  /// Собирает payload для документа `leaderboard/{uid}` (включая опциональные рамку и титул).
+  static Map<String, dynamic> buildLeaderboardPayload(
+    StreakState state, {
+    AvatarRecord? avatarRecord,
+    bool includeServerTimestamp = true,
+  }) {
+    final frameId = state.equippedFrameId?.trim();
+    final badgeId = state.equippedBadgeId?.trim();
+    final lbData = <String, dynamic>{
+      'user_name': safeUserName(state.userName),
+      'xp': state.xp.clamp(0, 10000000),
+      'weekly_xp': state.weeklyXp.clamp(0, 1000000),
+      'avatar_index': state.avatarIndex.clamp(0, 20),
+      'division': safeDivision(state.leagueDivision),
+      if (state.seasonWeek.isNotEmpty) 'season_week': state.seasonWeek,
+      if (state.processedSeasonWeek.isNotEmpty)
+        'processed_season_week': state.processedSeasonWeek,
+      'equipped_frame_id':
+          (frameId != null && frameId.isNotEmpty) ? frameId : FieldValue.delete(),
+      'equipped_badge_id':
+          (badgeId != null && badgeId.isNotEmpty) ? badgeId : FieldValue.delete(),
+      if (includeServerTimestamp) 'updated_at': FieldValue.serverTimestamp(),
+    };
+    if (avatarRecord != null) {
+      lbData.addAll(buildAvatarFirestorePatch(avatarRecord, isCreate: false));
+    }
+    return lbData;
+  }
+
   static Future<void> pushToCloud({
     required StreakState state,
     required StreakRepository repo,
+    AvatarRecord? avatarRecord,
   }) async {
     if (Firebase.apps.isEmpty) return;
     final user = FirebaseAuth.instance.currentUser;
@@ -157,6 +239,9 @@ class StreakCloudSync {
       isCreate: false,
       includeEconomy: sparkDirectSync,
     )..['updated_at'] = FieldValue.serverTimestamp();
+    if (avatarRecord != null) {
+      updateData.addAll(buildAvatarFirestorePatch(avatarRecord, isCreate: false));
+    }
 
     try {
       await userRef.update(updateData);
@@ -168,6 +253,11 @@ class StreakCloudSync {
             isCreate: true,
             includeEconomy: sparkDirectSync,
           )..['updated_at'] = FieldValue.serverTimestamp();
+          if (avatarRecord != null) {
+            createData.addAll(
+              buildAvatarFirestorePatch(avatarRecord, isCreate: true),
+            );
+          }
           await userRef.set(createData);
         } catch (createErr, createStack) {
           ErrorReporter.record(
@@ -191,14 +281,11 @@ class StreakCloudSync {
       try {
         final lbRef =
             FirebaseFirestore.instance.collection('leaderboard').doc(user.uid);
-        await lbRef.set({
-          'user_name': safeUserName(state.userName),
-          'xp': state.xp.clamp(0, 10000000),
-          'weekly_xp': state.weeklyXp.clamp(0, 1000000),
-          'avatar_index': state.avatarIndex.clamp(0, 20),
-          'division': safeDivision(state.leagueDivision),
-          'updated_at': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        final lbData = buildLeaderboardPayload(
+          state,
+          avatarRecord: avatarRecord,
+        );
+        await lbRef.set(lbData, SetOptions(merge: true));
       } catch (e, stack) {
         ErrorReporter.record(
           e,
@@ -218,6 +305,12 @@ class StreakCloudSync {
     required void Function() onCheckWeekReset,
     required Future<void> Function() onPersistLocal,
     required Future<void> Function() onPushCloud,
+    Future<void> Function({
+      required String uid,
+      String? cloudB64,
+      String? cloudMime,
+      DateTime? cloudUpdatedAt,
+    })? onCloudAvatarData,
   }) async {
     if (Firebase.apps.isEmpty) return false;
     final user = FirebaseAuth.instance.currentUser;
@@ -248,6 +341,16 @@ class StreakCloudSync {
       }
 
       final cloudData = doc.data()!;
+      if (onCloudAvatarData != null) {
+        await onCloudAvatarData(
+          uid: user.uid,
+          cloudB64: cloudData['avatar_b64'] as String?,
+          cloudMime: cloudData['avatar_mime'] as String?,
+          cloudUpdatedAt: AvatarRecord.parseTimestamp(
+            cloudData['avatar_updated_at'],
+          ),
+        );
+      }
       final cloudState = StreakState.fromJson(cloudData);
       final cloudUpdatedAt = parseCloudTimestamp(cloudData['updated_at']);
       final current = getCurrentState();
@@ -260,20 +363,70 @@ class StreakCloudSync {
           );
 
       if (useCloud) {
+        final mergedClaimedTiers = <String, int>{
+          ...cloudState.claimedAchievementTiers,
+        };
+        for (final entry in current.claimedAchievementTiers.entries) {
+          final existing = mergedClaimedTiers[entry.key] ?? 0;
+          if (entry.value > existing) {
+            mergedClaimedTiers[entry.key] = entry.value;
+          }
+        }
+        final mergedMonthlyBadges = {
+          ...cloudState.unlockedMonthlyBadges,
+          ...current.unlockedMonthlyBadges,
+        }.toList()
+          ..sort();
         setState(
-          cloudState.copyWith(
-            unlockedAchievements: {
-              ...cloudState.unlockedAchievements,
-              ...current.unlockedAchievements,
-            },
-            regularUnlocked: {
-              ...cloudState.regularUnlocked,
-              ...current.regularUnlocked,
-            },
-            completedLessonIds: {
-              ...cloudState.completedLessonIds,
-              ...current.completedLessonIds,
-            },
+          streak_society_logic.syncStreakSocietyRewards(
+            achievement_tier_logic.migrateAchievementState(
+              cloudState.copyWith(
+                unlockedAchievements: {
+                  ...cloudState.unlockedAchievements,
+                  ...current.unlockedAchievements,
+                },
+                regularUnlocked: {
+                  ...cloudState.regularUnlocked,
+                  ...current.regularUnlocked,
+                },
+                completedLessonIds: {
+                  ...cloudState.completedLessonIds,
+                  ...current.completedLessonIds,
+                },
+                ownedCosmetics: {
+                  ...cloudState.ownedCosmetics,
+                  ...current.ownedCosmetics,
+                }.toList(),
+                ownedIconSkinIds: {
+                  ...cloudState.ownedIconSkinIds,
+                  ...current.ownedIconSkinIds,
+                }.toList(),
+                claimedCourseChestIds: {
+                  ...cloudState.claimedCourseChestIds,
+                  ...current.claimedCourseChestIds,
+                },
+                claimedAchievementTiers: mergedClaimedTiers,
+                unlockedMonthlyBadges: mergedMonthlyBadges,
+                streakSocietyUnlocked: cloudState.streakSocietyUnlocked ||
+                    current.streakSocietyUnlocked,
+                totalQuestsCompleted: math.max(
+                  cloudState.totalQuestsCompleted,
+                  current.totalQuestsCompleted,
+                ),
+                highestLeagueDivision: math.max(
+                  cloudState.highestLeagueDivision,
+                  current.highestLeagueDivision,
+                ),
+                leaguePodiums: math.max(
+                  cloudState.leaguePodiums,
+                  current.leaguePodiums,
+                ),
+                morningEveningWorkoutsCount: math.max(
+                  cloudState.morningEveningWorkoutsCount,
+                  current.morningEveningWorkoutsCount,
+                ),
+              ),
+            ),
           ),
         );
       }

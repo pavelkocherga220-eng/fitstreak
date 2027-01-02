@@ -112,7 +112,7 @@ void main() {
     test('выбирает правильную активную веху и корректно считает прогресс', () {
       const cfg = GoalConfig(
         streakMode: StreakMode.daily,
-        claimedDailyMilestones: {7},
+        claimedDailyMilestones: {3, 7},
       );
 
       final active = activeDailyMilestone(9, cfg);
@@ -180,7 +180,7 @@ void main() {
         streakCount: 7,
         goalConfig: GoalConfig(
           streakMode: StreakMode.daily,
-          claimedDailyMilestones: {7},
+          claimedDailyMilestones: {3, 7},
         ),
       );
       expect(hasPendingGoalsBadge(dailyClaimed, now), isFalse);
@@ -220,7 +220,8 @@ void main() {
           catalog: catalog,
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Базовая привычка'), findsAtLeastNWidgets(1));
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);
@@ -232,9 +233,11 @@ void main() {
 
       // Открытие шторки «Программа курса» по нажатию на «Карта тренировок»
       await tester.ensureVisible(find.text('Карта тренировок'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Карта тренировок'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Программа курса'), findsOneWidget);
       expect(find.text('День 1: Разминка'), findsOneWidget);
     });
@@ -245,7 +248,7 @@ void main() {
         streakCount: 9,
         goalConfig: const GoalConfig(
           streakMode: StreakMode.daily,
-          claimedDailyMilestones: {7},
+          claimedDailyMilestones: {3, 7},
         ),
         sessions: [
           WorkoutSession(date: now, type: 'Силовая', durationSeconds: 900),

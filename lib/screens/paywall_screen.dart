@@ -7,28 +7,19 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/legal_config.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart' show resolveAccentPalette;
+import '../providers/theme_provider.dart' show effectiveAccentThemeIdProvider;
 import '../services/analytics_service.dart';
 import '../services/notification_service.dart';
+import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_button.dart';
 
-/// Контекстная точка входа на экран FitStreak Pro.
-enum PaywallTrigger {
-  general('general'),
-  postFirstWorkout('post_first_workout'),
-  lockedCourseDay('locked_course_day'),
-  postProDay1('post_pro_day1'),
-  customCircuitLimit('custom_circuit_limit'),
-  profileBanner('profile_banner'),
-  homeBanner('home_banner');
+export '../services/paywall_navigator.dart' show PaywallTrigger;
 
-  final String analyticsName;
-  const PaywallTrigger(this.analyticsName);
-}
-
-/// Экран подписки FitStreak Pro: Год (7 дней бесплатно), Месяц и Навсегда (Lifetime).
+/// Экран подписки FitStreak Pro: Год (триал из RemoteConfig), Месяц и Навсегда (Lifetime).
 class PaywallScreen extends ConsumerStatefulWidget {
   final Color primaryColor;
   final PaywallTrigger trigger;
@@ -68,9 +59,28 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   }
 
   Future<void> _openUrl(Uri url) async {
+    final s = AppStrings.of(context);
     try {
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+      final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('Не удалось открыть ссылку', 'Could not open link'),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Не удалось открыть ссылку', 'Could not open link'),
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _onSubscribe() async {
@@ -88,7 +98,17 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       );
       final trialDays = RemoteConfigService.current.paywallTrialDays;
       if (_selectedPlan == ProPlan.yearly && trialDays >= 3) {
-        unawaited(scheduleTrialReminder(isEn: s.isEn, trialDays: trialDays));
+        final accentColor = resolveAccentPalette(
+          ref.read(effectiveAccentThemeIdProvider),
+          brightness: Brightness.dark,
+        ).primary;
+        unawaited(
+          scheduleTrialReminder(
+            isEn: s.isEn,
+            trialDays: trialDays,
+            accentColor: accentColor,
+          ),
+        );
         unawaited(
           AnalyticsService.logTrialReminderScheduled(trialDays: trialDays),
         );
@@ -183,6 +203,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             : s.t('День 1 пройден — открой весь курс', 'Day 1 done — unlock full course');
       case PaywallTrigger.customCircuitLimit:
         return s.t('Безлимитные свои круги', 'Unlimited Custom Circuits');
+      case PaywallTrigger.smartCoach:
+        return s.t('Расширенный Умный коуч', 'Extended Smart Coach');
+      case PaywallTrigger.advancedAnalytics:
+        return s.t('Углублённая аналитика прогресса', 'Advanced Progress Analytics');
+      case PaywallTrigger.proPersonalization:
+        return s.t('Премиум-скин «Золотой чемпион»', 'Gold Champion Icon Skin');
+      case PaywallTrigger.streakRepairOffer:
+        return s.t('Сохрани свой стрик с Pro', 'Save Your Streak with Pro');
       case PaywallTrigger.general:
       case PaywallTrigger.profileBanner:
       case PaywallTrigger.homeBanner:
@@ -231,15 +259,35 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               );
       case PaywallTrigger.customCircuitLimit:
         return s.t(
-          'Добавляй до 20 упражнений в один круг и открой все курсы',
-          'Build circuits with up to 20 exercises plus full access to all courses',
+          'До 10 пресетов, 20 упражнений и 1–20 кругов плюс доступ ко всем курсам',
+          'Up to 10 presets, 20 exercises & 1–20 laps plus all guided courses',
+        );
+      case PaywallTrigger.smartCoach:
+        return s.t(
+          'Адаптивное повышение нагрузки и персональные советы по курсу',
+          'Adaptive progression and personalized course recommendations',
+        );
+      case PaywallTrigger.advancedAnalytics:
+        return s.t(
+          'Глубокие отчёты и тренды · базовая аналитика и лиги всегда бесплатны',
+          'Deep insights & trends · basic stats and leagues are always free',
+        );
+      case PaywallTrigger.proPersonalization:
+        return s.t(
+          'Открой скин иконки «Золотой чемпион» и все преимущества FitStreak Pro',
+          'Unlock the Gold Champion icon skin and all FitStreak Pro benefits',
+        );
+      case PaywallTrigger.streakRepairOffer:
+        return s.t(
+          '1 бесплатная починка стрика каждый месяц и 2 автозаморозки',
+          '1 free streak repair every month plus 2 auto-freezes',
         );
       case PaywallTrigger.general:
       case PaywallTrigger.profileBanner:
       case PaywallTrigger.homeBanner:
         return s.t(
-          'Все курсы, защита стрика и тренировки без ограничений',
-          'All courses, streak protection & unlimited custom circuits',
+          'Все 10 курсов, Умный коуч и расширенная защита стрика',
+          'All 10 courses, Smart Coach & extended streak protection',
         );
     }
   }
@@ -258,23 +306,27 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     }
   }
 
-  String _billingNote(AppStrings s, RemoteConfigValues rc) {
+  String _billingNote(
+    AppStrings s,
+    RemoteConfigValues rc,
+    StoreConfig storeConfig,
+  ) {
     final trialDays = rc.paywallTrialDays;
     switch (_selectedPlan) {
       case ProPlan.yearly:
         return trialDays > 0
             ? s.t(
-                '$trialDays дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
-                '$trialDays days free, then renews annually. Cancel anytime in ${StoreConfig.storeName}.',
+                '$trialDays дней бесплатно, затем автопродление раз в год. Отмена в любой момент в ${storeConfig.storeName}.',
+                '$trialDays days free, then renews annually. Cancel anytime in ${storeConfig.storeName}.',
               )
             : s.t(
-                'Автопродление раз в год. Отмена в любой момент в ${StoreConfig.storeName}.',
-                'Auto-renews annually. Cancel anytime in ${StoreConfig.storeName}.',
+                'Автопродление раз в год. Отмена в любой момент в ${storeConfig.storeName}.',
+                'Auto-renews annually. Cancel anytime in ${storeConfig.storeName}.',
               );
       case ProPlan.monthly:
         return s.t(
-          'Автопродление каждый месяц. Отмена в любой момент в ${StoreConfig.storeName}.',
-          'Auto-renews monthly. Cancel anytime in ${StoreConfig.storeName}.',
+          'Автопродление каждый месяц. Отмена в любой момент в ${storeConfig.storeName}.',
+          'Auto-renews monthly. Cancel anytime in ${storeConfig.storeName}.',
         );
       case ProPlan.lifetime:
         return s.t(
@@ -289,11 +341,18 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final sub = ref.watch(subscriptionProvider);
+    final storeConfig = ref.watch(storeConfigProvider);
     final rc = RemoteConfigService.current;
     final gold = _goldColor(context);
     final showTimeline = _selectedPlan == ProPlan.yearly &&
         rc.paywallShowTrialTimeline &&
         rc.paywallTrialDays > 0;
+
+    final canPurchase = !sub.isLoading &&
+        storeConfig.billingEnabled &&
+        sub.hasOfferingsFor(_selectedPlan);
+    final unavailableLabel = s.t('Недоступно', 'Unavailable');
+    final monthlyEq = sub.formattedMonthlyEquivalent(s);
 
     final benefits = [
       (
@@ -305,37 +364,36 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         ),
       ),
       (
-        icon: Icons.ac_unit_rounded,
-        title: s.t('2 автозаморозки каждый месяц', '2 streak freezes every month'),
+        icon: Icons.psychology_rounded,
+        title: s.t('Умный коуч и глубокая аналитика', 'Smart Coach & deep analytics'),
         subtitle: s.t(
-          'Стрик под надёжной защитой в загруженные дни',
-          'Keep your streak safe even on busy days',
+          'Адаптация нагрузки и тренды · базовая статистика и лиги всегда бесплатны',
+          'Adaptive pacing & trends · basic stats and leagues stay free forever',
         ),
       ),
       (
         icon: Icons.tune_rounded,
-        title: s.t('Безлимитные свои круги', 'Unlimited custom circuits'),
+        title: s.t('Конструктор кругов', 'Custom circuit builder'),
         subtitle: s.t(
-          'До 20 упражнений в круге (в бесплатной версии — до 3)',
-          'Up to 20 exercises per circuit (free plan includes up to 3)',
+          'До 10 пресетов, 20 упражнений и 1–20 кругов (Free — 1 пресет и до 3 упр.)',
+          'Up to 10 presets, 20 exercises & 1–20 laps (Free — 1 preset, 3 ex.)',
         ),
       ),
-      if (StoreConfig.adsSupported)
+      (
+        icon: Icons.ac_unit_rounded,
+        title: s.t('Расширенная защита стрика', 'Extended streak protection'),
+        subtitle: s.t(
+          '2 автозаморозки и 1 бесплатная починка в месяц · скин «Золотой чемпион»',
+          '2 auto-freezes & 1 free repair/month · Gold Champion icon skin',
+        ),
+      ),
+      if (storeConfig.adsSupported)
         (
           icon: Icons.block_rounded,
           title: s.t('Никакой рекламы', 'Zero ads'),
           subtitle: s.t(
             'Чистый фокус на тренировках и прогрессе',
             'Pure focus on your training and progress',
-          ),
-        )
-      else
-        (
-          icon: Icons.auto_awesome_rounded,
-          title: s.t('Полная статистика и лиги', 'Full stats & weekly leagues'),
-          subtitle: s.t(
-            'Приоритетный прогресс и доступ ко всем тренировочным программам',
-            'Full analytics and unrestricted access to every program',
           ),
         ),
     ];
@@ -515,60 +573,56 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Value Anchor Banner перед карточками тарифов
-              Builder(
-                builder: (context) {
-                  final monthlyEq = sub.formattedMonthlyEquivalent(s) ??
-                      s.t('~141 ₽/мес', '~\$2.92/mo');
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13,
-                      vertical: 9,
+              // Value Anchor Banner перед карточками тарифов (только при наличии реальных оферт)
+              if (monthlyEq != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: gold.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: gold.withValues(alpha: 0.44),
                     ),
-                    decoration: BoxDecoration(
-                      color: gold.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(
-                        color: gold.withValues(alpha: 0.44),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.local_offer_rounded,
+                        color: gold,
+                        size: 18,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.local_offer_rounded,
-                          color: gold,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            s.t(
-                              '$monthlyEq по годовому плану — в 15× дешевле абонемента в зал',
-                              '$monthlyEq on Annual — cheaper than a single gym day pass',
-                            ),
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                            ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          s.t(
+                            '$monthlyEq по годовому плану — в 15× дешевле абонемента в зал',
+                            '$monthlyEq on Annual — cheaper than a single gym day pass',
+                          ),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
                           ),
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 10),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               // 2 главных тарифа (Год с триалом + Месяц) + компактный Lifetime
               for (final plan in const [ProPlan.yearly, ProPlan.monthly])
                 _PlanCard(
                   plan: plan,
-                  priceText: sub.priceFor(plan, s),
+                  priceText: sub.realPriceFor(plan) ?? unavailableLabel,
                   badgeText: plan.localizedBadge(
                     s,
-                    monthlyEquivalent: sub.formattedMonthlyEquivalent(s),
+                    monthlyEquivalent: monthlyEq,
                     discountPercent: sub.computedYearlyDiscountPercent,
                     trialDays: rc.paywallTrialDays,
                   ),
@@ -588,23 +642,44 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
               if (rc.paywallShowLifetime)
                 _CompactLifetimeTile(
-                  priceText: sub.priceFor(ProPlan.lifetime, s),
+                  priceText: sub.realPriceFor(ProPlan.lifetime) ?? unavailableLabel,
                   selected: _selectedPlan == ProPlan.lifetime,
                   goldAccent: gold,
                   onTap: () => _selectPlan(ProPlan.lifetime),
                 ),
 
+              if (!sub.hasAnyOfferings) ...[
+                const SizedBox(height: 4),
+                Text(
+                  storeConfig.isAppGallery
+                      ? s.t(
+                          'Оплата недоступна в этой версии AppGallery.',
+                          'Billing is unavailable in this AppGallery version.',
+                        )
+                      : s.t(
+                          'Цены стора временно недоступны. Попробуйте позже.',
+                          'Store prices are temporarily unavailable. Please try again later.',
+                        ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: c.warning,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+
               const SizedBox(height: 6),
               Tactile3DButton(
                 height: 50,
-                onPressed: sub.isLoading ? null : _onSubscribe,
+                onPressed: canPurchase ? _onSubscribe : null,
                 isLoading: sub.isLoading,
                 color: c.primary,
                 label: _ctaLabel(s, rc),
               ),
               const SizedBox(height: 8),
               Text(
-                _billingNote(s, rc),
+                _billingNote(s, rc, storeConfig),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: c.textMuted,
@@ -620,7 +695,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 runSpacing: 4,
                 children: [
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.privacyPolicyUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.privacyPolicyUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.privacyPolicy,
                       style: TextStyle(
@@ -633,7 +712,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   ),
                   Text('·', style: TextStyle(color: c.textMuted)),
                   InkWell(
-                    onTap: () => _openUrl(LegalConfig.termsOfUseUrl),
+                    onTap: () => _openUrl(
+                      LegalConfig.termsOfUseUrlForLocale(
+                        Localizations.maybeLocaleOf(context),
+                      ),
+                    ),
                     child: Text(
                       s.termsOfUse,
                       style: TextStyle(
@@ -703,22 +786,22 @@ class _PlanCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          plan.localizedTitle(s),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
+                      Text(
+                        plan.localizedTitle(s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                         ),
                       ),
-                      if (tag != null) ...[
-                        const SizedBox(width: 7),
+                      if (tag != null)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -741,7 +824,6 @@ class _PlanCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ],
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -906,33 +988,47 @@ class _CompactLifetimeTile extends StatelessWidget {
               size: 19,
             ),
             const SizedBox(width: 10),
-            Text(
-              ProPlan.lifetime.localizedTitle(s),
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 13.5,
-              ),
-            ),
-            const SizedBox(width: 6),
             Expanded(
-              child: Text(
-                s.t('· разовая покупка без подписок', '· one-time, no renewal'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 11.5,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ProPlan.lifetime.localizedTitle(s),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  Text(
+                    s.t('Разовая покупка без подписок', 'One-time, no renewal'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              priceText,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  priceText,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
               ),
             ),
           ],

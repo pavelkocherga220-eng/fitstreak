@@ -6,11 +6,16 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/paywall_screen.dart';
+import 'package:fitstreak/services/pro_cache_service.dart';
+import 'package:fitstreak/services/storage_service.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 
 class _TestCustomTypeNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -147,13 +152,21 @@ void main() {
     test('grantMonthlyProFreezesIfNeeded начисляет +2 заморозки ровно один раз в месяц', () async {
       final dir = await Directory.systemTemp.createTemp('fitstreak_pro_freeze_');
       Hive.init(dir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
       addTearDown(() async {
+        StorageService.resetInstanceForTesting();
         await Hive.close();
         await dir.delete(recursive: true);
       });
 
       final container = ProviderContainer(
         overrides: [
+          storeConfigProvider.overrideWithValue(
+            const StoreConfig(channel: 'google_play', billingEnabled: true),
+          ),
+          preloadedProStatusProvider.overrideWithValue(true),
           streakProvider.overrideWith(
             () => _TestCustomTypeNotifier(const StreakState(streakFreezes: 1)),
           ),
@@ -172,9 +185,9 @@ void main() {
       expect(await notifier.grantMonthlyProFreezesIfNeeded(now: dec), isFalse);
       expect(container.read(streakProvider).streakFreezes, 3);
 
-      // В новом месяце снова начисляется +2
+      // В новом месяце снова начисляется +2 (с Pro-капом 4 по ADR 0007)
       expect(await notifier.grantMonthlyProFreezesIfNeeded(now: jan), isTrue);
-      expect(container.read(streakProvider).streakFreezes, 5);
+      expect(container.read(streakProvider).streakFreezes, 4);
     });
   });
 }

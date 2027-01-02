@@ -6,73 +6,27 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/cosmetic_item.dart';
+import '../models/workout_effort.dart';
+import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
-import '../services/storage_service.dart';
+import '../services/error_reporter.dart';
+import '../services/paywall_navigator.dart';
+import '../services/remote_config_service.dart';
+import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import 'cosmetic_backgrounds.dart';
 import 'mascot_companion.dart';
 import 'muscle_map_widget.dart';
 
-enum WorkoutEffort {
-  easy('easy'),
-  justRight('just_right'),
-  hard('hard');
-
-  final String id;
-  const WorkoutEffort(this.id);
-
-  static WorkoutEffort fromId(String? id) {
-    for (final e in WorkoutEffort.values) {
-      if (e.id == id) return e;
-    }
-    return WorkoutEffort.justRight;
-  }
-}
-
-/// Сохраняет последние 5 оценок нагрузки в Hive для мягкой адаптации темпа.
-class EffortTracker {
-  static const String _storageKey = 'recent_workout_efforts';
-  static const int _maxHistory = 5;
-
-  static Future<List<WorkoutEffort>> loadRecent() async {
-    if (!Hive.isBoxOpen(StorageService.boxName)) {
-      return const [];
-    }
-    try {
-      final box = Hive.box<dynamic>(StorageService.boxName);
-      final raw = (box.get(_storageKey) as List?) ?? const [];
-      return raw.map((e) => WorkoutEffort.fromId(e.toString())).toList();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  static Future<List<WorkoutEffort>> record(WorkoutEffort effort) async {
-    final current = await loadRecent();
-    final updated = [...current, effort];
-    final trimmed = updated.length > _maxHistory
-        ? updated.sublist(updated.length - _maxHistory)
-        : updated;
-    if (Hive.isBoxOpen(StorageService.boxName)) {
-      try {
-        final box = Hive.box<dynamic>(StorageService.boxName);
-        await box.put(_storageKey, trimmed.map((e) => e.id).toList());
-      } catch (_) {}
-    }
-    return trimmed;
-  }
-
-  static bool shouldSuggestEasierPace(List<WorkoutEffort> recent) {
-    if (recent.length < 2) return false;
-    return recent[recent.length - 1] == WorkoutEffort.hard &&
-        recent[recent.length - 2] == WorkoutEffort.hard;
-  }
-}
+export '../models/workout_effort.dart' show EffortTracker, WorkoutEffort;
 
 /// Кинематографичный сторис-постер победы (Вариант 2 — стиль Nike / Peloton).
 /// Поддерживает кастомные фоны из assets/victory/ или встроенный объёмный прожектор.
@@ -87,6 +41,9 @@ class VictoryStoryCard extends StatelessWidget {
   final String thirdLabel;
   final Set<MuscleRegion> activeRegions;
   final String? backgroundAssetPath;
+  final String? victoryBgId;
+  final String? frameId;
+  final String? mascotLookId;
 
   const VictoryStoryCard({
     super.key,
@@ -100,7 +57,12 @@ class VictoryStoryCard extends StatelessWidget {
     required this.thirdLabel,
     this.activeRegions = const {},
     this.backgroundAssetPath,
+    this.victoryBgId,
+    this.frameId,
+    this.mascotLookId,
   });
+
+  static const Set<int> milestoneBadges = {3, 7, 14, 30, 60, 100};
 
   String _streakCaption(AppStrings s) {
     if (isWeeklyStreak) {
@@ -126,10 +88,14 @@ class VictoryStoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    const primary = AppColors.primary;
-    final hasBg = backgroundAssetPath != null;
+    final primary = context.appColors.primary;
+    final hasCustomBg = victoryBgId != null && victoryBgId!.isNotEmpty;
+    final hasMilestoneBg = !hasCustomBg && backgroundAssetPath != null;
+    final frameItem = cosmeticById(frameId);
+    final hasFrame =
+        frameItem != null && frameItem.slot == CosmeticSlot.frame;
 
-    return Container(
+    final card = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: const Color(0xFF0E1015),
@@ -148,24 +114,29 @@ class VictoryStoryCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // 1. Фон: реальная картинка из assets/victory/ или объёмный прожектор с искрами
+          // 1. Фон: выбранный фон из Гардероба имеет приоритет над авто-фоном вехи,
+          // иначе реальная картинка из assets/victory/ или объёмный прожектор
           Positioned.fill(
-            child: hasBg
-                ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
-                : CustomPaint(painter: _CinematicSpotlightPainter()),
+            child: hasCustomBg
+                ? VictoryBackgroundLayer(bgId: victoryBgId!)
+                : (hasMilestoneBg
+                    ? Image.asset(backgroundAssetPath!, fit: BoxFit.cover)
+                    : CustomPaint(
+                        painter: _CinematicSpotlightPainter(primary: primary),
+                      )),
           ),
 
-          if (!hasBg)
-            const Positioned(
-              right: 8,
-              top: 36,
-              child: MascotCompanion(
-                pose: 'bear_victory',
-                size: 152,
-                animate: false,
-                fallback: SizedBox.shrink(),
-              ),
+          Positioned(
+            right: 8,
+            top: 36,
+            child: MascotCompanion(
+              pose: 'bear_victory',
+              lookId: mascotLookId,
+              size: 152,
+              animate: false,
+              fallback: const SizedBox.shrink(),
             ),
+          ),
 
           // 2. Градиент для безупречного контраста типографики
           Positioned.fill(
@@ -176,8 +147,8 @@ class VictoryStoryCard extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   stops: const [0.0, 0.45, 0.78, 1.0],
                   colors: [
-                    Colors.black.withValues(alpha: hasBg ? 0.25 : 0.05),
-                    Colors.black.withValues(alpha: hasBg ? 0.35 : 0.15),
+                    Colors.black.withValues(alpha: hasMilestoneBg ? 0.25 : 0.05),
+                    Colors.black.withValues(alpha: hasMilestoneBg ? 0.35 : 0.15),
                     const Color(0xFF0C0E13).withValues(alpha: 0.90),
                     const Color(0xFF0A0C10),
                   ],
@@ -209,22 +180,54 @@ class VictoryStoryCard extends StatelessWidget {
 
                 const SizedBox(height: 28),
 
-                // Крупная журнальная цифра стрика
-                Text(
-                  '$streakCount',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 78,
-                    fontWeight: FontWeight.w900,
-                    height: 0.92,
-                    letterSpacing: -3.5,
-                    shadows: [
-                      Shadow(
-                        color: primary.withValues(alpha: 0.35),
-                        blurRadius: 24,
+                // Крупная журнальная цифра стрика + векторный бейдж вехи
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '$streakCount',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 78,
+                            fontWeight: FontWeight.w900,
+                            height: 0.92,
+                            letterSpacing: -3.5,
+                            shadows: [
+                              Shadow(
+                                color: primary.withValues(alpha: 0.35),
+                                blurRadius: 24,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (milestoneBadges.contains(streakCount)) ...[
+                      const SizedBox(width: 12),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: SvgPicture.asset(
+                          'assets/badges/milestone_$streakCount.svg',
+                          key: Key('victory_milestone_badge_$streakCount'),
+                          width: 44,
+                          height: 44,
+                          semanticsLabel: s.t(
+                            'Бейдж вехи $streakCount',
+                            'Milestone $streakCount badge',
+                          ),
+                          placeholderBuilder: (_) => const Icon(
+                            Icons.workspace_premium_rounded,
+                            color: AppColors.warning,
+                            size: 36,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -243,19 +246,23 @@ class VictoryStoryCard extends StatelessWidget {
                 // Статус серии + название тренировки
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.local_fire_department_rounded,
                       color: primary,
                       size: 14,
                     ),
                     const SizedBox(width: 5),
-                    Text(
-                      s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
-                      style: const TextStyle(
-                        color: primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
+                    Flexible(
+                      child: Text(
+                        s.t('СЕРИЯ ПРОДОЛЖАЕТСЯ', 'STREAK ALIVE'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                        ),
                       ),
                     ),
                   ],
@@ -338,13 +345,41 @@ class VictoryStoryCard extends StatelessWidget {
         ],
       ),
     );
+
+    if (!hasFrame) return card;
+
+    return Container(
+      key: Key('victory_frame_border_${frameItem.id}'),
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26.5),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: frameItem.gradientColors,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: frameItem.gradientColors.first.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: card,
+    );
   }
 }
 
 class _CinematicSpotlightPainter extends CustomPainter {
+  final Color primary;
+
+  const _CinematicSpotlightPainter({required this.primary});
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final highlight = Color.lerp(primary, Colors.white, 0.36) ?? primary;
 
     // 1. Глубокий фон обсидиана
     canvas.drawRect(rect, Paint()..color = const Color(0xFF0E1015));
@@ -361,27 +396,27 @@ class _CinematicSpotlightPainter extends CustomPainter {
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
         colors: [
-          const Color(0xFFFFA86A).withValues(alpha: 0.34),
-          AppColors.primary.withValues(alpha: 0.22),
-          AppColors.primary.withValues(alpha: 0.0),
+          highlight.withValues(alpha: 0.34),
+          primary.withValues(alpha: 0.22),
+          primary.withValues(alpha: 0.0),
         ],
       ).createShader(rect);
     canvas.drawPath(beamPath, beamPaint);
 
-    // 3. Мягкое радиальное коралловое свечение у верхнего правого края
+    // 3. Мягкое радиальное свечение акцента у верхнего правого края
     final glowPaint = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0.75, -0.75),
         radius: 1.0,
         colors: [
-          AppColors.primary.withValues(alpha: 0.42),
-          const Color(0xFFF59E0B).withValues(alpha: 0.12),
+          primary.withValues(alpha: 0.42),
+          highlight.withValues(alpha: 0.12),
           Colors.transparent,
         ],
       ).createShader(rect);
     canvas.drawRect(rect, glowPaint);
 
-    // 4. Деликатные парящие золотисто-коралловые микро-искры
+    // 4. Деликатные парящие микро-искры
     const sparks = [
       (0.74, 0.18, 2.2, 0.65),
       (0.86, 0.28, 1.5, 0.45),
@@ -395,13 +430,14 @@ class _CinematicSpotlightPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(size.width * sp.$1, size.height * sp.$2),
         sp.$3,
-        Paint()..color = const Color(0xFFFFB780).withValues(alpha: sp.$4),
+        Paint()..color = highlight.withValues(alpha: sp.$4),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CinematicSpotlightPainter oldDelegate) =>
+      oldDelegate.primary != primary;
 }
 
 class _PosterMetric extends StatelessWidget {
@@ -453,7 +489,7 @@ class _PosterMetric extends StatelessWidget {
 
 /// Полный экран завершения тренировки (Вариант 2):
 /// Кинематографичный сторис-постер + чек-ин «Как ощущения?» + заметка в шапке + «Поделиться» и «Готово».
-class VictoryScreenBody extends StatefulWidget {
+class VictoryScreenBody extends ConsumerStatefulWidget {
   final int streakCount;
   final bool isWeeklyStreak;
   final String title;
@@ -470,6 +506,7 @@ class VictoryScreenBody extends StatefulWidget {
   final String? proUpsellCourseTitle;
   final int? proUpsellRemainingDays;
   final VoidCallback? onOpenProUpsell;
+  final Future<void> Function(String note)? onSaveNote;
   final void Function(String note, WorkoutEffort effort) onDone;
 
   const VictoryScreenBody({
@@ -490,19 +527,21 @@ class VictoryScreenBody extends StatefulWidget {
     this.proUpsellCourseTitle,
     this.proUpsellRemainingDays,
     this.onOpenProUpsell,
+    this.onSaveNote,
     required this.onDone,
   });
 
   @override
-  State<VictoryScreenBody> createState() => _VictoryScreenBodyState();
+  ConsumerState<VictoryScreenBody> createState() => _VictoryScreenBodyState();
 }
 
-class _VictoryScreenBodyState extends State<VictoryScreenBody> {
+class _VictoryScreenBodyState extends ConsumerState<VictoryScreenBody> {
   final GlobalKey _posterKey = GlobalKey();
   WorkoutEffort _effort = WorkoutEffort.justRight;
   String _note = '';
   bool _sharing = false;
-  bool _suggestEasierPace = false;
+  bool _isFinishing = false;
+  List<WorkoutEffort> _recentEfforts = const [];
   String? _bgPath;
 
   @override
@@ -513,18 +552,21 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   }
 
   Future<void> _loadVictoryBackground() async {
-    final path = await CoverAssetResolver.victoryBackground(
-      '${widget.workoutType} ${widget.title}',
+    final path = await CoverAssetResolver.milestoneVictoryBackground(
+      widget.streakCount,
     );
     if (mounted) setState(() => _bgPath = path);
   }
 
   Future<void> _checkEffortHistory() async {
-    final recent = await EffortTracker.loadRecent();
+    final stateEfforts = ref.read(streakProvider).recentEfforts;
+    final recent = stateEfforts.isNotEmpty
+        ? stateEfforts
+        : await EffortTracker.loadRecent();
     if (!mounted) return;
-    if (recent.isNotEmpty && recent.last == WorkoutEffort.hard) {
-      setState(() => _suggestEasierPace = true);
-    }
+    setState(() {
+      _recentEfforts = recent;
+    });
   }
 
   Future<void> _openNoteSheet() async {
@@ -641,8 +683,12 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
           'Workout completed in FitStreak! ${widget.xpValue}',
         ),
       );
-    } catch (e) {
-      debugPrint('sharePoster error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'VictoryStoryCard.sharePoster',
+      );
       if (mounted) {
         messenger.showSnackBar(
           SnackBar(
@@ -661,26 +707,48 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
   }
 
   Future<void> _finish() async {
+    if (_isFinishing) return;
+    _isFinishing = true;
     HapticFeedback.lightImpact();
-    await EffortTracker.record(_effort);
-    if (!mounted) return;
-    widget.onDone(_note.trim(), _effort);
+    try {
+      await ref.read(streakProvider.notifier).recordWorkoutEffort(_effort);
+      final trimmedNote = _note.trim();
+      if (widget.onSaveNote != null && trimmedNote.isNotEmpty) {
+        await widget.onSaveNote!(trimmedNote);
+      }
+      if (!mounted) return;
+      widget.onDone(trimmedNote, _effort);
+    } catch (e, stack) {
+      _isFinishing = false;
+      ErrorReporter.record(e, stack, reason: 'VictoryScreenBody._finish');
+      rethrow;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
-    final showHardHint = _effort == WorkoutEffort.hard && _suggestEasierPace;
+    final hasProAccess = ref.watch(hasProAccessProvider);
+    final projectedEfforts = [..._recentEfforts, _effort];
+    final showHardHint = EffortTracker.shouldSuggestEasierPace(projectedEfforts);
+    final showEasyHint = EffortTracker.shouldSuggestHarderPace(projectedEfforts);
 
-    return Scaffold(
-      backgroundColor: c.bg,
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        unawaited(_finish());
+      },
+      child: Scaffold(
         backgroundColor: c.bg,
-        leading: IconButton(
-          icon: Icon(Icons.close_rounded, color: c.textSecondary),
-          onPressed: _finish,
-        ),
+        appBar: AppBar(
+          backgroundColor: c.bg,
+          leading: IconButton(
+            tooltip: s.t('Закрыть', 'Close'),
+            icon: Icon(Icons.close_rounded, color: c.textSecondary),
+            onPressed: _finish,
+          ),
         title: Text(
           s.t('Итоги', 'Summary'),
           style: TextStyle(
@@ -734,6 +802,15 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                   thirdLabel: widget.thirdLabel,
                   activeRegions: widget.activeRegions,
                   backgroundAssetPath: _bgPath,
+                  victoryBgId: ref.watch(
+                    streakProvider.select((st) => st.equippedVictoryBgId),
+                  ),
+                  frameId: ref.watch(
+                    streakProvider.select((st) => st.equippedFrameId),
+                  ),
+                  mascotLookId: ref.watch(
+                    streakProvider.select((st) => st.equippedMascotLookId),
+                  ),
                 ),
               ),
 
@@ -835,8 +912,8 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                       Expanded(
                         child: Text(
                           s.t(
-                            'В следующий раз попробуйте кнопку «Упростить» в программе урока — сохраним ритм без перегрузки.',
-                            'Next time try the "Simplify" button in the lesson briefing to stay consistent without burnout.',
+                            'Облегчить сегодня: в следующий раз попробуйте кнопку «Упростить» в программе урока — сохраним ритм без перегрузки.',
+                            'Ease off today: next time try the "Simplify" button in the lesson briefing to stay consistent without burnout.',
                           ),
                           style: TextStyle(
                             color: c.textPrimary,
@@ -845,6 +922,60 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ],
+
+              if (showEasyHint) ...[
+                const SizedBox(height: 10),
+                AppCard(
+                  onTap: hasProAccess
+                      ? null
+                      : () => PaywallNavigator.open(
+                            context,
+                            ref,
+                            trigger: PaywallTrigger.smartCoach,
+                          ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  borderColor: const Color(0xFF38BDF8).withValues(alpha: 0.45),
+                  backgroundColor:
+                      const Color(0xFF38BDF8).withValues(alpha: 0.08),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.trending_up_rounded,
+                        color: Color(0xFF38BDF8),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          hasProAccess
+                              ? s.t(
+                                  'Умный коуч: 3 лёгкие тренировки подряд — пора повысить темп на следующем уроке!',
+                                  'Smart Coach: 3 easy workouts in a row — ready to raise the pace next session!',
+                                )
+                              : s.t(
+                                  'Умный коуч: авто-повышение темпа доступно в FitStreak Pro.',
+                                  'Smart Coach: automatic pace-up is available in FitStreak Pro.',
+                                ),
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                      if (!hasProAccess)
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Color(0xFF38BDF8),
+                          size: 18,
+                        ),
                     ],
                   ),
                 ),
@@ -937,6 +1068,7 @@ class _VictoryScreenBodyState extends State<VictoryScreenBody> {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -1017,30 +1149,32 @@ class _ProCourseDay1UpsellCard extends StatelessWidget {
     required this.onTap,
   });
 
-  static const Color _proGold = Color(0xFFF5B731);
+  static const Color _proGoldDark = Color(0xFFF5B731);
+  static const Color _proGoldLight = Color(0xFFB45309);
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final c = context.appColors;
+    final proGold = context.isDarkTheme ? _proGoldDark : _proGoldLight;
 
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
-      borderColor: _proGold.withValues(alpha: 0.55),
-      backgroundColor: _proGold.withValues(alpha: 0.10),
+      borderColor: proGold.withValues(alpha: 0.55),
+      backgroundColor: proGold.withValues(alpha: 0.10),
       child: Row(
         children: [
           Container(
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: _proGold.withValues(alpha: 0.18),
+              color: proGold.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.workspace_premium_rounded,
-              color: _proGold,
+              color: proGold,
               size: 22,
             ),
           ),
@@ -1061,22 +1195,33 @@ class _ProCourseDay1UpsellCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  s.t(
-                    'Открой остальные $remainingDays дн. курса · 7 дней бесплатно',
-                    'Unlock the remaining $remainingDays days · 7 days free',
-                  ),
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
+                Builder(
+                  builder: (_) {
+                    final trialDays =
+                        RemoteConfigService.current.paywallTrialDays;
+                    return Text(
+                      trialDays > 0
+                          ? s.t(
+                              'Открой остальные $remainingDays дн. курса · $trialDays дней бесплатно',
+                              'Unlock the remaining $remainingDays days · $trialDays days free',
+                            )
+                          : s.t(
+                              'Открой остальные $remainingDays дн. курса с FitStreak Pro',
+                              'Unlock the remaining $remainingDays days with FitStreak Pro',
+                            ),
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Icon(Icons.arrow_forward_ios_rounded, size: 15, color: _proGold),
+          Icon(Icons.arrow_forward_ios_rounded, size: 15, color: proGold),
         ],
       ),
     );

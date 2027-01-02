@@ -8,7 +8,10 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 
 import 'package:fitstreak/l10n/app_strings.dart';
 import 'package:fitstreak/services/ad_service.dart';
-import 'package:fitstreak/services/storage_service.dart';
+import 'package:fitstreak/config/store_config.dart';
+import 'package:fitstreak/services/pro_cache_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/services/subscription_service.dart';
 
 Package _makePackage(String id, PackageType type, String productId) {
@@ -42,35 +45,115 @@ void main() {
   });
 
   group('SubscriptionService: offline Pro cache & syncUser guard', () {
-    test('build() reads cached isPro=true synchronously when box is open',
+    test('build() reads preloaded isPro=true synchronously without flicker',
         () async {
-      final box = await StorageService.open();
-      await box.put(SubscriptionNotifier.cachedProKey, true);
+      final storeChannel = StoreConfig.fromEnvironment().channel;
+      final keyStore = InMemorySecureKeyStore();
+      final proCache = ProCacheService(keyStore: keyStore);
+      await proCache.write(
+        isPro: true,
+        uid: 'uid_pre',
+        storeChannel: storeChannel,
+      );
+      final preloaded = await proCache.preload(
+        uid: 'uid_pre',
+        storeChannel: storeChannel,
+      );
 
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [
+          proCacheServiceProvider.overrideWithValue(proCache),
+          preloadedProStatusProvider.overrideWithValue(preloaded),
+        ],
+      );
       addTearDown(container.dispose);
 
       expect(container.read(subscriptionProvider).isPro, isTrue);
     });
 
-    test('loadCachedProStatus() restores cached isPro=true when box opens later',
+    test('loadCachedProStatus() restores cached isPro=true from ProCacheService',
         () async {
-      // Seed box then close it so build() runs while box is closed.
-      final box = await StorageService.open();
-      await box.put(SubscriptionNotifier.cachedProKey, true);
-      await box.close();
+      final storeChannel = StoreConfig.fromEnvironment().channel;
+      final keyStore = InMemorySecureKeyStore();
+      final proCache = ProCacheService(keyStore: keyStore);
+      await proCache.write(
+        isPro: true,
+        uid: 'uid_1',
+        storeChannel: storeChannel,
+      );
 
-      final container = ProviderContainer();
+      final container = ProviderContainer(
+        overrides: [
+          proCacheServiceProvider.overrideWithValue(proCache),
+        ],
+      );
       addTearDown(container.dispose);
 
       expect(container.read(subscriptionProvider).isPro, isFalse);
 
-      await container.read(subscriptionProvider.notifier).loadCachedProStatus();
+      await container
+          .read(subscriptionProvider.notifier)
+          .loadCachedProStatus(uid: 'uid_1');
       expect(container.read(subscriptionProvider).isPro, isTrue);
     });
 
+    test('syncUser clears Pro cache on sign-out and account switch', () async {
+      final storeChannel = StoreConfig.fromEnvironment().channel;
+      final keyStore = InMemorySecureKeyStore();
+      final proCache = ProCacheService(keyStore: keyStore);
+      await proCache.write(
+        isPro: true,
+        uid: 'uid_A',
+        storeChannel: storeChannel,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          proCacheServiceProvider.overrideWithValue(proCache),
+          preloadedProStatusProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(subscriptionProvider.notifier);
+      // Bind to uid_A without wiping.
+      await notifier.syncUser('uid_A');
+      expect(container.read(subscriptionProvider).isPro, isTrue);
+
+      // Switch to uid_B -> cache cleared!
+      await notifier.syncUser('uid_B');
+      expect(container.read(subscriptionProvider).isPro, isFalse);
+      expect(
+        await proCache.read(
+          expectedUid: 'uid_A',
+          expectedStoreChannel: storeChannel,
+        ),
+        isNull,
+      );
+
+      // Write again, then sign out -> cache cleared!
+      await proCache.write(
+        isPro: true,
+        uid: 'uid_B',
+        storeChannel: storeChannel,
+      );
+      await notifier.syncUser(null);
+      expect(
+        await proCache.read(
+          expectedUid: 'uid_B',
+          expectedStoreChannel: storeChannel,
+        ),
+        isNull,
+      );
+    });
+
     test('syncUser safely no-ops when SDK is not configured', () async {
-      final container = ProviderContainer();
+      final proCache = ProCacheService(keyStore: InMemorySecureKeyStore());
+      final container = ProviderContainer(
+        overrides: [
+          proCacheServiceProvider.overrideWithValue(proCache),
+        ],
+      );
       addTearDown(container.dispose);
 
       final notifier = container.read(subscriptionProvider.notifier);

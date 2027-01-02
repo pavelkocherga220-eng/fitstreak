@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +8,9 @@ import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../logic/workout_timer_controller.dart';
 import '../models/custom_interval.dart';
+import '../services/error_reporter.dart';
 import '../services/voice_service.dart';
 import '../services/workout_music_service.dart';
 import '../sound/sound_player.dart';
@@ -20,6 +23,8 @@ class ActiveWorkoutPanel extends StatefulWidget {
   final List<IntervalPhase> phases;
   final Color primaryColor;
   final ValueChanged<int> onFinish;
+  final VoidCallback? onCancel;
+  final ValueNotifier<int>? pauseSignal;
 
   const ActiveWorkoutPanel({
     super.key,
@@ -28,6 +33,8 @@ class ActiveWorkoutPanel extends StatefulWidget {
     required this.phases,
     required this.primaryColor,
     required this.onFinish,
+    this.onCancel,
+    this.pauseSignal,
   });
 
   @override
@@ -35,14 +42,12 @@ class ActiveWorkoutPanel extends StatefulWidget {
 }
 
 class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
+  final WorkoutTimerController _timerController = WorkoutTimerController();
   Timer? _timer;
   bool _isPreparing = true;
   bool _isPaused = false;
   bool _finished = false;
   int _prepareCountdown = 5;
-
-  int _accumulatedMs = 0;
-  DateTime? _segmentStart;
 
   DateTime? _phaseEndTime;
   int _pausedPhaseMsLeft = 0;
@@ -56,12 +61,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
   bool get _isIntervalMode => widget.workoutMode != 'Классический';
 
-  int get _currentElapsedSeconds {
-    final runningMs = (!_isPaused && _segmentStart != null)
-        ? DateTime.now().difference(_segmentStart!).inMilliseconds
-        : 0;
-    return (_accumulatedMs + runningMs) ~/ 1000;
-  }
+  int get _currentElapsedSeconds => _timerController.elapsedSeconds;
 
   String? get _nextExerciseLabel {
     for (var i = _phaseIdx + 1; i < widget.phases.length; i++) {
@@ -73,7 +73,32 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   @override
   void initState() {
     super.initState();
+    unawaited(preloadSounds());
+    widget.pauseSignal?.addListener(_onExternalPauseSignal);
     _initWorkout();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActiveWorkoutPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pauseSignal != widget.pauseSignal) {
+      oldWidget.pauseSignal?.removeListener(_onExternalPauseSignal);
+      widget.pauseSignal?.addListener(_onExternalPauseSignal);
+    }
+  }
+
+  void _onExternalPauseSignal() {
+    if (!mounted || _finished || _isPaused) return;
+    _pause();
+    final s = AppStrings.of(context);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          s.t('Тренировка поставлена на паузу', 'Workout paused'),
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   void _initWorkout() {
@@ -95,8 +120,12 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
     try {
       WakelockPlus.enable();
-    } catch (e) {
-      debugPrint('wakelock enable error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'ActiveWorkoutPanel.wakelockEnable',
+      );
     }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
@@ -104,7 +133,9 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
 
   @override
   void dispose() {
+    widget.pauseSignal?.removeListener(_onExternalPauseSignal);
     _timer?.cancel();
+    _timerController.dispose();
     if (!_finished) {
       VoiceService.instance.stop();
     }
@@ -171,7 +202,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
   }
 
   bool _advanceIntervalPhases() {
-    final now = DateTime.now();
+    final now = clock.now();
     var changed = false;
 
     while (_phaseEndTime != null && !now.isBefore(_phaseEndTime!)) {
@@ -224,9 +255,9 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
         if (_prepareCountdown <= 0) {
           HapticFeedback.mediumImpact();
           _isPreparing = false;
-          final now = DateTime.now();
-          _segmentStart = now;
+          _timerController.start();
           if (_isIntervalMode && widget.phases.isNotEmpty) {
+            final now = clock.now();
             final firstSec = widget.phases.first.seconds;
             _phaseEndTime = now.add(Duration(seconds: firstSec));
             _phaseTimeLeft = firstSec;
@@ -249,54 +280,120 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
     }
   }
 
-  void _togglePause() {
-    if (_finished) return;
-    HapticFeedback.selectionClick();
+  void _pause() {
+    if (_finished || _isPaused) return;
     setState(() {
-      if (!_isPaused) {
-        _isPaused = true;
-        VoiceService.instance.stop();
-        WorkoutMusicService.instance.pause();
-        if (!_isPreparing) {
-          if (_segmentStart != null) {
-            _accumulatedMs += DateTime.now()
-                .difference(_segmentStart!)
-                .inMilliseconds;
-            _segmentStart = null;
-          }
-          if (_isIntervalMode && _phaseEndTime != null) {
-            _pausedPhaseMsLeft = _phaseEndTime!
-                .difference(DateTime.now())
-                .inMilliseconds
-                .clamp(0, 3600000);
-            _phaseEndTime = null;
-          }
-        }
-      } else {
-        _isPaused = false;
-        WorkoutMusicService.instance.resume();
-        if (!_isPreparing) {
-          final now = DateTime.now();
-          _segmentStart = now;
-          if (_isIntervalMode) {
-            _phaseEndTime = now.add(Duration(milliseconds: _pausedPhaseMsLeft));
-          }
+      _isPaused = true;
+      VoiceService.instance.stop();
+      WorkoutMusicService.instance.pause();
+      if (!_isPreparing) {
+        _timerController.pause();
+        if (_isIntervalMode && _phaseEndTime != null) {
+          _pausedPhaseMsLeft = _phaseEndTime!
+              .difference(clock.now())
+              .inMilliseconds
+              .clamp(0, 3600000);
+          _phaseEndTime = null;
         }
       }
     });
+  }
+
+  void _resume() {
+    if (_finished || !_isPaused) return;
+    setState(() {
+      _isPaused = false;
+      WorkoutMusicService.instance.resume();
+      if (!_isPreparing) {
+        if (_timerController.isRunning) {
+          _timerController.resume();
+        } else {
+          _timerController.start();
+        }
+        if (_isIntervalMode) {
+          _phaseEndTime = clock.now().add(
+            Duration(milliseconds: _pausedPhaseMsLeft),
+          );
+        }
+      }
+    });
+  }
+
+  void _togglePause() {
+    if (_finished) return;
+    HapticFeedback.selectionClick();
+    if (!_isPaused) {
+      _pause();
+    } else {
+      _resume();
+    }
+  }
+
+  Future<bool> _confirmExit() async {
+    if (_finished) return true;
+    final s = AppStrings.of(context);
+    final c = context.appColors;
+    final exit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: c.border),
+        ),
+        title: Text(
+          s.t('Выйти из тренировки?', 'Exit workout?'),
+          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          s.t(
+            'Текущая тренировка не будет сохранена.',
+            'Current workout will not be saved.',
+          ),
+          style: TextStyle(color: c.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.t('Продолжить', 'Continue')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: c.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.t('Выйти', 'Exit')),
+          ),
+        ],
+      ),
+    );
+    return exit ?? false;
+  }
+
+  void _cancel() {
+    if (_finished) return;
+    _finished = true;
+    _timer?.cancel();
+    _timerController.finish();
+    VoiceService.instance.stop();
+    WorkoutMusicService.instance.stop();
+    try {
+      WakelockPlus.disable();
+    } catch (_) {}
+    widget.onCancel?.call();
   }
 
   void _complete(int seconds) {
     if (_finished) return;
     _finished = true;
     _timer?.cancel();
+    final trackedSeconds = _timerController.finish();
+    final finalSeconds = _isIntervalMode ? seconds : trackedSeconds;
     WorkoutMusicService.instance.stop();
     try {
       WakelockPlus.disable();
     } catch (_) {}
     HapticFeedback.heavyImpact();
     playSound('finish');
-    widget.onFinish(seconds);
+    widget.onFinish(finalSeconds);
   }
 
   String _formatTime(int seconds) =>
@@ -323,8 +420,21 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
                           : s.t('РАБОТА', 'WORK'))
                     : s.t('АКТИВНАЯ ТРЕНИРОВКА', 'ACTIVE WORKOUT')));
 
-    return Column(
-      children: [
+    return PopScope(
+      canPop: _finished,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmExit() && mounted) {
+          if (widget.onCancel != null) {
+            _cancel();
+          } else if (navigator.canPop()) {
+            navigator.pop();
+          }
+        }
+      },
+      child: Column(
+        children: [
         Container(
           width: 248,
           height: 248,
@@ -452,6 +562,7 @@ class _ActiveWorkoutPanelState extends State<ActiveWorkoutPanel> {
           ],
         ),
       ],
+    ),
     );
   }
 }

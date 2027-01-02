@@ -5,16 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/workout_lesson.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/cover_asset_resolver.dart';
 import '../services/paywall_helper.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/course_chest_node.dart';
 import '../widgets/tactile_button.dart';
 import 'lesson_preview_screen.dart';
 
@@ -86,6 +90,12 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     );
     if (completed == true && mounted) {
       await maybeShowPostFirstWorkoutPaywall(context, ref);
+      if (mounted) {
+        await ReviewService.maybeShowPendingSoftReview(
+          context,
+          storeConfig: ref.read(storeConfigProvider),
+        );
+      }
     }
   }
 
@@ -116,7 +126,8 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     final s = AppStrings.of(context);
     final c = context.appColors;
     final state = ref.watch(streakProvider);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final isPro = ref.watch(hasProAccessProvider);
+    final showProBadges = ref.watch(storeConfigProvider).billingEnabled;
 
     final course = widget.course;
     final totalCount = course.lessons.length;
@@ -158,6 +169,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
             ratio: ratio,
             isActive: isActive,
             isProUser: isPro,
+            showProBadges: showProBadges,
             onSetActive: () => _setActiveCourse(s),
           ),
           const SizedBox(height: 22),
@@ -188,7 +200,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
           ),
           const SizedBox(height: 14),
 
-          for (var i = 0; i < course.lessons.length; i++)
+          for (var i = 0; i < course.lessons.length; i++) ...[
             _buildLessonTimelineRow(
               context: context,
               s: s,
@@ -199,6 +211,17 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
               nextLesson: nextLesson,
               isProUser: isPro,
             ),
+            if (chestAtLessonIndex(course, i) case final chest?)
+              CourseChestTimelineRow(
+                chest: chest,
+                isUnlocked: chest.isUnlocked(state.completedLessonIds),
+                isClaimed: chest.isClaimed(state.claimedCourseChestIds),
+                isLastInTimeline: i == course.lessons.length - 1,
+                nextIsCompleted: i < course.lessons.length - 1 &&
+                    state.completedLessonIds.contains(course.lessons[i + 1].id),
+                windingShift: math.sin((i + 0.5) * 0.95) * 6.0,
+              ),
+          ],
         ],
       ),
     );
@@ -230,6 +253,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
     final isCurrent = nextLesson?.id == lesson.id;
     final proGold = _proGold(context);
     final isLast = index == course.lessons.length - 1;
+    final hasChestAfter = chestAtLessonIndex(course, index) != null;
     final nextIsCompleted =
         !isLast && completedLessonIds.contains(course.lessons[index + 1].id);
     final windingShift = math.sin(index * 0.95) * 8.0;
@@ -254,7 +278,7 @@ class _CourseDetailScreenState extends ConsumerState<CourseDetailScreen> {
                     proGold: proGold,
                   ),
                 ),
-                if (!isLast)
+                if (!isLast || hasChestAfter)
                   Expanded(
                     child: Center(
                       child: Container(
@@ -456,6 +480,7 @@ class _CourseDetailHeaderCard extends StatelessWidget {
   final double ratio;
   final bool isActive;
   final bool isProUser;
+  final bool showProBadges;
   final VoidCallback onSetActive;
 
   const _CourseDetailHeaderCard({
@@ -466,6 +491,7 @@ class _CourseDetailHeaderCard extends StatelessWidget {
     required this.ratio,
     required this.isActive,
     required this.isProUser,
+    this.showProBadges = true,
     required this.onSetActive,
   });
 
@@ -548,14 +574,14 @@ class _CourseDetailHeaderCard extends StatelessWidget {
                       borderColor: Colors.white.withValues(alpha: 0.16),
                       textColor: Colors.white,
                     ),
-                    if (course.isPro && !isProUser)
+                    if (showProBadges && course.isPro && !isProUser)
                       _HeaderBadge(
                         label: s.t('День 1 бесплатно · PRO', 'Day 1 Free · PRO'),
                         bgColor: _proGold.withValues(alpha: 0.18),
                         borderColor: _proGold.withValues(alpha: 0.48),
                         textColor: _proGold,
                       )
-                    else if (!course.isPro)
+                    else if (!showProBadges || !course.isPro)
                       _HeaderBadge(
                         label: s.t('Бесплатно', 'Free'),
                         bgColor: c.success.withValues(alpha: 0.18),
@@ -645,12 +671,16 @@ class _CourseDetailHeaderCard extends StatelessWidget {
                           size: 18,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          s.t('Активный курс', 'Active Course'),
-                          style: TextStyle(
-                            color: Color.lerp(c.success, Colors.white, 0.25),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
+                        Flexible(
+                          child: Text(
+                            s.t('Активный курс', 'Active Course'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color.lerp(c.success, Colors.white, 0.25),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ],

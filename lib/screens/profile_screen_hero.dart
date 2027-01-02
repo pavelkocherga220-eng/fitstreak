@@ -1,31 +1,21 @@
 part of 'profile_screen.dart';
 
-class _AvatarStyle {
-  final Color accent;
-  final IconData? emblem;
-  final bool isHex;
-
-  const _AvatarStyle({required this.accent, this.emblem, this.isHex = false});
-}
-
-const _avatarStyles = [
-  _AvatarStyle(accent: AppColors.primary),
-  _AvatarStyle(accent: AppColors.success),
-  _AvatarStyle(accent: Color(0xFF94A3B8)),
-  _AvatarStyle(accent: AppColors.primary, isHex: true),
-  _AvatarStyle(accent: Color(0xFF38BDF8), emblem: Icons.shield_outlined),
-  _AvatarStyle(accent: AppColors.warning, emblem: Icons.bolt_rounded),
-];
-
 class _HeroAthleteCard extends StatelessWidget {
+  final String uid;
   final String userName;
-  final String initials;
-  final _AvatarStyle avatarStyle;
+  final int avatarIndex;
+  final String? avatarB64;
+  final String? avatarMime;
+  final DateTime? avatarUpdatedAt;
   final int level;
   final int currentLevelXp;
   final int requiredLevelXp;
   final double levelProgress;
   final bool isPro;
+  final bool showProBadge;
+  final String? equippedFrameId;
+  final String? equippedBadgeId;
+  final String? equippedProfileBgId;
   final LeagueDivision division;
   final AppStrings s;
   final VoidCallback onTapAvatar;
@@ -33,14 +23,21 @@ class _HeroAthleteCard extends StatelessWidget {
   final VoidCallback onTapPro;
 
   const _HeroAthleteCard({
+    required this.uid,
     required this.userName,
-    required this.initials,
-    required this.avatarStyle,
+    required this.avatarIndex,
+    this.avatarB64,
+    this.avatarMime,
+    this.avatarUpdatedAt,
     required this.level,
     required this.currentLevelXp,
     required this.requiredLevelXp,
     required this.levelProgress,
     required this.isPro,
+    this.showProBadge = true,
+    this.equippedFrameId,
+    this.equippedBadgeId,
+    this.equippedProfileBgId,
     required this.division,
     required this.s,
     required this.onTapAvatar,
@@ -62,20 +59,9 @@ class _HeroAthleteCard extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(19),
-                gradient: RadialGradient(
-                  center: const Alignment(-0.9, -1.0),
-                  radius: 1.45,
-                  colors: [
-                    c.primary.withValues(alpha: isDark ? 0.16 : 0.08),
-                    c.primary.withValues(alpha: isDark ? 0.04 : 0.015),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.45, 1.0],
-                ),
-              ),
+            child: ProfileBackgroundOverlay(
+              bgId: equippedProfileBgId,
+              borderRadius: 19,
             ),
           ),
           Padding(
@@ -84,10 +70,15 @@ class _HeroAthleteCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 _XpAvatarRing(
-                  initials: initials,
-                  avatarStyle: avatarStyle,
+                  uid: uid,
+                  userName: userName,
+                  avatarIndex: avatarIndex,
+                  avatarB64: avatarB64,
+                  avatarMime: avatarMime,
+                  avatarUpdatedAt: avatarUpdatedAt,
                   level: level,
                   progress: clampedProgress,
+                  frameId: equippedFrameId,
                   onTap: onTapAvatar,
                 ),
                 const SizedBox(width: 16),
@@ -95,10 +86,13 @@ class _HeroAthleteCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      GestureDetector(
-                        onTap: onTapName,
-                        behavior: HitTestBehavior.opaque,
-                        child: Row(
+                      Semantics(
+                        button: true,
+                        label: s.t('Изменить имя профиля', 'Edit profile name'),
+                        child: GestureDetector(
+                          onTap: onTapName,
+                          behavior: HitTestBehavior.opaque,
+                          child: Row(
                           children: [
                             Flexible(
                               child: Text(
@@ -129,6 +123,7 @@ class _HeroAthleteCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -136,8 +131,12 @@ class _HeroAthleteCard extends StatelessWidget {
                         runSpacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          _ProPill(isPro: isPro, s: s, onTap: onTapPro),
+                          if (showProBadge)
+                            _ProPill(isPro: isPro, s: s, onTap: onTapPro),
                           _LeaguePill(division: division, s: s),
+                          if (cosmeticById(equippedBadgeId) case final badge?
+                              when badge.slot == CosmeticSlot.badge)
+                            _CosmeticBadgePill(badge: badge, s: s),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -235,17 +234,27 @@ class _HeroAthleteCard extends StatelessWidget {
 }
 
 class _XpAvatarRing extends StatelessWidget {
-  final String initials;
-  final _AvatarStyle avatarStyle;
+  final String uid;
+  final String userName;
+  final int avatarIndex;
+  final String? avatarB64;
+  final String? avatarMime;
+  final DateTime? avatarUpdatedAt;
   final int level;
   final double progress;
+  final String? frameId;
   final VoidCallback onTap;
 
   const _XpAvatarRing({
-    required this.initials,
-    required this.avatarStyle,
+    required this.uid,
+    required this.userName,
+    required this.avatarIndex,
+    this.avatarB64,
+    this.avatarMime,
+    this.avatarUpdatedAt,
     required this.level,
     required this.progress,
+    this.frameId,
     required this.onTap,
   });
 
@@ -254,9 +263,12 @@ class _XpAvatarRing extends StatelessWidget {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
+    return Semantics(
+      button: true,
+      label: AppStrings.of(context).t('Изменить фото профиля', 'Change profile photo'),
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
         width: 86,
         height: 94,
         child: Stack(
@@ -284,32 +296,18 @@ class _XpAvatarRing extends StatelessWidget {
                   );
                 },
                 child: Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isDark ? c.surfaceElevated : c.bg,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: avatarStyle.accent.withValues(alpha: 0.55),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: avatarStyle.emblem != null
-                        ? Icon(
-                            avatarStyle.emblem,
-                            size: 28,
-                            color: avatarStyle.accent,
-                          )
-                        : Text(
-                            initials,
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              color: c.textPrimary,
-                            ),
-                          ),
+                  child: UserAvatar(
+                    uid: uid,
+                    displayName: userName,
+                    avatarIndex: avatarIndex,
+                    avatarB64: avatarB64,
+                    avatarMime: avatarMime,
+                    avatarUpdatedAt: avatarUpdatedAt,
+                    showPresetEmblem: true,
+                    useTwoCharInitials: true,
+                    borderWidth: 1.5,
+                    frameId: frameId,
+                    size: 64,
                   ),
                 ),
               ),
@@ -346,6 +344,7 @@ class _XpAvatarRing extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -422,9 +421,12 @@ class _ProPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return Semantics(
+      button: true,
+      label: isPro ? 'FitStreak Pro' : s.t('Базовый план', 'Free plan'),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
           gradient: isPro
@@ -459,6 +461,52 @@ class _ProPill extends StatelessWidget {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _CosmeticBadgePill extends StatelessWidget {
+  final CosmeticItem badge;
+  final AppStrings s;
+
+  const _CosmeticBadgePill({required this.badge, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = badge.gradientColors.first;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: badge.gradientColors),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.25),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(badge.icon, size: 12, color: const Color(0xFF1F1600)),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              badge.shortLabel(s),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF1F1600),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -472,27 +520,32 @@ class _LeaguePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkTheme;
+    final divColor = division.displayColor(isDark: isDark);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: division.color.withValues(alpha: isDark ? 0.14 : 0.12),
+        color: divColor.withValues(alpha: isDark ? 0.14 : 0.12),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: division.color.withValues(alpha: isDark ? 0.35 : 0.45),
+          color: divColor.withValues(alpha: isDark ? 0.35 : 0.45),
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.shield_rounded, size: 12, color: division.color),
+          Icon(Icons.shield_rounded, size: 12, color: divColor),
           const SizedBox(width: 4),
-          Text(
-            division.localizedTitle(s),
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: isDark ? division.color : Color.lerp(division.color, Colors.black, 0.35),
+          Flexible(
+            child: Text(
+              division.localizedTitle(s),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: divColor,
+              ),
             ),
           ),
         ],

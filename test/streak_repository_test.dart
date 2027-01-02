@@ -6,11 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
+import 'package:fitstreak/services/pro_cache_service.dart';
 import 'package:fitstreak/services/storage_service.dart';
 import 'package:fitstreak/services/streak_repository.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 
 class MockStreakRepository extends Mock implements StreakRepository {}
 
@@ -24,10 +28,14 @@ void main() {
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('fitstreak_repo_test_');
       Hive.init(tempDir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
       repo = StreakRepository();
     });
 
     tearDown(() async {
+      StorageService.resetInstanceForTesting();
       await Hive.close();
       if (tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);
@@ -123,6 +131,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            storeConfigProvider.overrideWithValue(
+              const StoreConfig(channel: 'google_play', billingEnabled: true),
+            ),
+            preloadedProStatusProvider.overrideWithValue(true),
             streakRepositoryProvider.overrideWithValue(mockRepo),
           ],
           child: MaterialApp(

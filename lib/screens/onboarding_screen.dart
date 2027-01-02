@@ -1,7 +1,9 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config/legal_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/user_profile.dart';
 import '../services/analytics_service.dart';
@@ -18,11 +20,13 @@ class OnboardingScreen extends StatefulWidget {
     required bool startIntroWorkout,
   })
   onCompleted;
+  final Future<bool> Function(Uri url)? onOpenUrl;
 
   const OnboardingScreen({
     super.key,
     required this.primaryColor,
     required this.onCompleted,
+    this.onOpenUrl,
   });
 
   @override
@@ -34,6 +38,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final PageController _pageController = PageController();
   int _step = 0;
+  bool _submitting = false;
 
   String _goal = 'habit';
   String _level = 'zero';
@@ -97,12 +102,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _prevStep() {
+    if (_submitting) return;
     if (_step > 0) {
       setState(() => _step--);
       _pageController.animateToPage(
         _step,
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Future<void> _openLegalUrl(Uri url) async {
+    final s = AppStrings.of(context);
+    try {
+      final launcher = widget.onOpenUrl;
+      final ok = launcher != null
+          ? await launcher(url)
+          : await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              s.t('Не удалось открыть ссылку', 'Could not open link'),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('Не удалось открыть ссылку', 'Could not open link'),
+          ),
+        ),
       );
     }
   }
@@ -118,6 +152,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _finish({required bool startIntroWorkout}) {
+    if (_submitting) return;
+    setState(() => _submitting = true);
     final profile = _currentProfile;
     AnalyticsService.logOnboardingCompleted(
       goal: profile.goal,
@@ -143,8 +179,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final c = context.appColors;
     final progress = (_step + 1) / _totalSteps;
 
-    return Scaffold(
-      backgroundColor: c.bg,
+    return PopScope(
+      canPop: _step == 0 && !_submitting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_step > 0 && !_submitting) {
+          _prevStep();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: c.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -217,13 +261,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     )
                   else ...[
                     Tactile3DButton(
-                      onPressed: () => _finish(startIntroWorkout: false),
+                      onPressed: _submitting
+                          ? null
+                          : () => _finish(startIntroWorkout: false),
                       color: c.primary,
                       label: s.t('Начать мой план', 'Start My Plan'),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: () => _finish(startIntroWorkout: true),
+                      onPressed: _submitting
+                          ? null
+                          : () => _finish(startIntroWorkout: true),
                       child: Text(
                         s.t(
                           'Начать сразу с 2-минутной разминки',
@@ -242,6 +290,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -804,6 +853,71 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             textAlign: TextAlign.center,
             style: TextStyle(color: c.textMuted, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          Center(
+            child: Text(
+              s.t(
+                'Продолжая, вы принимаете условия (12+):',
+                'By continuing, you agree to our terms (12+):',
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.textMuted, fontSize: 11.5),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 2,
+              children: [
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(48, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _openLegalUrl(
+                    LegalConfig.privacyPolicyUrlForLocale(
+                      Localizations.maybeLocaleOf(context),
+                    ),
+                  ),
+                  child: Text(
+                    s.t('Политика конфиденциальности', 'Privacy Policy'),
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 11.5,
+                      decoration: TextDecoration.underline,
+                      decorationColor: c.textSecondary,
+                    ),
+                  ),
+                ),
+                Text('·', style: TextStyle(color: c.textMuted)),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(48, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _openLegalUrl(
+                    LegalConfig.termsOfUseUrlForLocale(
+                      Localizations.maybeLocaleOf(context),
+                    ),
+                  ),
+                  child: Text(
+                    s.t('Условия использования', 'Terms of Use'),
+                    style: TextStyle(
+                      color: c.textSecondary,
+                      fontSize: 11.5,
+                      decoration: TextDecoration.underline,
+                      decorationColor: c.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Exclude encrypted Hive boxes and Keystore-backed secure storage prefs from cloud backups and device transfers -->
+    <cloud-backup>
+        <exclude domain="file" path="fitstreak_secure.hive" />
+        <exclude domain="file" path="fitstreak_secure.lock" />
+        <exclude domain="file" path="fitstreak_box.hive" />
+        <exclude domain="file" path="fitstreak_box.lock" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="sharedpref" path="fitstreak_secure_keys.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="fitstreak_secure.hive" />
+        <exclude domain="file" path="fitstreak_secure.lock" />
+        <exclude domain="file" path="fitstreak_box.hive" />
+        <exclude domain="file" path="fitstreak_box.lock" />
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="sharedpref" path="fitstreak_secure_keys.xml" />
+    </device-transfer>
+</data-extraction-rules>

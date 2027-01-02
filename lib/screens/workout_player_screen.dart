@@ -10,11 +10,14 @@ import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../logic/mascot_phrases.dart';
 import '../models/course.dart';
+import '../models/course_chest.dart';
 import '../models/exercise.dart';
 import '../models/workout_lesson.dart';
 import '../providers/streak_provider.dart';
 import '../services/analytics_service.dart';
+import '../services/paywall_navigator.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../services/workout_music_service.dart';
@@ -23,8 +26,9 @@ import '../theme/app_theme.dart';
 import '../widgets/muscle_map_widget.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/exercise_visual.dart';
+import '../widgets/victory_ritual_overlay.dart';
 import '../widgets/victory_story_card.dart';
-import 'paywall_screen.dart';
+import '../widgets/workout_encouragement_overlay.dart';
 
 class _PlayerStep {
   String exerciseId;
@@ -76,6 +80,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   bool _isPaused = false;
   bool _isCompleted = false;
   bool _finishing = false;
+  bool _exitingSummary = false;
   bool _isMuted = false;
   int _prepareLeft = 5;
 
@@ -88,12 +93,26 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   int _earnedXp = 0;
   bool _leveledUp = false;
+  bool _ritualDone = false;
+  int _previousStreak = 0;
+  bool _boostApplied = false;
+  int _ritualCompletedQuests = 0;
+  int _ritualReadyChests = 0;
+  int? _unlockedCourseChestCrystals;
   bool _skippedAnyStep = false;
   int _skippedWorkSteps = 0;
+
+  Timer? _encouragementTimer;
+  String? _encouragementPhrase;
+  String _encouragementPose = 'bear_ready';
+  bool _encouragementIsFinal = false;
+  bool _shownHalfwayEncouragement = false;
+  bool _shownFinalEncouragement = false;
 
   @override
   void initState() {
     super.initState();
+    unawaited(preloadSounds());
     _ringController = AnimationController(vsync: this, value: 1.0);
     _prepareLeft = widget.prepareSeconds;
     _isPreparing = _prepareLeft > 0;
@@ -189,6 +208,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _encouragementTimer?.cancel();
     _ringController.dispose();
     VoiceService.instance.stop();
     WorkoutMusicService.instance.stop();
@@ -466,6 +486,50 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
     WorkoutMusicService.instance.setRestPhase(_queue[_idx].isRest);
     _signalTransition();
     _speakCurrentStep();
+    if (!_queue[_idx].isRest) {
+      _maybeTriggerEncouragement(_queue[_idx].stepNumber);
+    }
+  }
+
+  void _maybeTriggerEncouragement(int stepNumber) {
+    final milestone = workoutEncouragementForStep(
+      stepNumber: stepNumber,
+      totalWorkSteps: _totalWorkSteps,
+    );
+    if (milestone == null) return;
+    if (milestone == WorkoutEncouragementMilestone.halfway &&
+        _shownHalfwayEncouragement) {
+      return;
+    }
+    if (milestone == WorkoutEncouragementMilestone.finalExercise &&
+        _shownFinalEncouragement) {
+      return;
+    }
+
+    final isFinal = milestone == WorkoutEncouragementMilestone.finalExercise;
+    if (isFinal) {
+      _shownFinalEncouragement = true;
+    } else {
+      _shownHalfwayEncouragement = true;
+    }
+    final s = AppStrings.of(context);
+    final pool = mascotPhrasesFor(
+      isFinal
+          ? MascotPhraseContext.workoutFinal
+          : MascotPhraseContext.workoutHalfway,
+      s,
+    );
+    final phrase = pool[widget.lesson.id.hashCode.abs() % pool.length];
+    _encouragementTimer?.cancel();
+    setState(() {
+      _encouragementPhrase = phrase;
+      _encouragementPose = isFinal ? 'bear_victory' : 'bear_ready';
+      _encouragementIsFinal = isFinal;
+    });
+    _encouragementTimer = Timer(const Duration(milliseconds: 3000), () {
+      if (!mounted) return;
+      setState(() => _encouragementPhrase = null);
+    });
   }
 
   void _togglePause() {
@@ -681,6 +745,9 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         .toSet()
         .toList();
     final notifier = ref.read(streakProvider.notifier);
+    final beforeState = ref.read(streakProvider);
+    final beforeCompletedQuests =
+        beforeState.dailyQuests.where((q) => q.isCompleted).length;
     final result = await notifier.finishWorkout(
       seconds,
       AppStrings.of(context)
@@ -703,15 +770,39 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       skippedAny: _skippedAnyStep,
     );
 
+    final afterState = ref.read(streakProvider);
+    final afterCompletedQuests =
+        afterState.dailyQuests.where((q) => q.isCompleted).length;
+    final completedQuestsDelta =
+        (afterCompletedQuests - beforeCompletedQuests).clamp(0, 10);
+    final readyChestsCount = afterState.dailyQuests
+        .where((q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null)
+        .length;
+    int? unlockedCourseChestCrystals;
+    if (isValidLessonCompletion && course != null) {
+      for (final chest in chestsForCourse(course)) {
+        if (chest.lessonId == widget.lesson.id &&
+            !afterState.claimedCourseChestIds.contains(chest.id)) {
+          unlockedCourseChestCrystals = chest.rewardCrystals;
+          break;
+        }
+      }
+    }
+
     final clampedSeconds = seconds.clamp(0, StreakNotifier.maxWorkoutSeconds);
     final baseXp = 10 + (clampedSeconds ~/ 60) * 10;
     if (!mounted) return;
     setState(() {
       _isCompleted = true;
+      _ritualDone = false;
+      _previousStreak = beforeState.streakCount;
+      _boostApplied = result.boostApplied;
+      _ritualCompletedQuests = completedQuestsDelta;
+      _ritualReadyChests = readyChestsCount;
+      _unlockedCourseChestCrystals = unlockedCourseChestCrystals;
       _earnedXp = result.boostApplied ? baseXp * 2 : baseXp;
       _leveledUp = result.leveledUp;
     });
-    await _openPendingChests();
   }
 
   Future<void> _openPendingChests() async {
@@ -723,11 +814,11 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
         )
         .toList();
     for (final quest in pending) {
-      if (!mounted) break;
+      if (!mounted || _exitingSummary) break;
       final chestResult = await ref
           .read(streakProvider.notifier)
           .openChest(quest);
-      if (chestResult.gems == 0 || !mounted) continue;
+      if (chestResult.gems == 0 || !mounted || _exitingSummary) continue;
       if (!_isMuted) playSound('achievement');
       await showChestOpeningDialog(
         context,
@@ -786,6 +877,26 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
   @override
   Widget build(BuildContext context) {
     if (_isCompleted) {
+      if (!_ritualDone) {
+        final state = ref.watch(streakProvider);
+        return VictoryRitualOverlay(
+          previousStreak: _previousStreak,
+          streakCount: state.streakCount,
+          isWeeklyStreak: state.isWeeklyStreak,
+          earnedXp: _earnedXp,
+          boostApplied: _boostApplied,
+          completedQuestsCount: _ritualCompletedQuests,
+          readyChestsCount: _ritualReadyChests,
+          unlockedCourseChestCrystals: _unlockedCourseChestCrystals,
+          leveledUp: _leveledUp,
+          currentLevel: ref.read(streakProvider.notifier).level,
+          onCompleted: () {
+            if (!mounted) return;
+            setState(() => _ritualDone = true);
+            unawaited(_openPendingChests());
+          },
+        );
+      }
       return _buildSummaryScreen();
     }
 
@@ -903,6 +1014,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                           children: [
                             _GlassCircleIconButton(
                               icon: Icons.close_rounded,
+                              semanticsLabel: s.t('Закрыть тренировку', 'Close workout'),
                               onTap: () async {
                                 if (await _confirmExit() && context.mounted) {
                                   Navigator.pop(context, false);
@@ -945,6 +1057,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                                   : (musicOn
                                         ? Icons.volume_up_rounded
                                         : Icons.record_voice_over_rounded),
+                              semanticsLabel: s.t('Настройки звука', 'Audio settings'),
                               iconColor: _isMuted
                                   ? c.textMuted
                                   : c.textPrimary,
@@ -1172,6 +1285,23 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
                 },
               ),
             ),
+            // Неблокирующее мини-подбадривание от Маскота-компаньона (50% / финал).
+            Positioned(
+              top: 66,
+              left: 16,
+              right: 16,
+              child: SafeArea(
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: WorkoutEncouragementOverlay(
+                    phrase: _encouragementPhrase,
+                    pose: _encouragementPose,
+                    isFinal: _encouragementIsFinal,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -1180,7 +1310,7 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
 
   Widget _buildSummaryScreen() {
     final state = ref.watch(streakProvider);
-    final isPro = ref.watch(subscriptionProvider).isPro;
+    final isPro = ref.watch(hasProAccessProvider);
     final s = AppStrings.of(context);
     final course = widget.catalog.courses
         .where((cr) => cr.lessons.any((l) => l.id == widget.lesson.id))
@@ -1222,24 +1352,28 @@ class _WorkoutPlayerScreenState extends ConsumerState<WorkoutPlayerScreen>
       proUpsellRemainingDays: isProDay1Upsell ? remainingProDays : null,
       onOpenProUpsell: isProDay1Upsell
           ? () {
-              Navigator.push(
+              PaywallNavigator.open(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => PaywallScreen(
-                    primaryColor: AppColors.primary,
-                    trigger: PaywallTrigger.postProDay1,
-                    courseTitle: course.title,
-                  ),
-                ),
+                ref,
+                trigger: PaywallTrigger.postProDay1,
+                courseTitle: course.title,
               );
             }
           : null,
-      onDone: (_, _) => Navigator.pop(context, true),
+      onDone: (_, _) {
+        _exitingSummary = true;
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) {
+          Navigator.of(context).popUntil((r) => r == route);
+        }
+        Navigator.pop(context, true);
+      },
     );
   }
 }
 class _GlassCircleIconButton extends StatelessWidget {
   final IconData icon;
+  final String? semanticsLabel;
   final Color? iconColor;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -1248,6 +1382,7 @@ class _GlassCircleIconButton extends StatelessWidget {
 
   const _GlassCircleIconButton({
     required this.icon,
+    this.semanticsLabel,
     required this.onTap,
     this.iconColor,
     this.onLongPress,
@@ -1259,39 +1394,50 @@ class _GlassCircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final isDark = context.isDarkTheme;
-    return Material(
-      color: isDark ? const Color(0xFF1A1E29) : c.surface,
-      shape: CircleBorder(
-        side: BorderSide(
-          color: isDark ? Colors.white.withValues(alpha: 0.10) : c.border,
-          width: 1,
-        ),
-      ),
+    return Semantics(
+      button: true,
+      label: semanticsLabel,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
         customBorder: const CircleBorder(),
         child: SizedBox(
-          width: 42,
-          height: 42,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(icon, size: 20, color: iconColor ?? c.textPrimary),
-              if (showActiveDot)
-                Positioned(
-                  right: 9,
-                  top: 9,
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: dotColor ?? c.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1A1E29) : c.surface,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : c.border,
+                  width: 1,
                 ),
-            ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(icon, size: 20, color: iconColor ?? c.textPrimary),
+                  if (showActiveDot)
+                    Positioned(
+                      right: 9,
+                      top: 9,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: dotColor ?? c.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1314,8 +1460,10 @@ class _SegmentedRoundBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final segments = total.clamp(1, 16);
+    final segments = total.clamp(1, 20);
+    final gap = segments > 12 ? 3.0 : 5.0;
     return Row(
+      key: const Key('segmented_round_bar'),
       children: [
         for (var i = 0; i < segments; i++) ...[
           Expanded(
@@ -1337,7 +1485,7 @@ class _SegmentedRoundBar extends StatelessWidget {
               ),
             ),
           ),
-          if (i < segments - 1) const SizedBox(width: 5),
+          if (i < segments - 1) SizedBox(width: gap),
         ],
       ],
     );

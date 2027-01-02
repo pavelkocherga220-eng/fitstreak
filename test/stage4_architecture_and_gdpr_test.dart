@@ -141,7 +141,7 @@ void main() {
 
     test('fallback on failure', () async {
       await LegalConfig.loadAppVersion(loader: () async => throw StateError('x'));
-      expect(LegalConfig.appVersion, '1.0.0');
+      expect(LegalConfig.appVersion, '2.0.0');
     });
   });
 
@@ -162,7 +162,7 @@ void main() {
         ),
       ], Random(1));
       expect(claimed.xp, 50);
-      expect(claimed.gems, inInclusiveRange(10, 20));
+      expect(claimed.gems, inInclusiveRange(5, 8));
       final now = DateTime(2026, 12, 16, 10);
       final res = evaluateDailyQuests(
         quests: [DailyQuest(id: 'double', title: 'd', xpReward: 150)],

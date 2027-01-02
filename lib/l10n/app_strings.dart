@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/workout_type.dart';
 import '../services/storage_service.dart';
 
 /// Провайдер выбранной локали (null = автоопределение системного языка).
@@ -24,7 +25,7 @@ class LocaleNotifier extends Notifier<Locale?> {
 
   Future<void> _load() async {
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       if (_disposed || _userOverrode) return;
       final code = box.get(_localeKey) as String?;
       if (code == 'ru' || code == 'en') {
@@ -43,7 +44,7 @@ class LocaleNotifier extends Notifier<Locale?> {
       return;
     }
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       if (state == null) {
         await box.delete(_localeKey);
       } else {
@@ -96,8 +97,14 @@ class AppStrings {
   String get shopTitle => isEn ? 'Shop' : 'Магазин';
   String get proActive =>
       isEn ? 'FitStreak Pro active' : 'FitStreak Pro активен';
-  String get proOffer =>
-      isEn ? 'FitStreak Pro (7 days free)' : 'FitStreak Pro (7 дней бесплатно)';
+  String proOfferFor(int trialDays) {
+    if (trialDays > 0) {
+      return isEn ? '$trialDays-day free trial' : '$trialDays дней бесплатно';
+    }
+    return isEn ? 'Unlock all courses & perks' : 'Все курсы и преимущества';
+  }
+
+  String get proOffer => proOfferFor(7);
   String get privacyPolicy =>
       isEn ? 'Privacy Policy' : 'Политика конфиденциальности';
   String get termsOfUse => isEn ? 'Terms of Use' : 'Условия использования';
@@ -172,17 +179,7 @@ class AppStrings {
   }
 
   String workoutType(String raw) {
-    if (!isEn) return raw;
-    switch (raw) {
-      case 'Силовая':
-        return 'Strength';
-      case 'Кардио':
-        return 'Cardio';
-      case 'Йога':
-        return 'Yoga';
-      case 'Растяжка':
-        return 'Stretch';
-      default:
-        return raw;
-    }
+    final known = WorkoutType.tryFromKey(raw);
+    if (known != null) return known.localizedName(isEn);
+    return raw;
   }}

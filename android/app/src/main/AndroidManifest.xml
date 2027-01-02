@@ -9,18 +9,46 @@
         android:label="FitStreak"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
-        <!-- 1. Кастомный виджет рабочего стола -->
+        <!-- 1. Нативные Живые виджеты рабочего стола (2x2 и 4x2) -->
         <receiver
             android:name=".FitStreakWidget"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_compact_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/fitstreak_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".FitStreakWideWidget"
+            android:exported="true"
+            android:label="@string/widget_wide_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fitstreak_wide_widget_info" />
+        </receiver>
+
+        <!-- Тройной контур автообновления виджетов (без SCHEDULE_EXACT_ALARM) -->
+        <receiver
+            android:name=".WidgetRefreshReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.fitstreak.app.ACTION_REFRESH_WIDGETS" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <!-- 2. Провайдер файлов для виджета и шаринга -->
@@ -48,10 +76,6 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
         </activity>
 
         <!-- 4. Ресиверы для локальных уведомлений (flutter_local_notifications) -->
@@ -74,13 +98,10 @@
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
 
-        <!-- Служебные метаданные Flutter и Google AdMob (задаётся через -PADMOB_APP_ID в build.gradle.kts) -->
+        <!-- Служебные метаданные Flutter (AdMob подключается только в googlePlay-флаворе) -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="${admobAppId}" />
     </application>
 
     <!-- Разрешения видимости для TTS и внешних ссылок -->

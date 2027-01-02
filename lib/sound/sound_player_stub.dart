@@ -11,6 +11,7 @@ const Map<String, String> _soundAssets = {
 // Отдельные плееры для каждого звука, чтобы эффекты не прерывали друг друга.
 final Map<String, AudioPlayer> _players = {};
 final Set<String> _loaded = {};
+final Map<String, Future<void>> _loading = {};
 
 Future<AudioPlayer?> _getReadyPlayer(String type) async {
   final asset = _soundAssets[type];
@@ -24,8 +25,15 @@ Future<AudioPlayer?> _getReadyPlayer(String type) async {
     ),
   );
   if (!_loaded.contains(type)) {
-    await player.setAsset(asset);
-    _loaded.add(type);
+    final loadFuture = _loading.putIfAbsent(type, () async {
+      try {
+        await player.setAsset(asset);
+        _loaded.add(type);
+      } finally {
+        _loading.remove(type);
+      }
+    });
+    await loadFuture;
   }
   return player;
 }
@@ -49,6 +57,6 @@ void playSound(String type) async {
     await player.play();
   } catch (e) {
     _loaded.remove(type);
-    debugPrint('🔴 Ошибка just_audio ($type): $e');
+    debugPrint('Ошибка just_audio ($type): $e');
   }
 }

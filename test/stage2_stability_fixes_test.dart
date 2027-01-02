@@ -151,9 +151,9 @@ void main() {
     test('init returns promptly and preserves safe defaults', () async {
       await RemoteConfigService.init();
       final rc = RemoteConfigService.current;
-      expect(rc.freezePrice, 100);
+      expect(rc.freezePrice, 250);
       expect(rc.xpBoostPrice, 150);
-      expect(rc.streakRepairCost, 200);
+      expect(rc.streakRepairCost, 500);
       expect(rc.rewardedAdsEnabled, isTrue);
       expect(rc.paywallHeadline, 'FitStreak Pro');
     });

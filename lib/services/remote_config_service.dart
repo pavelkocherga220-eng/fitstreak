@@ -20,9 +20,9 @@ class RemoteConfigValues {
   final bool winBackEnabled;
 
   const RemoteConfigValues({
-    this.freezePrice = 100,
+    this.freezePrice = 250,
     this.xpBoostPrice = 150,
-    this.streakRepairCost = 200,
+    this.streakRepairCost = 500,
     this.rewardedAdsEnabled = true,
     this.paywallHeadline = 'FitStreak Pro',
     this.paywallSubtitle = '',
@@ -33,9 +33,9 @@ class RemoteConfigValues {
   });
 
   static const Map<String, Object> defaultsMap = {
-    'freeze_price': 100,
+    'freeze_price': 250,
     'xp_boost_price': 150,
-    'streak_repair_cost': 200,
+    'streak_repair_cost': 500,
     'rewarded_ads_enabled': true,
     'paywall_headline': 'FitStreak Pro',
     'paywall_subtitle': '',

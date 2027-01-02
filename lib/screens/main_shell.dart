@@ -1,22 +1,27 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
-import '../models/app_theme.dart';
+import '../logic/league_engine.dart' as league_engine;
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/error_reporter.dart';
+import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
+import '../services/review_service.dart';
 import '../theme/app_theme.dart';
 import 'goals_screen.dart';
 import 'home_screen.dart';
@@ -27,18 +32,10 @@ import 'workout_player_screen.dart';
 
 /// Главная оболочка приложения с 5 вкладками: Путь, Таймер, Цели, Лига, Профиль.
 class MainShell extends ConsumerStatefulWidget {
-  final AppThemeData currentTheme;
-  final List<AppThemeData> themes;
-  final int selectedThemeIndex;
-  final ValueChanged<int> onThemeChanged;
   final bool autoStartIntroWorkout;
 
   const MainShell({
     super.key,
-    required this.currentTheme,
-    required this.themes,
-    required this.selectedThemeIndex,
-    required this.onThemeChanged,
     this.autoStartIntroWorkout = false,
   });
 
@@ -49,6 +46,8 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   int _tabIndex = 0;
+  final Set<int> _mountedTabs = {0};
+  final ValueNotifier<int> _pauseWorkoutSignal = ValueNotifier<int>(0);
   StreamSubscription<String>? _deepLinkSub;
   StreamSubscription<Uri?>? _homeWidgetSub;
 
@@ -69,15 +68,11 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
-  static bool _isSameDay(DateTime? a, DateTime? b) {
-    if (a == null || b == null) return false;
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
   Future<void> _onAppStart() async {
     await ref.read(streakProvider.notifier).ready;
     if (!mounted) return;
     await _rescheduleReminders();
+    unawaited(_syncHomeWidget(force: true));
     _showAutoClaimed();
   }
 
@@ -85,7 +80,24 @@ class _MainShellState extends ConsumerState<MainShell>
     await ref.read(streakProvider.notifier).reloadState();
     if (!mounted) return;
     await _rescheduleReminders();
+    unawaited(_syncHomeWidget(force: true));
     _showAutoClaimed();
+  }
+
+  String _currentLocaleCode() {
+    final code = ref.read(localeProvider)?.languageCode ??
+        PlatformDispatcher.instance.locale.languageCode;
+    return code == 'en' ? 'en' : 'ru';
+  }
+
+  Future<void> _syncHomeWidget({bool force = false}) async {
+    if (!mounted || kIsWeb) return;
+    await ref.read(homeWidgetSyncServiceProvider).sync(
+          ref.read(streakProvider),
+          localeCode: _currentLocaleCode(),
+          accentThemeId: ref.read(effectiveAccentThemeIdProvider),
+          force: force,
+        );
   }
 
   void _showAutoClaimed() {
@@ -108,18 +120,25 @@ class _MainShellState extends ConsumerState<MainShell>
   Future<void> _rescheduleReminders() async {
     if (!mounted || kIsWeb) return;
     final state = ref.read(streakProvider);
-    final doneToday = _isSameDay(state.lastCompletionDate, DateTime.now());
+    final accentThemeId = ref.read(effectiveAccentThemeIdProvider);
+    final cachedRoom = ref.read(lastLeagueRoomProvider);
+    final seasonWeek = state.seasonWeek.isNotEmpty
+        ? state.seasonWeek
+        : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+    final useCached = cachedRoom != null &&
+        cachedRoom.division == state.leagueDivision &&
+        cachedRoom.seasonWeek == seasonWeek;
     final isEn =
         (ref.read(localeProvider)?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) ==
         'en';
     try {
-      await scheduleReminders(
-        state.reminderTimes,
-        skipToday: doneToday,
+      await scheduleRemindersForState(
+        state,
         isEn: isEn,
-        streakCount: state.streakCount,
-        enableEveningRescue: state.streakRescueNotificationsEnabled,
+        accentThemeId: accentThemeId,
+        leagueRealMembers: useCached ? cachedRoom.members : const [],
+        currentUserUid: useCached ? cachedRoom.userUid : null,
       );
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');
@@ -162,6 +181,7 @@ class _MainShellState extends ConsumerState<MainShell>
     WidgetsBinding.instance.removeObserver(this);
     _deepLinkSub?.cancel();
     _homeWidgetSub?.cancel();
+    _pauseWorkoutSignal.dispose();
     super.dispose();
   }
 
@@ -169,8 +189,10 @@ class _MainShellState extends ConsumerState<MainShell>
     if (!mounted) return;
     unawaited(AnalyticsService.logHomeWidgetOpened());
     final host = uri?.host.toLowerCase() ?? '';
-    if (host == 'rescue' || host == 'workout') {
+    if (host == 'rescue') {
       unawaited(_launchIntroLesson());
+    } else if (host == 'workout' || host == 'repair') {
+      _selectTab(0);
     } else {
       _selectTab(0);
     }
@@ -186,6 +208,12 @@ class _MainShellState extends ConsumerState<MainShell>
         break;
       case kPayloadTrialReminder:
         _selectTab(4);
+        break;
+      case kPayloadGoals:
+        _selectTab(2);
+        break;
+      case kPayloadLeague:
+        _selectTab(3);
         break;
       case kPayloadHomeWidget:
         unawaited(AnalyticsService.logHomeWidgetOpened());
@@ -215,83 +243,16 @@ class _MainShellState extends ConsumerState<MainShell>
       );
       if (completed == true && mounted) {
         await maybeShowPostFirstWorkoutPaywall(context, ref);
+        if (mounted) {
+          await ReviewService.maybeShowPendingSoftReview(
+            context,
+            storeConfig: ref.read(storeConfigProvider),
+          );
+        }
       }
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._launchIntroLesson');
     }
-  }
-
-  void _openThemeSelector() {
-    final s = AppStrings.of(context);
-    final currentMode = ref.read(themeModeProvider);
-    final c = context.appColors;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: c.surface,
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: c.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Text(
-                s.t('Тема оформления', 'Appearance'),
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _ThemeOptionTile(
-                icon: Icons.dark_mode_outlined,
-                title: s.t('Тёмная', 'Dark'),
-                subtitle: s.t(
-                  'Глубокий графит для фокуса',
-                  'Deep graphite for focus',
-                ),
-                selected: currentMode == ThemeMode.dark,
-                onTap: () {
-                  ref
-                      .read(themeModeProvider.notifier)
-                      .setThemeMode(ThemeMode.dark);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-              const SizedBox(height: 10),
-              _ThemeOptionTile(
-                icon: Icons.light_mode_outlined,
-                title: s.t('Светлая', 'Light'),
-                subtitle: s.t(
-                  'Чистая дневная палитра',
-                  'Crisp daylight palette',
-                ),
-                selected: currentMode == ThemeMode.light,
-                onTap: () {
-                  ref
-                      .read(themeModeProvider.notifier)
-                      .setThemeMode(ThemeMode.light);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _exportData() async {
@@ -341,8 +302,14 @@ class _MainShellState extends ConsumerState<MainShell>
 
   void _selectTab(int index) {
     if (_tabIndex == index) return;
+    if (_tabIndex == 1) {
+      _pauseWorkoutSignal.value++;
+    }
     HapticFeedback.selectionClick();
-    setState(() => _tabIndex = index);
+    setState(() {
+      _mountedTabs.add(index);
+      _tabIndex = index;
+    });
   }
 
   @override
@@ -350,39 +317,83 @@ class _MainShellState extends ConsumerState<MainShell>
     final s = AppStrings.of(context);
     final c = context.appColors;
     final isDark = context.isDarkTheme;
-    final state = ref.watch(streakProvider);
-    final hasGoalsBadge = goal_logic.hasPendingGoalsBadge(
-      state,
-      DateTime.now(),
+    final hasGoalsBadge = ref.watch(
+      streakProvider.select(
+        (st) => goal_logic.hasPendingGoalsBadge(st, clock.now()),
+      ),
     );
+    final hasUnreadLeagueSummary = ref.watch(
+      streakProvider.select((st) => st.hasUnreadLeagueSummary),
+    );
+
+    if (!kIsWeb) {
+      ref.listen(
+        streakProvider.select(
+          (st) => (
+            st.streakCount,
+            st.streakFreezes,
+            st.lastCompletionDate,
+            st.lastGapProcessedDate,
+            st.lostStreakCount,
+            st.streakLostAt,
+            st.totalWorkoutsCompleted,
+            st.weeklyXp,
+            st.selectedWorkoutType,
+            st.goalConfig.streakMode,
+            st.goalConfig.weeklyWorkoutsTarget,
+            st.sessions.length,
+            st.equippedAccentThemeId,
+            st.equippedMascotLookId,
+            st.questDate,
+            st.dailyQuests.length,
+            st.dailyQuests.where((q) => q.isCompleted).length,
+          ),
+        ),
+        (_, _) => unawaited(_syncHomeWidget()),
+      );
+      ref.listen(
+        effectiveAccentThemeIdProvider,
+        (_, _) => unawaited(_syncHomeWidget()),
+      );
+      ref.listen(
+        localeProvider,
+        (_, _) => unawaited(_syncHomeWidget(force: true)),
+      );
+    }
 
     return Scaffold(
       body: IndexedStack(
         index: _tabIndex,
         children: [
-          PathScreen(
-            primaryColor: AppColors.primary,
-            secondaryColor: AppColors.success,
-            onOpenGoals: () => _selectTab(2),
-          ),
-          StreakHomeScreen(
-            currentTheme: widget.currentTheme,
-            themes: widget.themes,
-            selectedThemeIndex: widget.selectedThemeIndex,
-            onThemeChanged: widget.onThemeChanged,
-          ),
-          const GoalsScreen(showBackButton: false),
-          const LeagueScreen(
-            primaryColor: AppColors.primary,
-            secondaryColor: AppColors.success,
-          ),
-          ProfileScreen(
-            primaryColor: AppColors.primary,
-            secondaryColor: AppColors.success,
-            onExport: _exportData,
-            onImport: _importData,
-            onTheme: _openThemeSelector,
-          ),
+          _mountedTabs.contains(0)
+              ? PathScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                  onOpenGoals: () => _selectTab(2),
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_0')),
+          _mountedTabs.contains(1)
+              ? StreakHomeScreen(
+                  pauseSignal: _pauseWorkoutSignal,
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_1')),
+          _mountedTabs.contains(2)
+              ? const GoalsScreen(showBackButton: false)
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_2')),
+          _mountedTabs.contains(3)
+              ? const LeagueScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_3')),
+          _mountedTabs.contains(4)
+              ? ProfileScreen(
+                  primaryColor: AppColors.primary,
+                  secondaryColor: AppColors.success,
+                  onExport: _exportData,
+                  onImport: _importData,
+                )
+              : const SizedBox.shrink(key: ValueKey('lazy_tab_4')),
         ],
       ),
       bottomNavigationBar: Container(
@@ -432,6 +443,7 @@ class _MainShellState extends ConsumerState<MainShell>
                   activeIcon: Icons.emoji_events_rounded,
                   label: s.tabLeague,
                   selected: _tabIndex == 3,
+                  showBadge: hasUnreadLeagueSummary,
                   onTap: () => _selectTab(3),
                 ),
                 _NavTabItem(
@@ -473,11 +485,15 @@ class _NavTabItem extends StatelessWidget {
     final color = selected ? c.primary : c.textMuted;
 
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        splashColor: c.primary.withValues(alpha: 0.08),
-        highlightColor: Colors.transparent,
-        child: Column(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: c.primary.withValues(alpha: 0.08),
+          highlightColor: Colors.transparent,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -526,60 +542,6 @@ class _NavTabItem extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _ThemeOptionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ThemeOptionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      borderColor: selected ? c.primary : c.border,
-      backgroundColor: c.surfaceElevated,
-      child: Row(
-        children: [
-          Icon(icon, color: selected ? c.primary : c.textSecondary, size: 22),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: c.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 12, color: c.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          if (selected)
-            Icon(Icons.check_circle_rounded, color: c.primary, size: 22),
-        ],
       ),
     );
   }

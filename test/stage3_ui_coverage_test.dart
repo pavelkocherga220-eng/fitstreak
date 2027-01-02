@@ -6,22 +6,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
-import 'package:fitstreak/models/app_theme.dart';
 import 'package:fitstreak/models/course.dart';
 import 'package:fitstreak/models/daily_quest.dart';
 import 'package:fitstreak/models/goal_config.dart';
 import 'package:fitstreak/models/streak_state.dart';
-import 'package:fitstreak/models/workout_session.dart';
 import 'package:fitstreak/providers/course_provider.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/providers/theme_provider.dart';
+import 'package:fitstreak/screens/goals_screen.dart';
 import 'package:fitstreak/screens/main_shell.dart';
 import 'package:fitstreak/screens/profile_screen.dart';
-import 'package:fitstreak/screens/quests_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
+
+import 'helpers/in_memory_secure_key_store.dart';
 import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/chest_opening_dialog.dart';
-import 'package:fitstreak/widgets/workout_heatmap.dart';
 
 class _TestStreakNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -121,14 +120,18 @@ void main() {
   setUpAll(() async {
     hiveDir = await Directory.systemTemp.createTemp('fitstreak_stage3_ui_');
     Hive.init(hiveDir.path);
+    StorageService.setInstanceForTesting(
+      StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+    );
     await StorageService.open();
   });
 
   setUp(() async {
-    await Hive.box<dynamic>(StorageService.boxName).clear();
+    await Hive.box<dynamic>(StorageService.secureBoxName).clear();
   });
 
   tearDownAll(() async {
+    StorageService.resetInstanceForTesting();
     await Hive.close();
     if (await hiveDir.exists()) {
       await hiveDir.delete(recursive: true);
@@ -197,89 +200,17 @@ void main() {
     });
   });
 
-  group('2. WorkoutHeatmap', () {
-    const primary = AppColors.primary;
-    const bg = AppColors.darkSurfaceElevated;
-
-    testWidgets('renders 16-week grid cleanly with empty sessions', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: WorkoutHeatmap(
-              sessions: [],
-              primaryColor: primary,
-              backgroundColor: bg,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.byType(SingleChildScrollView), findsOneWidget);
-      expect(find.byType(Column), findsNWidgets(16));
-
-      final decoratedBoxes = tester
-          .widgetList<Container>(find.byType(Container))
-          .where((c) => c.decoration is BoxDecoration)
-          .toList();
-      expect(decoratedBoxes, isNotEmpty);
-      for (final container in decoratedBoxes) {
-        final box = container.decoration! as BoxDecoration;
-        expect(box.color, bg);
-      }
-    });
-
-    testWidgets('colors single and multiple daily sessions distinctly', (
-      tester,
-    ) async {
-      final now = DateTime.now();
-      // Pick dates 7 and 14 days ago so they are always inside the 16-week grid
-      // regardless of the current day of the week.
-      final oneWeekAgo = now.subtract(const Duration(days: 7));
-      final twoWeeksAgo = now.subtract(const Duration(days: 14));
-      final sessions = [
-        WorkoutSession(date: oneWeekAgo, type: 'Силовая', durationSeconds: 600),
-        WorkoutSession(date: oneWeekAgo, type: 'Кардио', durationSeconds: 300),
-        WorkoutSession(date: twoWeeksAgo, type: 'Йога', durationSeconds: 450),
-      ];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WorkoutHeatmap(
-              sessions: sessions,
-              primaryColor: primary,
-              backgroundColor: bg,
-            ),
-          ),
-        ),
-      );
-
-      final colors = tester
-          .widgetList<Container>(find.byType(Container))
-          .map((c) => c.decoration)
-          .whereType<BoxDecoration>()
-          .map((d) => d.color)
-          .toList();
-
-      expect(colors, contains(primary));
-      expect(colors, contains(primary.withValues(alpha: 0.5)));
-      expect(colors, contains(bg));
-    });
-  });
-
-  group('3. QuestsScreen', () {
+  group('3. GoalsScreen (consolidated daily quests hub)', () {
     final quests = [
       DailyQuest(
-        id: 'lesson',
-        title: 'Пройди 1 урок на Пути',
+        id: 'lesson_1',
+        title: 'Пройди 1 урок на карте пути',
         xpReward: 50,
         isCompleted: false,
         chestRarity: ChestRarity.common,
       ),
       DailyQuest(
-        id: 'duration_10',
+        id: 'min_10',
         title: 'Тренируйся 10 минут сегодня',
         xpReward: 60,
         isCompleted: true,
@@ -299,46 +230,50 @@ void main() {
     testWidgets('renders in-progress and completed quests in RU without overflow', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
-        _wrap(StreakState(dailyQuests: quests), const QuestsScreen()),
+        _wrap(StreakState(dailyQuests: quests), const GoalsScreen()),
       );
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Ежедневные квесты'), findsOneWidget);
-      expect(find.text('Пройди 1 урок на Пути'), findsOneWidget);
-      expect(find.text('В процессе'), findsOneWidget);
-      expect(find.text('Серебряный сундук · +60 XP'), findsOneWidget);
-      expect(find.text('Выполнено'), findsNWidgets(2));
-      expect(find.text('Открыть сундук'), findsOneWidget);
-      expect(find.text('Награда получена'), findsOneWidget);
+      expect(find.text('КВЕСТЫ ДНЯ'), findsOneWidget);
+      expect(find.text('Пройди 1 урок на карте пути'), findsOneWidget);
+      expect(find.text('Открыть'), findsOneWidget);
+      expect(find.text('Недельный челлендж'), findsOneWidget);
     });
 
     testWidgets('renders in-progress and completed quests in EN without overflow', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
         _wrap(
           StreakState(dailyQuests: quests),
-          const QuestsScreen(),
+          const GoalsScreen(),
           locale: const Locale('en'),
         ),
       );
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Daily Quests'), findsOneWidget);
+      expect(find.text('DAILY QUESTS'), findsOneWidget);
       expect(find.text('Complete 1 lesson on the Path'), findsOneWidget);
-      expect(find.text('In progress'), findsOneWidget);
-      expect(find.text('Silver Chest · +60 XP'), findsOneWidget);
-      expect(find.text('Completed'), findsNWidgets(2));
-      expect(find.text('Claim Reward'), findsOneWidget);
-      expect(find.text('Claimed'), findsOneWidget);
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('Weekly Challenge'), findsOneWidget);
     });
 
     testWidgets('renders empty state cleanly', (tester) async {
       await tester.pumpWidget(
-        _wrap(const StreakState(), const QuestsScreen()),
+        _wrap(const StreakState(), const GoalsScreen()),
       );
       await tester.pump();
 
@@ -371,7 +306,6 @@ void main() {
             secondaryColor: AppColors.success,
             onExport: () {},
             onImport: () {},
-            onTheme: () {},
           ),
         ),
       );
@@ -384,10 +318,21 @@ void main() {
       expect(find.text('Рекорд: 12 дн.'), findsOneWidget);
       expect(find.text('14'), findsOneWidget);
       expect(find.text('01:02'), findsOneWidget);
-      expect(find.text('Магазин (45 кристаллов)'), findsOneWidget);
+      expect(find.byKey(const Key('crystal_shop_pill')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('crystal_shop_pill')),
+          matching: find.text('45'),
+        ),
+        findsOneWidget,
+      );
 
       // Scroll down to verify settings and unauthenticated account rows.
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.text('09:30'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
 
       expect(find.text('Тема'), findsOneWidget);
@@ -399,13 +344,25 @@ void main() {
         tester.element(find.byType(ProfileScreen)),
       );
       expect(container.read(themeModeProvider), ThemeMode.dark);
+      await tester.ensureVisible(find.text('Тема'));
+      await tester.pump();
       await tester.tap(find.byType(Switch).first);
       await tester.pump();
       expect(container.read(themeModeProvider), ThemeMode.light);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.text('Войти через Google'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
       expect(find.text('Войти через Google'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Сбросить локальные данные'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       expect(find.text('Сбросить локальные данные'), findsOneWidget);
     });
   });
@@ -421,24 +378,10 @@ void main() {
         streakCount: 7,
         goalConfig: GoalConfig(streakMode: StreakMode.daily),
       );
-      const themes = [
-        AppThemeData(
-          name: 'Default',
-          primary: AppColors.primary,
-          secondary: AppColors.success,
-          background: AppColors.darkBg,
-        ),
-      ];
-
       await tester.pumpWidget(
         _wrap(
           state,
-          MainShell(
-            currentTheme: themes.first,
-            themes: themes,
-            selectedThemeIndex: 0,
-            onThemeChanged: (_) {},
-          ),
+          const MainShell(),
           catalog: catalog,
         ),
       );

@@ -1,31 +1,32 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:home_widget/home_widget.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/achievement.dart';
-import '../models/app_theme.dart';
 import '../models/custom_interval.dart';
+import '../models/exercise.dart';
 import '../models/streak_state.dart';
+import '../models/workout_type.dart';
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
-import '../providers/theme_provider.dart';
+import '../services/error_reporter.dart';
 import '../services/paywall_helper.dart';
+import '../services/paywall_navigator.dart';
+import '../services/review_service.dart';
 import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 import '../sound/sound_player.dart';
 import '../theme/app_theme.dart';
 import '../widgets/active_workout_panel.dart';
+import '../widgets/storage_failure_banner.dart';
 import '../widgets/chest_opening_dialog.dart';
 import '../widgets/tactile_button.dart';
-import '../widgets/widget_ui.dart';
 import 'analytics_screen.dart';
-import 'paywall_screen.dart';
 import 'workout_player_screen.dart';
 import 'workout_summary_screen.dart';
 
@@ -46,19 +47,11 @@ String _pluralRu(int count, String one, String few, String many) {
 }
 
 class StreakHomeScreen extends ConsumerStatefulWidget {
-  final AppThemeData currentTheme;
-  final List<AppThemeData> themes;
-  final int selectedThemeIndex;
-  final ValueChanged<int> onThemeChanged;
-  final bool autoStartIntroWorkout;
+  final ValueNotifier<int>? pauseSignal;
 
   const StreakHomeScreen({
     super.key,
-    required this.currentTheme,
-    required this.themes,
-    required this.selectedThemeIndex,
-    required this.onThemeChanged,
-    this.autoStartIntroWorkout = false,
+    this.pauseSignal,
   });
 
   @override
@@ -67,22 +60,21 @@ class StreakHomeScreen extends ConsumerStatefulWidget {
 
 class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
   bool _isWorkoutActive = false;
+  bool _finishing = false;
   String _workoutMode = 'Классический';
   int _intervalWorkTime = 30;
   int _intervalRestTime = 15;
   int _intervalRounds = 8;
   List<IntervalPhase> _activePhases = const [];
+  int _activeLaps = 1;
+  String? _activeTitle;
+  List<String> _activeExerciseIds = const [];
 
 
   @override
   void initState() {
     super.initState();
     VoiceService.instance.load();
-    if (widget.autoStartIntroWorkout) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _startIntroTwoMinuteWorkout();
-      });
-    }
   }
 
   @override
@@ -95,7 +87,7 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     if (_workoutMode == 'Классический') return const [];
     if (_workoutMode == 'Свои раунды') {
       final st = ref.read(streakProvider);
-      return IntervalPhase.build(st.customCircuit, st.customLaps);
+      return IntervalPhase.build(st.customCircuit, st.customLaps.clamp(1, 20));
     }
     return IntervalPhase.build(
       List.generate(
@@ -110,126 +102,173 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     );
   }
 
-  void _startIntroTwoMinuteWorkout() {
-    final s = AppStrings.of(context);
-    final introCircuit = [
-      CustomInterval(
-        name: s.t('Вращения плечами', 'Shoulder circles'),
-        workSeconds: 25,
-        restSeconds: 5,
-      ),
-      CustomInterval(
-        name: s.t('Шаг на месте с высоким коленом', 'High-knee march'),
-        workSeconds: 30,
-        restSeconds: 5,
-      ),
-      CustomInterval(
-        name: s.t('Полуприседания', 'Half squats'),
-        workSeconds: 30,
-        restSeconds: 5,
-      ),
-      CustomInterval(
-        name: s.t('Махи руками и раскрытие груди', 'Arm swings & chest opener'),
-        workSeconds: 25,
-        restSeconds: 0,
-      ),
-    ];
-    ref.read(streakProvider.notifier).selectWorkoutType('Растяжка');
-    setState(() {
-      _workoutMode = 'Свои раунды';
-      _activePhases = IntervalPhase.build(introCircuit, 1);
-      _isWorkoutActive = true;
-    });
-  }
-
   void _startWorkout() {
+    final s = AppStrings.of(context);
+    final st = ref.read(streakProvider);
+    final phases = _buildPhasesForMode();
+    final int laps;
+    final String title;
+    final List<String> exerciseIds;
+
+    if (_workoutMode == 'Свои раунды') {
+      laps = st.customLaps.clamp(1, 20);
+      title = s.t('Свои раунды', 'Custom circuit');
+      exerciseIds = st.customCircuit
+          .map((e) => e.name.trim())
+          .where((n) => n.isNotEmpty)
+          .toList();
+    } else if (_workoutMode == 'Табата') {
+      laps = _intervalRounds.clamp(1, 20);
+      title = s.t('Табата', 'Tabata');
+      exerciseIds = const [];
+    } else if (_workoutMode == 'Интервалы') {
+      laps = _intervalRounds.clamp(1, 20);
+      title = s.t('Интервалы', 'Intervals');
+      exerciseIds = const [];
+    } else {
+      laps = 1;
+      title = s.workoutType(st.selectedWorkoutType);
+      exerciseIds = const [];
+    }
+
     setState(() {
-      _activePhases = _buildPhasesForMode();
+      _activePhases = phases;
+      _activeLaps = laps;
+      _activeTitle = title;
+      _activeExerciseIds = exerciseIds;
       _isWorkoutActive = true;
     });
   }
 
   Future<void> _onWorkoutFinished(int sessionSeconds) async {
-    final s = AppStrings.of(context);
-    final wasCapped = sessionSeconds > StreakNotifier.maxWorkoutSeconds;
+    if (_finishing) return;
+    _finishing = true;
+    try {
+      final s = AppStrings.of(context);
+      final wasCapped = sessionSeconds > StreakNotifier.maxWorkoutSeconds;
 
-    if (mounted) {
-      setState(() => _isWorkoutActive = false);
-    }
-
-    if (sessionSeconds < 10) {
       if (mounted) {
+        setState(() => _isWorkoutActive = false);
+      }
+
+      if (sessionSeconds < 10) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                s.t(
+                  'Тренировка короче 10 сек не засчитана.',
+                  'Workouts under 10s are not recorded.',
+                ),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      final beforeState = ref.read(streakProvider);
+      final beforeCompletedQuests =
+          beforeState.dailyQuests.where((q) => q.isCompleted).length;
+      final workoutType = beforeState.selectedWorkoutType;
+      final savedTitle = (_activeTitle != null && _activeTitle!.isNotEmpty)
+          ? _activeTitle!
+          : s.workoutType(workoutType);
+      final savedLaps = _activeLaps.clamp(1, 20);
+      final savedExerciseIds = List<String>.from(_activeExerciseIds);
+
+      // Save BEFORE showing VictoryRitualOverlay / VictoryScreenBody (unified with WorkoutPlayerScreen).
+      final result = await ref
+          .read(streakProvider.notifier)
+          .finishWorkout(
+            sessionSeconds,
+            '',
+            type: workoutType,
+            title: savedTitle,
+            laps: savedLaps,
+            exerciseIds: savedExerciseIds,
+          );
+
+      if (!mounted) return;
+      final afterState = ref.read(streakProvider);
+      final savedSession = afterState.sessions.isNotEmpty
+          ? afterState.sessions.last
+          : null;
+      final afterCompletedQuests =
+          afterState.dailyQuests.where((q) => q.isCompleted).length;
+      final completedQuestsDelta =
+          (afterCompletedQuests - beforeCompletedQuests).clamp(0, 10);
+      final readyChestsCount = afterState.dailyQuests
+          .where((q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null)
+          .length;
+
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WorkoutSummaryScreen(
+            workoutType: workoutType,
+            durationSeconds: sessionSeconds,
+            sessionId: savedSession?.id,
+            earnedXp: savedSession?.xpEarned,
+            streakCount: afterState.streakCount,
+            title: savedTitle,
+            laps: savedLaps,
+            leveledUp: result.leveledUp,
+            currentLevel: ref.read(streakProvider.notifier).level,
+            showVictoryRitual: true,
+            previousStreakCount: beforeState.streakCount,
+            boostApplied: result.boostApplied,
+            completedQuestsCount: completedQuestsDelta,
+            readyChestsCount: readyChestsCount,
+          ),
+        ),
+      );
+      if (!mounted) return;
+
+      if (wasCapped) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               s.t(
-                'Тренировка короче 10 сек не засчитана.',
-                'Workouts under 10s are not recorded.',
+                'Время тренировки ограничено 3 часами (таймер работал слишком долго).',
+                'Workout duration capped at 3 hours (timer ran too long).',
               ),
             ),
           ),
         );
       }
-      return;
-    }
 
-    final state = ref.read(streakProvider);
-    final note = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => WorkoutSummaryScreen(
-          workoutType: state.selectedWorkoutType,
-          durationSeconds: sessionSeconds,
-        ),
-      ),
-    );
-    if (!mounted) return;
-
-    final result = await ref
-        .read(streakProvider.notifier)
-        .finishWorkout(
-          sessionSeconds,
-          note ?? '',
-          type: state.selectedWorkoutType,
-        );
-
-    if (!mounted) return;
-
-    if (wasCapped) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            s.t(
-              'Время тренировки ограничено 3 часами (таймер работал слишком долго).',
-              'Workout duration capped at 3 hours (timer ran too long).',
-            ),
+      if (result.boostApplied) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(s.t('Двойной опыт применён!', '2x XP Boost applied!')),
           ),
-        ),
-      );
-    }
+        );
+      }
 
-    if (result.boostApplied) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(s.t('Двойной опыт применён!', '2x XP Boost applied!')),
-        ),
-      );
-    }
+      if (result.leveledUp) {
+        playSound('achievement');
+        await _showLevelUpDialog();
+      }
 
-    if (result.leveledUp) {
-      playSound('achievement');
-      await _showLevelUpDialog();
-    }
+      for (final ach in result.newAchievements) {
+        if (!mounted) break;
+        playSound('achievement');
+        await _showAchievementDialog(ach);
+      }
 
-    for (final ach in result.newAchievements) {
-      if (!mounted) break;
-      playSound('achievement');
-      await _showAchievementDialog(ach);
-    }
-
-    await _openPendingChests();
-    if (mounted) {
-      await maybeShowPostFirstWorkoutPaywall(context, ref);
+      await _openPendingChests();
+      if (mounted) {
+        await maybeShowPostFirstWorkoutPaywall(context, ref);
+        if (mounted) {
+          await ReviewService.maybeShowPendingSoftReview(
+            context,
+            storeConfig: ref.read(storeConfigProvider),
+          );
+        }
+      }
+    } finally {
+      _finishing = false;
     }
   }
 
@@ -391,13 +430,13 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
                       _SliderRow(
                         label: s.t('Раунды', 'Rounds'),
                         valueText: '$_intervalRounds',
-                        value: _intervalRounds.toDouble(),
+                        value: _intervalRounds.clamp(1, 20).toDouble(),
                         min: 1,
                         max: 20,
                         divisions: 19,
                         activeColor: c.primary,
                         onChanged: (v) {
-                          setState(() => _intervalRounds = v.toInt());
+                          setState(() => _intervalRounds = v.round().clamp(1, 20));
                           setModalState(() {});
                         },
                       ),
@@ -435,71 +474,13 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     );
   }
 
-  Widget _buildLoadFailedBanner() {
-    final s = AppStrings.of(context);
-    final c = context.appColors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: AppCard(
-        borderColor: c.danger,
-        backgroundColor: c.danger.withValues(alpha: 0.1),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              s.t(
-                'Не удалось прочитать сохранённые данные',
-                'Failed to read saved data',
-              ),
-              style: TextStyle(
-                color: c.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              s.t(
-                'Скопируйте резервную копию и восстановите её через импорт в профиле.',
-                'Copy your backup and restore it via Import in Profile.',
-              ),
-              style: TextStyle(color: c.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              icon: const Icon(Icons.copy_rounded, size: 18),
-              label: Text(s.t('Скопировать бэкап', 'Copy backup')),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                final json = await ref
-                    .read(streakProvider.notifier)
-                    .readBackupJson();
-                if (json == null) {
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(s.t('Бэкап не найден', 'Backup not found')),
-                    ),
-                  );
-                  return;
-                }
-                await Clipboard.setData(ClipboardData(text: json));
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(s.t('Бэкап скопирован', 'Backup copied')),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildLoadFailedBanner() => const StorageFailureBanner();
 
   Future<void> _launchQuickTwoMinute() async {
     try {
       final catalog = await ref.read(courseCatalogProvider.future);
       if (!mounted) return;
-      await Navigator.push(
+      final completed = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => WorkoutPlayerScreen(
@@ -510,8 +491,21 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
           ),
         ),
       );
-    } catch (e) {
-      debugPrint('launchQuickTwoMinute error: $e');
+      if (completed == true && mounted) {
+        await maybeShowPostFirstWorkoutPaywall(context, ref);
+        if (mounted) {
+          await ReviewService.maybeShowPendingSoftReview(
+            context,
+            storeConfig: ref.read(storeConfigProvider),
+          );
+        }
+      }
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'HomeScreen.launchQuickTwoMinute',
+      );
     }
   }
 
@@ -532,51 +526,6 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
     final c = context.appColors;
     final state = ref.watch(streakProvider);
     final notifier = ref.read(streakProvider.notifier);
-
-    if (!kIsWeb) {
-      void pushHomeWidget(StreakState fullState, bool isDarkTheme) {
-        HomeWidget.renderFlutterWidget(
-              FitStreakWidgetUI(
-                state: fullState,
-                primaryColor: AppColors.primary,
-                isDark: isDarkTheme,
-              ),
-              logicalSize: const Size(800, 400),
-              key: 'widget_image',
-            )
-            .then((_) {
-              HomeWidget.updateWidget(
-                name: 'FitStreakWidget',
-                androidName: 'FitStreakWidget',
-              );
-            })
-            .catchError((e) => debugPrint('Widget error: $e'));
-      }
-
-      ref.listen(
-        streakProvider.select(
-          (st) => (
-            st.userName,
-            st.streakCount,
-            st.crystals,
-            st.avatarIndex,
-            st.selectedWorkoutType,
-            st.goalConfig.streakMode,
-            st.sessions.length,
-          ),
-        ),
-        (_, _) => pushHomeWidget(ref.read(streakProvider), context.isDarkTheme),
-      );
-      ref.listen(
-        localeProvider,
-        (_, _) => pushHomeWidget(ref.read(streakProvider), context.isDarkTheme),
-      );
-      ref.listen(
-        themeModeProvider,
-        (_, nextMode) =>
-            pushHomeWidget(ref.read(streakProvider), nextMode == ThemeMode.dark),
-      );
-    }
 
     final isClassic = _workoutMode == 'Классический';
 
@@ -660,6 +609,10 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
                   workoutMode: _workoutMode,
                   phases: _activePhases,
                   primaryColor: AppColors.primary,
+                  pauseSignal: widget.pauseSignal,
+                  onCancel: () {
+                    if (mounted) setState(() => _isWorkoutActive = false);
+                  },
                   onFinish: _onWorkoutFinished,
                 )
               else ...[
@@ -707,8 +660,8 @@ class _StreakHomeScreenState extends ConsumerState<StreakHomeScreen> {
                                   )
                                 : (_workoutMode == 'Свои раунды'
                                       ? s.t(
-                                          '${_pluralRu(state.customCircuit.length, 'упражнение', 'упражнения', 'упражнений')} · ${_pluralRu(state.customLaps, 'круг', 'круга', 'кругов')}',
-                                          '${state.customCircuit.length} exercises · ${state.customLaps} laps',
+                                          '${_pluralRu(state.customCircuit.length, 'упражнение', 'упражнения', 'упражнений')} · ${_pluralRu(state.customLaps.clamp(1, 20), 'круг', 'круга', 'кругов')}',
+                                          '${state.customCircuit.length} exercises · ${state.customLaps.clamp(1, 20)} laps',
                                         )
                                       : s.t(
                                           '${_pluralRu(_intervalRounds, 'раунд', 'раунда', 'раундов')} · $_intervalWorkTimeс / $_intervalRestTimeс',
@@ -958,16 +911,16 @@ class _SliderRow extends StatelessWidget {
 }
 
 IconData _iconForWorkoutType(String type) {
-  switch (type) {
-    case 'Силовая':
+  switch (WorkoutType.tryFromKey(type)) {
+    case WorkoutType.strength:
       return Icons.fitness_center_rounded;
-    case 'Кардио':
+    case WorkoutType.cardio:
       return Icons.directions_run_rounded;
-    case 'Йога':
+    case WorkoutType.yoga:
       return Icons.self_improvement_rounded;
-    case 'Растяжка':
+    case WorkoutType.stretch:
       return Icons.accessibility_new_rounded;
-    default:
+    case null:
       return Icons.bolt_rounded;
   }
 }

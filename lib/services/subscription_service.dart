@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../config/store_config.dart';
@@ -14,7 +13,7 @@ import '../providers/streak_provider.dart';
 import 'analytics_service.dart';
 import 'billing_adapter.dart';
 import 'error_reporter.dart';
-import 'storage_service.dart';
+import 'pro_cache_service.dart';
 
 export 'billing_adapter.dart'
     show
@@ -53,16 +52,22 @@ class SubscriptionState {
     this.errorMessage,
   });
 
-  String priceFor(ProPlan plan, AppStrings s) {
-    switch (plan) {
-      case ProPlan.yearly:
-        return yearlyPrice ?? s.t('1 690 ₽ / год', '\$34.99 / yr');
-      case ProPlan.monthly:
-        return monthlyPrice ?? s.t('299 ₽ / мес', '\$7.99 / mo');
-      case ProPlan.lifetime:
-        return lifetimePrice ?? s.t('3 490 ₽', '\$69.99');
-    }
+  /// Реальная цена из стора для [plan], либо `null`, если оферта ещё не загружена.
+  String? realPriceFor(ProPlan plan) {
+    final raw = switch (plan) {
+      ProPlan.yearly => yearlyPrice,
+      ProPlan.monthly => monthlyPrice,
+      ProPlan.lifetime => lifetimePrice,
+    };
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw;
   }
+
+  /// Есть ли реальная оферта стора для [plan].
+  bool hasOfferingsFor(ProPlan plan) => realPriceFor(plan) != null;
+
+  /// Есть ли хотя бы одна реальная оферта стора.
+  bool get hasAnyOfferings => ProPlan.values.any(hasOfferingsFor);
 
   /// Вычисленный процент выгоды годового тарифа относительно 12 помесячных платежей.
   int get computedYearlyDiscountPercent {
@@ -140,6 +145,15 @@ final subscriptionProvider =
       SubscriptionNotifier.new,
     );
 
+/// Единый флаг доступа к функциям FitStreak Pro для UI-гейтов.
+/// При Спящем биллинге (`BILLING_ENABLED=false`) открывает доступ бесплатно,
+/// оставляя реальный статус оплаты `subscription.isPro` равным `false`.
+final hasProAccessProvider = Provider<bool>((ref) {
+  final storeConfig = ref.watch(storeConfigProvider);
+  if (!storeConfig.billingEnabled) return true;
+  return ref.watch(subscriptionProvider.select((s) => s.isPro));
+});
+
 class SubscriptionNotifier extends Notifier<SubscriptionState> {
   static const String entitlementId = RevenueCatBillingAdapter.entitlementId;
   static const String cachedProKey = 'subscription_is_pro';
@@ -150,14 +164,20 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   String? _lastSyncedAdapterUid;
   bool _storeProActive = false;
 
+  ProCacheService get _proCache => ref.read(proCacheServiceProvider);
+
   BillingAdapter? get _adapter => ref.read(billingAdapterProvider);
+  StoreConfig get _storeConfig => ref.read(storeConfigProvider);
 
   @override
   SubscriptionState build() {
     _lastSyncedUid = null;
     _hasSyncedOnce = false;
+    _hasSyncedAdapter = false;
+    _lastSyncedAdapterUid = null;
     _storeProActive = false;
-    return SubscriptionState(isPro: _readCachedProSync());
+    final preloaded = ref.read(preloadedProStatusProvider);
+    return SubscriptionState(isPro: preloaded);
   }
 
   /// Selects the exact RevenueCat package matching [plan] without falling back
@@ -171,27 +191,15 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   static bool isPurchaseCancelled(Object error) =>
       RevenueCatBillingAdapter.isPurchaseCancelled(error);
 
-  bool _readCachedProSync() {
-    try {
-      if (Hive.isBoxOpen(StorageService.boxName)) {
-        final box = Hive.box<dynamic>(StorageService.boxName);
-        return (box.get(cachedProKey) as bool?) ?? false;
-      }
-    } catch (e, stack) {
-      ErrorReporter.record(
-        e,
-        stack,
-        reason: 'SubscriptionNotifier._readCachedProSync',
-      );
-    }
-    return false;
-  }
-
   @visibleForTesting
-  Future<void> loadCachedProStatus() async {
+  Future<void> loadCachedProStatus({String? uid}) async {
     try {
-      final box = await StorageService.open();
-      final cached = (box.get(cachedProKey) as bool?) ?? false;
+      final effectiveUid = uid ?? _currentUidSafe();
+      final entry = await _proCache.read(
+        expectedUid: effectiveUid.isEmpty ? null : effectiveUid,
+        expectedStoreChannel: _storeConfig.channel,
+      );
+      final cached = entry?.isPro ?? false;
       if (cached != state.isPro) {
         state = state.copyWith(isPro: cached);
       }
@@ -204,10 +212,23 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
     }
   }
 
-  Future<void> _writeCachedPro(bool isPro) async {
+  /// Clears cached Pro status from secure storage (used on sign-out / deleteAccount / account switch).
+  Future<void> clearProCache() async {
+    _storeProActive = false;
+    await _proCache.clear();
+    if (state.isPro) {
+      state = state.copyWith(isPro: false);
+    }
+  }
+
+  Future<void> _writeCachedPro(bool isPro, {String? uid}) async {
     try {
-      final box = await StorageService.open();
-      await box.put(cachedProKey, isPro);
+      final effectiveUid = uid ?? _lastSyncedUid ?? _currentUidSafe();
+      await _proCache.write(
+        isPro: isPro,
+        uid: effectiveUid.isEmpty ? null : effectiveUid,
+        storeChannel: _storeConfig.channel,
+      );
     } catch (e, stack) {
       ErrorReporter.record(
         e,
@@ -218,7 +239,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   void _syncProPerks(bool isPro) {
-    if (!isPro) return;
+    if (!_storeConfig.billingEnabled || !isPro) return;
     unawaited(
       ref.read(streakProvider.notifier).grantMonthlyProFreezesIfNeeded(),
     );
@@ -242,7 +263,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
       unawaited(
         AnalyticsService.setUserProperties(
           isPro: active,
-          storeChannel: StoreConfig.channel,
+          storeChannel: _storeConfig.channel,
         ),
       );
     }
@@ -264,6 +285,7 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<void> init() async {
+    if (!_storeConfig.billingEnabled) return;
     if (!state.isConfigured) {
       await loadCachedProStatus();
     }
@@ -293,8 +315,18 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   /// Синхронизирует авторизованного Firebase-пользователя с биллингом и Firestore.
   /// Повторные вызовы с тем же [firebaseUid] безопасно дедуплицируются.
   Future<void> syncUser(String? firebaseUid) async {
+    final prevUid = _lastSyncedUid;
+    final switchedAccount =
+        prevUid != null && prevUid.isNotEmpty && prevUid != firebaseUid;
+    if (firebaseUid == null || firebaseUid.isEmpty || switchedAccount) {
+      await clearProCache();
+    }
+
     final hasFirebase = !kIsWeb && Firebase.apps.isNotEmpty;
-    if (!state.isConfigured && !hasFirebase) return;
+    if (!state.isConfigured && !hasFirebase) {
+      _lastSyncedUid = firebaseUid;
+      return;
+    }
     final adapterSynced =
         !state.isConfigured ||
         (_hasSyncedAdapter && _lastSyncedAdapterUid == firebaseUid);
@@ -380,13 +412,13 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   String _unconfiguredMessage(AppStrings s) {
-    if (StoreConfig.isRuStore) {
+    if (_storeConfig.isRuStore) {
       return s.t(
         'Оплата через RuStore станет доступна после активации биллинга в консоли RuStore.',
         'RuStore payments will become available once billing is activated in RuStore Console.',
       );
     }
-    if (StoreConfig.isGooglePlay) {
+    if (_storeConfig.isGooglePlay) {
       return s.t(
         'Оплата доступна в релизной сборке из Google Play.',
         'Purchases are available in the Google Play release build.',
@@ -401,8 +433,8 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   String _purchaseErrorMessage(String? errorCode, AppStrings s) {
     if (errorCode == 'plan_not_found') {
       return s.t(
-        'Выбранный тариф не найден в ${StoreConfig.storeName}.',
-        'Selected subscription plan is not available in ${StoreConfig.storeName}.',
+        'Выбранный тариф не найден в ${_storeConfig.storeName}.',
+        'Selected subscription plan is not available in ${_storeConfig.storeName}.',
       );
     }
     if (errorCode == 'no_offerings') {
@@ -418,10 +450,17 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<bool> purchase(ProPlan plan, {bool isEn = false}) async {
+    if (!_storeConfig.billingEnabled) return false;
     final s = AppStrings.forCode(isEn ? 'en' : 'ru');
     final adapter = _adapter;
     if (kIsWeb || !state.isConfigured || adapter == null) {
       state = state.copyWith(errorMessage: _unconfiguredMessage(s));
+      return false;
+    }
+    if (!state.hasOfferingsFor(plan)) {
+      state = state.copyWith(
+        errorMessage: _purchaseErrorMessage('no_offerings', s),
+      );
       return false;
     }
 
@@ -456,13 +495,14 @@ class SubscriptionNotifier extends Notifier<SubscriptionState> {
   }
 
   Future<bool> restorePurchases({bool isEn = false}) async {
+    if (!_storeConfig.billingEnabled) return false;
     final s = AppStrings.forCode(isEn ? 'en' : 'ru');
     final adapter = _adapter;
     if (kIsWeb || !state.isConfigured || adapter == null) {
       state = state.copyWith(
         errorMessage: s.t(
-          'Восстановление покупок доступно в сборке ${StoreConfig.storeName}.',
-          'Restore purchases is available in the ${StoreConfig.storeName} build.',
+          'Восстановление покупок доступно в сборке ${_storeConfig.storeName}.',
+          'Restore purchases is available in the ${_storeConfig.storeName} build.',
         ),
       );
       return false;

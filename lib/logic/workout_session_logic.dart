@@ -7,6 +7,7 @@ import '../models/goal_config.dart';
 import '../models/streak_state.dart';
 import '../models/workout_note.dart';
 import '../models/workout_session.dart';
+import 'achievement_tier_logic.dart' as tier_logic;
 import 'goal_logic.dart' as goal_logic;
 import 'streak_logic.dart' as logic;
 
@@ -49,14 +50,14 @@ const List<Achievement> defaultAchievements = [
   ),
   Achievement(
     id: 'night_owl',
-    title: '🌙 Ночная мотивация',
+    title: 'Ночная мотивация',
     description: 'Выполните тренировку с 22:00 до 04:00',
     icon: Icons.nightlight_round,
     isSecret: true,
   ),
   Achievement(
     id: 'marathoner',
-    title: '🚀 Марафонец',
+    title: 'Марафонец',
     description: 'Выполните 2 тренировки за один день',
     icon: Icons.flash_on,
     isSecret: true,
@@ -86,8 +87,10 @@ const List<Achievement> defaultAchievements = [
 
   final baseXp = 10 + (cappedSeconds ~/ 60) * 10;
   var earnedXp = baseXp;
-  final boostApplied = state.hasXpBoost;
+  final boostApplied = state.isXpBoostActive(now);
   if (boostApplied) earnedXp *= 2;
+  final keepTimedBoost =
+      state.xpBoostExpiresAt != null && now.isBefore(state.xpBoostExpiresAt!);
 
   final trimmedNote = note.trim();
   final newSession = WorkoutSession(
@@ -131,6 +134,8 @@ const List<Achievement> defaultAchievements = [
   }
   final nextMaxStreak =
       nextStreak > state.maxStreak ? nextStreak : state.maxStreak;
+  final morningEveningDelta =
+      tier_logic.isMorningOrEveningWorkout(now) ? 1 : 0;
 
   final nextState = state.copyWith(
     streakCount: nextStreak,
@@ -141,11 +146,14 @@ const List<Achievement> defaultAchievements = [
     xp: state.xp + earnedXp,
     weeklyXp: state.weeklyXp + earnedXp,
     weekStartDate: state.weekStartDate ?? weekStart,
-    hasXpBoost: false,
+    hasXpBoost: keepTimedBoost,
+    clearXpBoostExpiresAt: !keepTimedBoost,
     sessions: newSessions,
     notes: newNotes,
     todayWorkoutsCount: wasCompletedToday ? state.todayWorkoutsCount + 1 : 1,
     workoutTypeCounts: counts,
+    morningEveningWorkoutsCount:
+        state.morningEveningWorkoutsCount + morningEveningDelta,
   );
 
   return (state: nextState, boostApplied: boostApplied, earnedXp: earnedXp);
@@ -166,9 +174,18 @@ const List<Achievement> defaultAchievements = [
 
   for (final ach in achievements) {
     if (ach.isSecret) continue;
-    final achMet = ach.id == 'first'
-        ? state.totalWorkoutsCompleted >= 1
-        : state.streakCount >= ach.requiredStreak;
+    final bool achMet;
+    if (ach.id == 'first') {
+      achMet = state.totalWorkoutsCompleted >= 1;
+    } else if (ach.id == 'monthly_goal_champ') {
+      achMet =
+          state.goalConfig.claimedMonthlyKeys.isNotEmpty ||
+          goal_logic
+              .computeMonthlyProgress(state.sessions, state.goalConfig, now)
+              .isCompleted;
+    } else {
+      achMet = state.streakCount >= ach.requiredStreak;
+    }
     if (achMet && !regUnlocked.contains(ach.id)) {
       regUnlocked.add(ach.id);
       newlyUnlocked.add(ach);
@@ -283,6 +300,9 @@ StreakState? applyDeletedSession({
     }
   }
 
+  final morningEveningDelta =
+      tier_logic.isMorningOrEveningWorkout(removed.date) ? 1 : 0;
+
   return state.copyWith(
     sessions: updatedSessions,
     totalWorkoutsCompleted:
@@ -298,5 +318,8 @@ StreakState? applyDeletedSession({
     streakCount: nextStreak,
     lastCompletionDate: nextLastCompletion,
     clearLastCompletionDate: nextLastCompletion == null,
+    morningEveningWorkoutsCount:
+        (state.morningEveningWorkoutsCount - morningEveningDelta)
+            .clamp(0, 100000),
   );
 }

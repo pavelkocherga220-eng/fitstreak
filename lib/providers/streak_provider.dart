@@ -1,28 +1,49 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show PlatformDispatcher, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
+import '../logic/achievement_tier_logic.dart' as achievement_tier_logic;
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/league_engine.dart' as league_engine;
+import '../logic/monthly_challenge_logic.dart' as monthly_logic;
+import '../logic/notification_phrases.dart';
 import '../logic/quest_logic.dart' as quest_logic;
 import '../logic/streak_logic.dart' as logic;
+import '../logic/streak_society_logic.dart' as streak_society_logic;
+import '../logic/wager_and_timed_chests_logic.dart' as wager_logic;
 import '../logic/workout_session_logic.dart' as session_logic;
 import '../models/achievement.dart';
+import '../models/achievement_tier.dart';
+import '../models/cosmetic_item.dart';
+import '../models/course_chest.dart';
 import '../models/custom_interval.dart';
 import '../models/daily_quest.dart';
 import '../models/goal_config.dart';
+import '../models/league_division.dart';
 import '../models/streak_state.dart';
+import '../models/streak_wager.dart';
 import '../models/user_profile.dart';
+import '../models/workout_effort.dart';
+import '../models/workout_note.dart';
 import '../models/workout_session.dart';
 import '../services/analytics_service.dart';
+import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
+import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
+import '../services/storage_service.dart';
 import '../services/streak_repository.dart';
+import '../services/subscription_service.dart';
 import 'streak_cloud_sync.dart';
 
 final streakProvider = NotifierProvider<StreakNotifier, StreakState>(
@@ -31,6 +52,14 @@ final streakProvider = NotifierProvider<StreakNotifier, StreakState>(
 
 /// true, если локальные данные не удалось прочитать (сохранение заблокировано).
 final loadFailedProvider = StateProvider<bool>((ref) => false);
+
+/// Инкрементируется при отказе мутатора в режиме `loadFailed` для показа уведомления в UI.
+final storageActionRefusedProvider = StateProvider<int>((ref) => 0);
+
+/// Инъектируемый шов чтения облачной копии пользователя для авто-восстановления при сбое Keystore.
+final cloudStateFetcherProvider = Provider<Future<StreakState?> Function()>(
+  (ref) => StreakCloudSync.tryFetchCurrentUserState,
+);
 
 class StreakNotifier extends Notifier<StreakState> {
   static const List<String> defaultWorkoutTypes = [
@@ -61,6 +90,52 @@ class StreakNotifier extends Notifier<StreakState> {
   final Completer<void> _ready = Completer<void>();
   Future<void> get ready => _loadStarted ? _ready.future : Future.value();
 
+  // Синхронные re-entrancy guards для всех async-мутаторов экономики и состояния.
+  bool _finishing = false;
+  bool _deletingSession = false;
+  bool _openingChest = false;
+  bool _claimingCourseChest = false;
+  bool _buyingItem = false;
+  bool _repairingStreak = false;
+  bool _grantingProFreezes = false;
+  bool _claimingAdReward = false;
+  bool _completingOnboarding = false;
+  bool _claimingWeeklyGoal = false;
+  bool _claimingMonthlyGoal = false;
+  bool _claimingMonthlyChallenge = false;
+  bool _claimingMilestone = false;
+  bool _claimingAchievementTier = false;
+  bool _settlingLeague = false;
+  bool _startingWager = false;
+  bool _claimingWager = false;
+  bool _claimingTimedChest = false;
+  String? _lastGrantedProFreezesMonth;
+
+  Future<void> _awaitReadyIfLoading() async {
+    if (_loadStarted && !_ready.isCompleted) {
+      await ready;
+    }
+  }
+
+  void _notifyLoadFailed() {
+    ref.read(storageActionRefusedProvider.notifier).state++;
+  }
+
+  bool _guardWriteAllowed() {
+    if (_loadFailed) {
+      _notifyLoadFailed();
+      return false;
+    }
+    return true;
+  }
+
+  bool _guardSyncWriteAllowed() {
+    if (_loadStarted && !_ready.isCompleted) {
+      return false;
+    }
+    return _guardWriteAllowed();
+  }
+
   void _setLoadFailed(bool value) {
     _loadFailed = value;
     ref.read(loadFailedProvider.notifier).state = value;
@@ -68,9 +143,18 @@ class StreakNotifier extends Notifier<StreakState> {
 
   final List<Achievement> achievements = session_logic.defaultAchievements;
 
+  bool _disposed = false;
+
+  List<AchievementTierProgress> get achievementTiers =>
+      achievement_tier_logic.computeAllTrackProgress(state);
+
   @override
   StreakState build() {
-    ref.onDispose(() => _cloudTimer?.cancel());
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _cloudTimer?.cancel();
+    });
     _loadData();
     return const StreakState();
   }
@@ -84,13 +168,150 @@ class StreakNotifier extends Notifier<StreakState> {
   // НЕДЕЛЬНЫЙ СБРОС И УРОВНИ
   // ============================================================
 
-  DateTime _currentWeekStart() => logic.weekStart(DateTime.now());
+  DateTime _currentWeekStart() => logic.weekStart(clock.now());
 
   void _checkWeekReset() {
-    final currentWeek = _currentWeekStart();
-    if (logic.needsWeekReset(state.weekStartDate, currentWeek)) {
-      state = state.copyWith(weeklyXp: 0, weekStartDate: currentWeek);
+    final now = clock.now();
+    final nowUtc = now.toUtc();
+    final currentWeek = logic.weekStart(now);
+    final currentSeasonWeek = league_engine.utcSeasonWeekKey(nowUtc);
+
+    final hasExistingSeason = state.seasonWeek.isNotEmpty;
+    if (hasExistingSeason && state.seasonWeek != currentSeasonWeek) {
+      final shouldSnapshot = state.pendingLeagueWeek == null &&
+          state.processedSeasonWeek != state.seasonWeek &&
+          state.weeklyXp > 0;
+      state = state.copyWith(
+        weeklyXp: 0,
+        weekStartDate: currentWeek,
+        seasonWeek: currentSeasonWeek,
+        pendingLeagueWeek:
+            shouldSnapshot ? state.seasonWeek : state.pendingLeagueWeek,
+        pendingLeagueXp:
+            shouldSnapshot ? state.weeklyXp : state.pendingLeagueXp,
+        pendingLeagueDivision: shouldSnapshot
+            ? state.leagueDivision
+            : state.pendingLeagueDivision,
+      );
+      return;
     }
+
+    if (!hasExistingSeason &&
+        logic.needsWeekReset(state.weekStartDate, currentWeek)) {
+      final savedStart = state.weekStartDate;
+      final inferredOldSeason = savedStart != null
+          ? league_engine.utcSeasonWeekKey(savedStart.toUtc())
+          : '';
+      final shouldSnapshot = savedStart != null &&
+          inferredOldSeason.isNotEmpty &&
+          inferredOldSeason != currentSeasonWeek &&
+          state.pendingLeagueWeek == null &&
+          state.processedSeasonWeek != inferredOldSeason &&
+          state.weeklyXp > 0;
+      state = state.copyWith(
+        weeklyXp: 0,
+        weekStartDate: currentWeek,
+        seasonWeek: currentSeasonWeek,
+        pendingLeagueWeek:
+            shouldSnapshot ? inferredOldSeason : state.pendingLeagueWeek,
+        pendingLeagueXp:
+            shouldSnapshot ? state.weeklyXp : state.pendingLeagueXp,
+        pendingLeagueDivision: shouldSnapshot
+            ? state.leagueDivision
+            : state.pendingLeagueDivision,
+      );
+      return;
+    }
+
+    if (!hasExistingSeason) {
+      state = state.copyWith(
+        seasonWeek: currentSeasonWeek,
+        weekStartDate: state.weekStartDate ?? currentWeek,
+      );
+    }
+  }
+
+  /// Идемпотентно рассчитывает итоги завершённого UTC-сезона (Spark).
+  /// Не трогает XP новой недели, набранный оффлайн в понедельник утром.
+  Future<league_engine.LeagueSeasonSummary?> settlePendingLeagueSeason({
+    List<league_engine.LeagueMember> finishedSeasonMembers = const [],
+    String? userUid,
+    bool useCloudFunctions = false,
+  }) async {
+    if (useCloudFunctions || _settlingLeague) return null;
+    _settlingLeague = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return null;
+      _checkWeekReset();
+
+      final pendingWeek = state.pendingLeagueWeek;
+      if (pendingWeek == null || pendingWeek.isEmpty) return null;
+
+      // Идемпотентность: если сезон уже обработан, чистим зависший снапшот без повторной награды.
+      if (state.processedSeasonWeek == pendingWeek ||
+          state.lastLeagueSummary?.effectiveKey == pendingWeek) {
+        state = state.copyWith(clearPendingLeague: true);
+        await saveAll();
+        return null;
+      }
+
+      final finishedXp = state.pendingLeagueXp ?? 0;
+      final finishedDiv = state.pendingLeagueDivision ?? state.leagueDivision;
+      if (finishedXp <= 0) {
+        state = state.copyWith(
+          processedSeasonWeek: pendingWeek,
+          clearPendingLeague: true,
+        );
+        await saveAll();
+        return null;
+      }
+
+      final summary = league_engine.computeUserSeasonSettlement(
+        seasonWeek: pendingWeek,
+        divisionId: finishedDiv,
+        userWeeklyXp: finishedXp,
+        userUid: userUid ?? 'local_user',
+        userName: state.userName,
+        realMembersFromFinishedSeason: finishedSeasonMembers,
+        settledAtUtc: clock.now().toUtc(),
+      );
+
+      final nextHighestDivision = math.max(
+        state.highestLeagueDivision,
+        math.max(
+          LeagueDivision.fromId(summary.previousDivision).index,
+          LeagueDivision.fromId(summary.newDivision).index,
+        ),
+      );
+      final podiumDelta =
+          (summary.rank <= 3 && summary.weeklyXp > 0) ? 1 : 0;
+
+      state = state.copyWith(
+        leagueDivision: summary.newDivision,
+        crystals: (state.crystals + summary.rewardCrystals).clamp(0, 1000000),
+        processedSeasonWeek: pendingWeek,
+        lastLeagueSummary: summary,
+        clearPendingLeague: true,
+        highestLeagueDivision: nextHighestDivision,
+        leaguePodiums: state.leaguePodiums + podiumDelta,
+      );
+      await saveAll();
+      return summary;
+    } finally {
+      _settlingLeague = false;
+    }
+  }
+
+  /// Помечает итоги последнего сезона как просмотренные (убирает бейдж вкладки «Лига»).
+  Future<void> markLeagueSummarySeen() async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final summary = state.lastLeagueSummary;
+    if (summary == null) return;
+    if (state.seenLeagueSummaryWeek == summary.effectiveKey) return;
+    state = state.copyWith(seenLeagueSummaryWeek: summary.effectiveKey);
+    await saveAll();
   }
 
   ({int level, int currentXp, int requiredXp}) get levelInfo =>
@@ -111,10 +332,86 @@ class StreakNotifier extends Notifier<StreakState> {
       await _loadDataImpl();
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'StreakNotifier._loadData');
+      await _attemptCloudRecovery();
       _setLoadFailed(true);
     } finally {
       if (!_ready.isCompleted) _ready.complete();
     }
+  }
+
+  Future<bool> _attemptCloudRecovery() async {
+    try {
+      final cloudState = await ref.read(cloudStateFetcherProvider)();
+      if (cloudState != null) {
+        state = cloudState;
+        return true;
+      }
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'StreakNotifier._attemptCloudRecovery',
+      );
+    }
+    return false;
+  }
+
+  /// Повторно пытается открыть хранилище и загрузить данные; при неудаче пытается
+  /// подтянуть облачную копию в память без перезаписи локального файла.
+  Future<bool> retryLoadAndRecover() async {
+    await _awaitReadyIfLoading();
+    try {
+      final raw = await _repo.readRawState();
+      if (raw == null) {
+        _setLoadFailed(false);
+        return true;
+      }
+      final data = Map<String, dynamic>.from(raw);
+      final loaded = StreakState.fromJson(data);
+      final migrated = streak_society_logic.syncStreakSocietyRewards(
+        achievement_tier_logic.migrateAchievementState(loaded),
+        now: clock.now(),
+      );
+      final didMigrate = !achievement_tier_logic
+          .hasSameAchievementMigrationState(loaded, migrated);
+      state = migrated;
+      _setLoadFailed(false);
+      _checkWeekReset();
+      if (didMigrate) {
+        await _saveAllUnlocked(cloud: false);
+      }
+      await _processGapIfNeeded(unlockedSave: true);
+      await _generateDailyQuests(unlockedSave: true);
+      return true;
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'StreakNotifier.retryLoadAndRecover',
+      );
+      await _attemptCloudRecovery();
+      _setLoadFailed(true);
+      return false;
+    }
+  }
+
+  ({StreakState state, bool didMigrate}) _applyLoadMigrations(
+    StreakState loaded,
+  ) {
+    final migrated = streak_society_logic.syncStreakSocietyRewards(
+      achievement_tier_logic.migrateAchievementState(loaded),
+      now: clock.now(),
+    );
+    final didMigrateAchievements = !achievement_tier_logic
+        .hasSameAchievementMigrationState(loaded, migrated);
+    final didMigrateStreakSociety =
+        loaded.streakSocietyUnlocked != migrated.streakSocietyUnlocked ||
+        loaded.ownedCosmetics.length != migrated.ownedCosmetics.length ||
+        loaded.ownedIconSkinIds.length != migrated.ownedIconSkinIds.length;
+    return (
+      state: migrated,
+      didMigrate: didMigrateAchievements || didMigrateStreakSociety,
+    );
   }
 
   Future<void> _loadDataImpl() async {
@@ -126,9 +423,13 @@ class StreakNotifier extends Notifier<StreakState> {
       return;
     }
 
+    var didMigrateOnLoad = false;
     try {
       final data = Map<String, dynamic>.from(raw);
-      state = StreakState.fromJson(data);
+      final loaded = StreakState.fromJson(data);
+      final res = _applyLoadMigrations(loaded);
+      didMigrateOnLoad = res.didMigrate;
+      state = res.state;
       _setLoadFailed(false);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'StreakNotifier._loadDataImpl');
@@ -138,12 +439,26 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     _checkWeekReset();
+    if (didMigrateOnLoad) {
+      await _saveAllUnlocked(cloud: false);
+    }
+    await _migrateLegacyEffortsIfNeeded();
     await _processGapIfNeeded(unlockedSave: true);
     await _generateDailyQuests(unlockedSave: true);
   }
 
+  Future<void> _migrateLegacyEffortsIfNeeded() async {
+    if (state.recentEfforts.isNotEmpty) return;
+    final legacy = await EffortTracker.loadRecent();
+    if (legacy.isEmpty) return;
+    state = state.copyWith(recentEfforts: legacy);
+    await _saveAllUnlocked(cloud: false);
+    await EffortTracker.clearLegacyStorage();
+  }
+
   /// Вызывается из `MainShell` при возврате приложения (`AppLifecycleState.resumed`).
   Future<void> reloadState() async {
+    await _awaitReadyIfLoading();
     if (_loadFailed) return;
 
     final raw = await _repo.readRawState();
@@ -151,8 +466,13 @@ class StreakNotifier extends Notifier<StreakState> {
 
     try {
       final data = Map<String, dynamic>.from(raw);
-      state = StreakState.fromJson(data);
+      final loaded = StreakState.fromJson(data);
+      final res = _applyLoadMigrations(loaded);
+      state = res.state;
       _checkWeekReset();
+      if (res.didMigrate) {
+        await _saveAllUnlocked(cloud: false);
+      }
       await _processGapIfNeeded();
       await _generateDailyQuests();
     } catch (e, stack) {
@@ -172,7 +492,7 @@ class StreakNotifier extends Notifier<StreakState> {
     }
 
     await _repo.writeStateWithBackup(state.toJson());
-    if (!cloud) return;
+    if (!cloud || _disposed) return;
     _cloudTimer?.cancel();
     _cloudTimer = Timer(_cloudDelay, _pushToCloud);
   }
@@ -217,14 +537,20 @@ class StreakNotifier extends Notifier<StreakState> {
   );
 
   Future<void> _pushToCloud() async {
-    if (_loadFailed) return;
-    await StreakCloudSync.pushToCloud(state: state, repo: _repo);
+    if (_loadFailed || _disposed) return;
+    final avatarRecord = ref.read(userAvatarProvider);
+    await StreakCloudSync.pushToCloud(
+      state: state,
+      repo: _repo,
+      avatarRecord: avatarRecord,
+    );
   }
 
   /// Возвращает true, если локальные данные принадлежали другому аккаунту
   /// и были заменены (их копия сохранена в ключе `fitstreak_data_prev_owner`).
   Future<bool> loadFromCloud() async {
-    if (_loadFailed) return false;
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return false;
     return StreakCloudSync.loadFromCloud(
       repo: _repo,
       getCurrentState: () => state,
@@ -232,6 +558,17 @@ class StreakNotifier extends Notifier<StreakState> {
       onCheckWeekReset: _checkWeekReset,
       onPersistLocal: () => saveAll(cloud: false),
       onPushCloud: _pushToCloud,
+      onCloudAvatarData: ({
+        required String uid,
+        String? cloudB64,
+        String? cloudMime,
+        DateTime? cloudUpdatedAt,
+      }) => ref.read(userAvatarProvider.notifier).reconcileWithCloud(
+        uid: uid,
+        cloudB64: cloudB64,
+        cloudMime: cloudMime,
+        cloudUpdatedAt: cloudUpdatedAt,
+      ),
     );
   }
 
@@ -240,24 +577,55 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void processGapIfNeeded() {
-    unawaited(_processGapIfNeeded());
+    unawaited(_processGapIfNeededChecked());
+  }
+
+  Future<void> _processGapIfNeededChecked() async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    await _processGapIfNeeded();
   }
 
   Future<void> _processGapIfNeeded({
     bool unlockedSave = false,
     bool persist = true,
   }) async {
-    if (state.lastCompletionDate == null) return;
-
+    final now = clock.now();
     DateTime dateOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-    final today = dateOnly(DateTime.now());
+    final today = dateOnly(now);
 
+    if (state.lastCompletionDate == null) {
+      final currentWager = state.activeWager;
+      if (currentWager != null && currentWager.isActive) {
+        final nextWager = wager_logic.evaluateWagerOnGapOrFreeze(
+          wager: currentWager,
+          now: now,
+          gapMissed: 0,
+          freezesBefore: state.streakFreezes,
+          freezesAfter: state.streakFreezes,
+          streakLost: false,
+        );
+        if (nextWager.status != currentWager.status) {
+          state = state.copyWith(activeWager: nextWager);
+          if (persist) {
+            if (unlockedSave) {
+              await _saveAllUnlocked();
+            } else {
+              await saveAll();
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    final freezesBefore = state.streakFreezes;
     final gap = state.goalConfig.streakMode == StreakMode.weekly
         ? goal_logic.processWeeklyStreakGap(
             sessions: state.sessions,
             lastCompletion: state.lastCompletionDate!,
             lastGapProcessed: state.lastGapProcessedDate,
-            now: DateTime.now(),
+            now: now,
             streak: state.streakCount,
             freezes: state.streakFreezes,
             weeklyWorkoutsTarget: state.goalConfig.weeklyWorkoutsTarget,
@@ -265,31 +633,51 @@ class StreakNotifier extends Notifier<StreakState> {
         : logic.processGap(
             lastCompletion: state.lastCompletionDate!,
             lastGapProcessed: state.lastGapProcessedDate,
-            now: DateTime.now(),
+            now: now,
             streak: state.streakCount,
             freezes: state.streakFreezes,
           );
 
-    if (gap.missed > 0) {
+    final currentWager = state.activeWager;
+    final nextWager = (currentWager != null && currentWager.isActive)
+        ? wager_logic.evaluateWagerOnGapOrFreeze(
+            wager: currentWager,
+            now: now,
+            gapMissed: gap.missed,
+            freezesBefore: freezesBefore,
+            freezesAfter: gap.freezes,
+            streakLost: gap.streakLost,
+          )
+        : currentWager;
+    final wagerChanged =
+        currentWager != null && nextWager?.status != currentWager.status;
+
+    if (gap.missed > 0 || wagerChanged) {
       final newPlanned = Map<int, String>.from(state.plannedWorkouts);
       if (gap.streakLost) newPlanned.clear();
+
+      final freezeConsumed = gap.missed > 0 && gap.freezes < freezesBefore;
+      final freezeYesterdayUtc = DateTime.utc(now.year, now.month, now.day - 1);
 
       final prevStreak = state.streakCount;
       if (gap.streakLost && prevStreak > 0) {
         unawaited(AnalyticsService.logStreakLost(lostStreak: prevStreak));
       }
       state = state.copyWith(
-        streakCount: gap.streak,
-        streakFreezes: gap.freezes,
+        streakCount: gap.missed > 0 ? gap.streak : state.streakCount,
+        streakFreezes: gap.missed > 0 ? gap.freezes : state.streakFreezes,
         plannedWorkouts: newPlanned,
         lastGapProcessedDate: today,
-        todayWorkoutsCount: 0,
+        lastFreezeUsedDate:
+            freezeConsumed ? freezeYesterdayUtc : state.lastFreezeUsedDate,
+        todayWorkoutsCount: gap.missed > 0 ? 0 : state.todayWorkoutsCount,
         lostStreakCount: (gap.streakLost && prevStreak > 0)
             ? prevStreak
             : state.lostStreakCount,
         streakLostAt: (gap.streakLost && prevStreak > 0)
-            ? DateTime.now()
+            ? now
             : state.streakLostAt,
+        activeWager: nextWager,
       );
       if (persist) {
         if (unlockedSave) {
@@ -316,14 +704,20 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void generateDailyQuests({bool syncCloud = true}) {
-    unawaited(_generateDailyQuests(syncCloud: syncCloud));
+    unawaited(_generateDailyQuestsChecked(syncCloud: syncCloud));
+  }
+
+  Future<void> _generateDailyQuestsChecked({bool syncCloud = true}) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    await _generateDailyQuests(syncCloud: syncCloud);
   }
 
   Future<void> _generateDailyQuests({
     bool syncCloud = true,
     bool unlockedSave = false,
   }) async {
-    final now = DateTime.now();
+    final now = clock.now();
     final todayStr = '${now.year}-${now.month}-${now.day}';
     if (state.questDate == todayStr && state.dailyQuests.length == 3) return;
 
@@ -358,15 +752,33 @@ class StreakNotifier extends Notifier<StreakState> {
     bool skippedAnyStep = false,
     bool persist = true,
   }) {
+    if (!_guardSyncWriteAllowed()) return;
+    final prevCompleted =
+        state.dailyQuests.where((q) => q.isCompleted).length;
     final result = quest_logic.evaluateDailyQuests(
       quests: state.dailyQuests,
       sessions: state.sessions,
-      now: DateTime.now(),
+      now: clock.now(),
       completedLesson: completedLesson,
       skippedAnyStep: skippedAnyStep,
     );
     if (result.changed) {
-      state = state.copyWith(dailyQuests: result.quests);
+      final nextCompleted =
+          result.quests.where((q) => q.isCompleted).length;
+      final delta = (nextCompleted - prevCompleted).clamp(0, 10);
+      final now = clock.now();
+      state = state.copyWith(
+        dailyQuests: result.quests,
+        totalQuestsCompleted: state.totalQuestsCompleted + delta,
+        monthlyQuestProgress: delta > 0
+            ? monthly_logic.recordCompletedDailyQuests(
+                state.monthlyQuestProgress,
+                delta,
+                now,
+                unlockedMonthlyBadges: state.unlockedMonthlyBadges,
+              )
+            : state.monthlyQuestProgress,
+      );
       if (persist) {
         saveAll();
       }
@@ -390,98 +802,164 @@ class StreakNotifier extends Notifier<StreakState> {
     int laps = 1,
     List<String> exerciseIds = const [],
   }) async {
-    if (seconds < 10) {
-      return (
-        leveledUp: false,
-        newAchievements: const <Achievement>[],
-        boostApplied: false,
-      );
-    }
-    _checkWeekReset();
-    await _processGapIfNeeded(persist: false);
-    final oldLevel = level;
-    final now = DateTime.now();
-
-    final outcome = session_logic.applyFinishedWorkout(
-      state: state,
-      seconds: seconds,
-      note: note,
-      type: type,
-      now: now,
-      weekStart: _currentWeekStart(),
-      title: title,
-      lessonId: lessonId,
-      courseId: courseId,
-      laps: laps,
-      exerciseIds: exerciseIds,
+    const empty = (
+      leveledUp: false,
+      newAchievements: <Achievement>[],
+      boostApplied: false,
     );
-    state = outcome.state;
+    if (_finishing || seconds < 10) return empty;
+    _finishing = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      _checkWeekReset();
+      await _processGapIfNeeded(persist: false);
+      final oldLevel = level;
+      final now = clock.now();
 
-    evaluateQuests(
-      completedLesson: isLesson,
-      skippedAnyStep: skippedAnyStep,
-      persist: false,
-    );
-
-    final achOutcome = session_logic.evaluateAchievements(
-      state: state,
-      achievements: achievements,
-      now: DateTime.now(),
-    );
-    state = state.copyWith(
-      regularUnlocked: achOutcome.regularUnlocked,
-      unlockedAchievements: achOutcome.secretUnlocked,
-    );
-
-    await saveAll();
-    unawaited(
-      BackendService.completeWorkout(
-        seconds: seconds.clamp(0, maxWorkoutSeconds),
+      final outcome = session_logic.applyFinishedWorkout(
+        state: state,
+        seconds: seconds,
+        note: note,
         type: type,
+        now: now,
+        weekStart: _currentWeekStart(),
+        title: title,
         lessonId: lessonId,
-      ),
-    );
-    unawaited(ReviewService.maybeRequestReview(state.totalWorkoutsCompleted));
-    if (!kIsWeb) {
-      try {
-        final isEn =
-            (ref.read(localeProvider)?.languageCode ??
-                PlatformDispatcher.instance.locale.languageCode) ==
-            'en';
-        await scheduleReminders(
-          state.reminderTimes,
+        courseId: courseId,
+        laps: laps,
+        exerciseIds: exerciseIds,
+      );
+      final nextWager = outcome.state.activeWager != null
+          ? wager_logic.advanceWagerAfterWorkout(
+              wager: outcome.state.activeWager!,
+              updatedState: outcome.state,
+              now: now,
+            )
+          : null;
+      final nextTimedChests = wager_logic.unlockTimedChestForWorkout(
+        now: now,
+        currentEarlyBird: outcome.state.earlyBirdChest,
+        currentNightOwl: outcome.state.nightOwlChest,
+      );
+      state = streak_society_logic.syncStreakSocietyRewards(
+        outcome.state.copyWith(
+          activeWager: nextWager,
+          earlyBirdChest: nextTimedChests.earlyBirdChest,
+          nightOwlChest: nextTimedChests.nightOwlChest,
+        ),
+        now: now,
+      );
+
+      evaluateQuests(
+        completedLesson: isLesson,
+        skippedAnyStep: skippedAnyStep,
+        persist: false,
+      );
+
+      final achOutcome = session_logic.evaluateAchievements(
+        state: state,
+        achievements: achievements,
+        now: now,
+      );
+      state = state.copyWith(
+        regularUnlocked: achOutcome.regularUnlocked,
+        unlockedAchievements: achOutcome.secretUnlocked,
+      );
+
+      await saveAll();
+      unawaited(
+        BackendService.completeWorkout(
+          seconds: seconds.clamp(0, maxWorkoutSeconds),
+          type: type,
+          lessonId: lessonId,
+        ),
+      );
+      await ReviewService.maybeRequestReview(
+        state.totalWorkoutsCompleted,
+        storeConfig: ref.read(storeConfigProvider),
+      );
+      if (!kIsWeb) {
+        await _rescheduleNotificationsForState(
           skipToday: true,
-          isEn: isEn,
-          streakCount: state.streakCount,
-          enableEveningRescue: state.streakRescueNotificationsEnabled,
-        );
-      } catch (e, stack) {
-        ErrorReporter.record(
-          e,
-          stack,
           reason: 'StreakNotifier.finishWorkout.scheduleReminders',
         );
       }
+      return (
+        leveledUp: level > oldLevel,
+        newAchievements: achOutcome.newlyUnlocked,
+        boostApplied: outcome.boostApplied,
+      );
+    } finally {
+      _finishing = false;
     }
-    return (
-      leveledUp: level > oldLevel,
-      newAchievements: achOutcome.newlyUnlocked,
-      boostApplied: outcome.boostApplied,
+  }
+
+  /// Идемпотентно добавляет или обновляет заметку к уже сохранённой тренировке.
+  Future<void> updateSessionNote(String sessionId, String note) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final trimmed = note.trim();
+    if (trimmed.isEmpty) return;
+    final idx = state.sessions.indexWhere((s) => s.id == sessionId);
+    if (idx == -1) return;
+    final target = state.sessions[idx];
+    if (target.note == trimmed) return;
+
+    final updatedSession = WorkoutSession(
+      id: target.id,
+      date: target.date,
+      type: target.type,
+      durationSeconds: target.durationSeconds,
+      title: target.title,
+      lessonId: target.lessonId,
+      courseId: target.courseId,
+      xpEarned: target.xpEarned,
+      laps: target.laps,
+      exerciseIds: target.exerciseIds,
+      note: trimmed,
     );
+    final nextSessions = [...state.sessions]..[idx] = updatedSession;
+
+    final noteIdx = state.notes.indexWhere(
+      (n) => n.date == target.date && n.type == target.type,
+    );
+    final nextNote = WorkoutNote(
+      type: target.type,
+      text: trimmed,
+      date: target.date,
+    );
+    final nextNotes = [...state.notes];
+    if (noteIdx >= 0) {
+      nextNotes[noteIdx] = nextNote;
+    } else {
+      nextNotes.insert(0, nextNote);
+    }
+
+    state = state.copyWith(sessions: nextSessions, notes: nextNotes);
+    await saveAll();
   }
 
   /// Удаляет ошибочную запись тренировки из истории и пересчитывает статистику.
   Future<void> deleteSession(WorkoutSession target) async {
-    final next = session_logic.applyDeletedSession(
-      state: state,
-      target: target,
-      now: DateTime.now(),
-      currentWeek: _currentWeekStart(),
-      defaultWorkoutTypes: defaultWorkoutTypes,
-    );
-    if (next == null) return;
-    state = next;
-    await saveAll();
+    if (_deletingSession) return;
+    _deletingSession = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return;
+      final next = session_logic.applyDeletedSession(
+        state: state,
+        target: target,
+        now: DateTime.now(),
+        currentWeek: _currentWeekStart(),
+        defaultWorkoutTypes: defaultWorkoutTypes,
+      );
+      if (next == null) return;
+      state = next;
+      await saveAll();
+    } finally {
+      _deletingSession = false;
+    }
   }
 
   // ============================================================
@@ -489,98 +967,340 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   Future<({int gems, bool leveledUp})> openChest(DailyQuest quest) async {
-    final current = state.dailyQuests
-        .where((q) => q.id == quest.id)
-        .firstOrNull;
-    if (current == null ||
-        !current.isCompleted ||
-        current.chestRarity == null ||
-        current.isRewardClaimed) {
-      return (gems: 0, leveledUp: false);
+    const empty = (gems: 0, leveledUp: false);
+    if (_openingChest) return empty;
+    _openingChest = true;
+    try {
+      // Inline check avoids an unnecessary microtask suspension when already loaded,
+      // keeping `isRewardClaimed: true` synchronous against concurrent double-taps.
+      if (_loadStarted && !_ready.isCompleted) {
+        await ready;
+      }
+      if (!_guardWriteAllowed()) return empty;
+      final current = state.dailyQuests
+          .where((q) => q.id == quest.id)
+          .firstOrNull;
+      if (current == null ||
+          !current.isCompleted ||
+          current.chestRarity == null ||
+          current.isRewardClaimed) {
+        return empty;
+      }
+
+      final oldLevel = level;
+      final gems = quest_logic.rollChestGems(current.chestRarity!);
+      final updatedQuests = state.dailyQuests
+          .map(
+            (q) => q.id == current.id ? q.copyWith(isRewardClaimed: true) : q,
+          )
+          .toList();
+
+      state = state.copyWith(
+        dailyQuests: updatedQuests,
+        crystals: state.crystals + gems,
+        xp: state.xp + current.xpReward,
+        weeklyXp: state.weeklyXp + current.xpReward,
+      );
+      final leveledUp = level > oldLevel;
+      await saveAll();
+      unawaited(
+        BackendService.claimQuestChest(
+          questId: current.id,
+          rarity: current.chestRarity!.name,
+          xpReward: current.xpReward,
+        ),
+      );
+      unawaited(
+        AnalyticsService.logChestOpened(chestType: current.chestRarity!.name),
+      );
+      return (gems: gems, leveledUp: leveledUp);
+    } finally {
+      _openingChest = false;
     }
+  }
 
-    final oldLevel = level;
-    final gems = quest_logic.rollChestGems(current.chestRarity!);
-    final updatedQuests = state.dailyQuests
-        .map(
-          (q) => q.id == current.id ? q.copyWith(isRewardClaimed: true) : q,
-        )
-        .toList();
+  /// Разово открывает промежуточный сундук карты курса (каждый 5-й урок)
+  /// после завершения соответствующего урока, с синхронной защитой от повторного получения.
+  Future<({int crystals, bool claimed})> claimCourseChest(
+    CourseChest chest,
+  ) async {
+    const empty = (crystals: 0, claimed: false);
+    if (_claimingCourseChest) return empty;
+    _claimingCourseChest = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      if (chest.milestoneIndex < 1) return empty;
+      if (chest.id != buildCourseChestId(chest.courseId, chest.milestoneIndex)) {
+        return empty;
+      }
+      final expectedReward = courseChestRewardForMilestone(chest.milestoneIndex);
+      if (chest.rewardCrystals != expectedReward) return empty;
+      if (state.claimedCourseChestIds.contains(chest.id)) return empty;
+      if (!state.completedLessonIds.contains(chest.lessonId)) return empty;
 
-    state = state.copyWith(
-      dailyQuests: updatedQuests,
-      crystals: state.crystals + gems,
-      xp: state.xp + current.xpReward,
-      weeklyXp: state.weeklyXp + current.xpReward,
-    );
-    final leveledUp = level > oldLevel;
-    await saveAll();
-    unawaited(
-      BackendService.claimQuestChest(
-        questId: current.id,
-        rarity: current.chestRarity!.name,
-        xpReward: current.xpReward,
-      ),
-    );
-    unawaited(
-      AnalyticsService.logChestOpened(chestType: current.chestRarity!.name),
-    );
-    return (gems: gems, leveledUp: leveledUp);
+      state = state.copyWith(
+        crystals: state.crystals + expectedReward,
+        claimedCourseChestIds: {...state.claimedCourseChestIds, chest.id},
+      );
+      await saveAll();
+      unawaited(
+        BackendService.claimCourseChest(
+          courseId: chest.courseId,
+          milestoneIndex: chest.milestoneIndex,
+        ),
+      );
+      unawaited(
+        AnalyticsService.logChestOpened(
+          chestType: 'course_${chest.rarity.name}',
+        ),
+      );
+      return (crystals: expectedReward, claimed: true);
+    } finally {
+      _claimingCourseChest = false;
+    }
   }
 
   Future<bool> buyItem(String itemId) async {
-    final rc = RemoteConfigService.current;
-    if (itemId == 'freeze') {
-      final price = rc.freezePrice;
-      if (state.crystals < price) return false;
-      state = state.copyWith(
-        crystals: state.crystals - price,
-        streakFreezes: state.streakFreezes + 1,
-      );
-      await saveAll();
-      unawaited(BackendService.purchaseShopItem(itemId: itemId));
-      return true;
-    }
+    if (_buyingItem) return false;
+    _buyingItem = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      final rc = RemoteConfigService.current;
+      if (itemId == 'freeze') {
+        final price = rc.freezePrice;
+        final isRealPro =
+            ref.read(storeConfigProvider).billingEnabled &&
+            ref.read(subscriptionProvider).isPro;
+        final cap = isRealPro ? logic.maxProFreezes : logic.maxFreeFreezes;
+        if (state.crystals < price || state.streakFreezes >= cap) return false;
+        state = state.copyWith(
+          crystals: state.crystals - price,
+          streakFreezes: state.streakFreezes + 1,
+        );
+        await saveAll();
+        unawaited(BackendService.purchaseShopItem(itemId: itemId));
+        return true;
+      }
 
-    if (itemId == 'xp_boost') {
-      final price = rc.xpBoostPrice;
-      if (state.crystals < price || state.hasXpBoost) return false;
-      state = state.copyWith(
-        crystals: state.crystals - price,
-        hasXpBoost: true,
-      );
-      await saveAll();
-      unawaited(BackendService.purchaseShopItem(itemId: itemId));
-      return true;
-    }
+      if (itemId == 'xp_boost') {
+        final price = rc.xpBoostPrice;
+        final now = clock.now();
+        if (state.crystals < price || state.isXpBoostActive(now)) return false;
+        state = state.copyWith(
+          crystals: state.crystals - price,
+          hasXpBoost: true,
+          xpBoostExpiresAt: now.add(logic.xpBoostDuration),
+        );
+        await saveAll();
+        unawaited(BackendService.purchaseShopItem(itemId: itemId));
+        return true;
+      }
 
-    return false;
+      final cosmetic = cosmeticById(itemId);
+      if (cosmetic != null) {
+        if (cosmetic.isFreeDefault ||
+            cosmetic.isProExclusive ||
+            cosmetic.isRewardOnly) {
+          return false;
+        }
+        if (cosmetic.wave > 2) return false;
+        if (cosmetic.slot == CosmeticSlot.iconSkin &&
+            !ref.read(storeConfigProvider).iconSkinsSupported) {
+          return false;
+        }
+        if (state.ownedCosmetics.contains(cosmetic.id) ||
+            state.crystals < cosmetic.price) {
+          return false;
+        }
+        final nextOwned = [...state.ownedCosmetics, cosmetic.id];
+        final nextOwnedIconSkins = cosmetic.slot == CosmeticSlot.iconSkin &&
+                cosmetic.iconSkinId != null &&
+                !state.ownedIconSkinIds.contains(cosmetic.iconSkinId)
+            ? [...state.ownedIconSkinIds, cosmetic.iconSkinId!]
+            : state.ownedIconSkinIds;
+        state = applyCosmeticEquip(
+          state.copyWith(
+            crystals: state.crystals - cosmetic.price,
+            ownedCosmetics: nextOwned,
+            ownedIconSkinIds: nextOwnedIconSkins,
+          ),
+          cosmetic,
+          toggle: false,
+        );
+        await saveAll();
+        if (cosmetic.slot == CosmeticSlot.accentTheme ||
+            cosmetic.slot == CosmeticSlot.mascotLook) {
+          _syncHomeWidgetAppearance();
+        }
+        if (cosmetic.slot == CosmeticSlot.accentTheme) {
+          _rescheduleNotificationsForAccentChange();
+        }
+        unawaited(BackendService.purchaseShopItem(itemId: itemId));
+        return true;
+      }
+
+      return false;
+    } finally {
+      _buyingItem = false;
+    }
+  }
+
+  bool _isEnLocale() {
+    final explicitCode = ref.exists(localeProvider)
+        ? ref.read(localeProvider)?.languageCode
+        : null;
+    return (explicitCode ?? PlatformDispatcher.instance.locale.languageCode) ==
+        'en';
+  }
+
+  Future<void> _rescheduleNotificationsForState({
+    bool? skipToday,
+    required String reason,
+  }) async {
+    if (kIsWeb || _disposed) return;
+    try {
+      final cachedRoom = ref.exists(lastLeagueRoomProvider)
+          ? ref.read(lastLeagueRoomProvider)
+          : null;
+      final seasonWeek = state.seasonWeek.isNotEmpty
+          ? state.seasonWeek
+          : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+      final useCached = cachedRoom != null &&
+          cachedRoom.division == state.leagueDivision &&
+          cachedRoom.seasonWeek == seasonWeek;
+      await scheduleRemindersForState(
+        state,
+        isEn: _isEnLocale(),
+        skipToday: skipToday,
+        hasProAccess: ref.read(hasProAccessProvider),
+        leagueRealMembers: useCached ? cachedRoom.members : const [],
+        currentUserUid: useCached ? cachedRoom.userUid : null,
+      );
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: reason);
+    }
+  }
+
+  void _rescheduleNotificationsForAccentChange() {
+    if (kIsWeb || _disposed) return;
+    unawaited(
+      _rescheduleNotificationsForState(
+        reason: 'StreakNotifier.accentTheme.scheduleReminders',
+      ),
+    );
+  }
+
+  void _syncHomeWidgetAppearance() {
+    if (kIsWeb || _disposed) return;
+    final localeCode = _isEnLocale() ? 'en' : 'ru';
+    final effectiveAccent = resolveEffectiveAccentThemeId(
+      state,
+      hasProAccess: ref.read(hasProAccessProvider),
+    );
+    unawaited(
+      ref.read(homeWidgetSyncServiceProvider).sync(
+            state,
+            localeCode: localeCode,
+            now: clock.now(),
+            accentThemeId: effectiveAccent,
+          ),
+    );
+  }
+
+  /// Надевает или снимает купленный косметический предмет профиля/темы/постера.
+  void equipCosmetic(String itemId) {
+    if (!_guardSyncWriteAllowed()) return;
+    final cosmetic = cosmeticById(itemId);
+    if (cosmetic == null) return;
+    final unlocked = cosmetic.isFreeDefault ||
+        (cosmetic.isProExclusive && ref.read(hasProAccessProvider)) ||
+        (cosmetic.id == streak_society_logic.kStreakSocietyFrameId &&
+            state.streakSocietyUnlocked) ||
+        state.ownedCosmetics.contains(cosmetic.id);
+    if (!unlocked) return;
+
+    if (cosmetic.slot == CosmeticSlot.iconSkin) return;
+    state = applyCosmeticEquip(state, cosmetic, toggle: true);
+    saveAll();
+    if (cosmetic.slot == CosmeticSlot.accentTheme ||
+        cosmetic.slot == CosmeticSlot.mascotLook) {
+      _syncHomeWidgetAppearance();
+    }
+    if (cosmetic.slot == CosmeticSlot.accentTheme) {
+      _rescheduleNotificationsForAccentChange();
+    }
   }
 
   bool get canRepairStreak => logic.canRepairStreak(
     lostStreak: state.lostStreakCount,
     lostAt: state.streakLostAt,
-    now: DateTime.now(),
+    now: clock.now(),
   );
 
-  /// Восстанавливает сгоревший стрик за кристаллы (в течение 48 часов).
-  Future<bool> repairStreak() async {
-    final cost = RemoteConfigService.current.streakRepairCost;
-    if (!canRepairStreak || state.crystals < cost) return false;
-    final now = DateTime.now();
-    final yesterday = DateTime(now.year, now.month, now.day - 1, 12);
-    final restoredStreak = state.lostStreakCount;
-    state = state.copyWith(
-      crystals: state.crystals - cost,
-      streakCount: restoredStreak,
-      lostStreakCount: 0,
-      clearStreakLostAt: true,
-      lastCompletionDate: yesterday,
-      lastGapProcessedDate: DateTime.utc(now.year, now.month, now.day),
-    );
-    await saveAll();
-    unawaited(BackendService.repairStreak(lostStreak: restoredStreak));
-    return true;
+  /// Доступна ли 1 бесплатная починка стрика в этом месяце для активного FitStreak Pro.
+  /// При Спящем биллинге (`BILLING_ENABLED=false`) всегда возвращает `false`.
+  bool hasFreeProRepairAvailable({DateTime? now}) {
+    final isRealPro =
+        ref.read(storeConfigProvider).billingEnabled &&
+        ref.read(subscriptionProvider).isPro;
+    if (!isRealPro) return false;
+    return state.lastFreeRepairMonth != goal_logic.monthKey(now ?? clock.now());
+  }
+
+  /// Восстанавливает сгоревший стрик в течение 48 часов:
+  /// - 1 раз в месяц бесплатно для реального FitStreak Pro (`billingEnabled && isPro`);
+  /// - иначе за кристаллы (`RemoteConfigService.current.streakRepairCost`).
+  Future<bool> repairStreak({DateTime? now}) async {
+    if (_repairingStreak) return false;
+    _repairingStreak = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      final effectiveNow = now ?? clock.now();
+      final repairable = logic.canRepairStreak(
+        lostStreak: state.lostStreakCount,
+        lostAt: state.streakLostAt,
+        now: effectiveNow,
+      );
+      if (!repairable) return false;
+
+      final useFreeProRepair = hasFreeProRepairAvailable(now: effectiveNow);
+      final cost = RemoteConfigService.current.streakRepairCost;
+      if (!useFreeProRepair && state.crystals < cost) return false;
+
+      final yesterday = DateTime(
+        effectiveNow.year,
+        effectiveNow.month,
+        effectiveNow.day - 1,
+        12,
+      );
+      final restoredStreak = state.lostStreakCount;
+      state = streak_society_logic.syncStreakSocietyRewards(
+        state.copyWith(
+          crystals: useFreeProRepair ? state.crystals : state.crystals - cost,
+          streakCount: restoredStreak,
+          lostStreakCount: 0,
+          clearStreakLostAt: true,
+          lastFreeRepairMonth: useFreeProRepair
+              ? goal_logic.monthKey(effectiveNow)
+              : state.lastFreeRepairMonth,
+          lastCompletionDate: yesterday,
+          lastGapProcessedDate: DateTime.utc(
+            effectiveNow.year,
+            effectiveNow.month,
+            effectiveNow.day,
+          ),
+        ),
+        now: effectiveNow,
+      );
+      await saveAll();
+      unawaited(BackendService.repairStreak(lostStreak: restoredStreak));
+      return true;
+    } finally {
+      _repairingStreak = false;
+    }
   }
 
   int get remainingAdRewardsToday {
@@ -593,16 +1313,44 @@ class StreakNotifier extends Notifier<StreakState> {
     );
   }
 
+  /// Максимальный запас заморозок при ежемесячном начислении FitStreak Pro.
+  static const int maxProFreezes = logic.maxProFreezes;
+
+  /// Сохраняет оценку сложности тренировки в `StreakState.recentEfforts` (последние 10).
+  Future<void> recordWorkoutEffort(WorkoutEffort effort) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final updated = EffortTracker.recordInList(state.recentEfforts, effort);
+    state = state.copyWith(recentEfforts: updated);
+    await saveAll();
+  }
+
   /// Начисляет +2 заморозки стрика подписчикам FitStreak Pro один раз в календарный месяц.
+  /// Работает только при активном коммерческом биллинге (`BILLING_ENABLED=true`)
+  /// и реальной подписке (`subscription.isPro == true`).
   Future<bool> grantMonthlyProFreezesIfNeeded({DateTime? now}) async {
-    await ready;
-    if (_loadFailed) return false;
-    final currentMonth = goal_logic.monthKey(now ?? DateTime.now());
+    if (_grantingProFreezes) return false;
+    _grantingProFreezes = true;
     try {
+      if (!ref.read(storeConfigProvider).billingEnabled ||
+          !ref.read(subscriptionProvider).isPro) {
+        return false;
+      }
+      await ready;
+      if (!_guardWriteAllowed()) return false;
+      final currentMonth = goal_logic.monthKey(now ?? DateTime.now());
+      if (_lastGrantedProFreezesMonth == currentMonth) return false;
       final lastGranted = await _repo.readProFreezesMonth();
-      if (lastGranted == currentMonth) return false;
-      final nextFreezes = (state.streakFreezes + 2).clamp(0, 99);
+      if (lastGranted == currentMonth) {
+        _lastGrantedProFreezesMonth = currentMonth;
+        return false;
+      }
+      if (state.streakFreezes >= maxProFreezes) {
+        return false;
+      }
+      final nextFreezes = (state.streakFreezes + 2).clamp(0, maxProFreezes);
       state = state.copyWith(streakFreezes: nextFreezes);
+      _lastGrantedProFreezesMonth = currentMonth;
       await _repo.writeProFreezesMonth(currentMonth);
       await saveAll();
       unawaited(BackendService.grantProFreezes());
@@ -614,29 +1362,40 @@ class StreakNotifier extends Notifier<StreakState> {
         reason: 'StreakNotifier.grantMonthlyProFreezesIfNeeded',
       );
       return false;
+    } finally {
+      _grantingProFreezes = false;
     }
   }
 
-  /// Начисляет +25 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
+  /// Начисляет +10 кристаллов после просмотра Rewarded-видео (не более 2 раз в день).
   Future<bool> claimAdReward() async {
-    if (remainingAdRewardsToday <= 0) return false;
-    final now = DateTime.now();
-    final todayKey = '${now.year}-${now.month}-${now.day}';
-    final used = state.adRewardsDate == todayKey ? state.adRewardsCount : 0;
+    if (_claimingAdReward) return false;
+    _claimingAdReward = true;
+    try {
+      if (!ref.read(storeConfigProvider).adsSupported) return false;
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      if (remainingAdRewardsToday <= 0) return false;
+      final now = DateTime.now();
+      final todayKey = '${now.year}-${now.month}-${now.day}';
+      final used = state.adRewardsDate == todayKey ? state.adRewardsCount : 0;
 
-    state = state.copyWith(
-      crystals: state.crystals + logic.rewardedAdCrystals,
-      adRewardsDate: todayKey,
-      adRewardsCount: used + 1,
-    );
-    await saveAll();
-    unawaited(BackendService.claimAdReward());
-    unawaited(
-      AnalyticsService.logRewardedAdCompleted(
-        rewardCrystals: logic.rewardedAdCrystals,
-      ),
-    );
-    return true;
+      state = state.copyWith(
+        crystals: state.crystals + logic.rewardedAdCrystals,
+        adRewardsDate: todayKey,
+        adRewardsCount: used + 1,
+      );
+      await saveAll();
+      unawaited(BackendService.claimAdReward());
+      unawaited(
+        AnalyticsService.logRewardedAdCompleted(
+          rewardCrystals: logic.rewardedAdCrystals,
+        ),
+      );
+      return true;
+    } finally {
+      _claimingAdReward = false;
+    }
   }
 
   // ============================================================
@@ -644,30 +1403,154 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   void setReminderTimes(List<TimeOfDay> times) {
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(reminderTimes: times);
     saveAll();
   }
 
   void setStreakRescueEnabled(bool enabled) {
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(streakRescueNotificationsEnabled: enabled);
     saveAll(cloud: false);
   }
 
+  void setNotificationTone(NotificationTone tone) {
+    if (!_guardSyncWriteAllowed()) return;
+    if (state.notificationTone == tone) return;
+    state = state.copyWith(notificationTone: tone);
+    saveAll();
+  }
+
   void setCustomCircuit(List<CustomInterval> circuit, int laps) {
+    if (!_guardSyncWriteAllowed()) return;
     if (circuit.isEmpty) return;
+    final clampedLaps = laps.clamp(1, 20);
+    final immutableCircuit = List<CustomInterval>.unmodifiable(circuit);
+    final presets = state.effectiveCircuitPresets;
+    final activeId = state.activeCircuitPreset.id;
+    final updatedPresets = presets
+        .map(
+          (p) => p.id == activeId
+              ? p.copyWith(exercises: immutableCircuit, laps: clampedLaps)
+              : p,
+        )
+        .toList();
     state = state.copyWith(
-      customCircuit: List.unmodifiable(circuit),
-      customLaps: laps.clamp(1, 20),
+      customCircuit: immutableCircuit,
+      customLaps: clampedLaps,
+      circuitPresets: state.circuitPresets.isNotEmpty ? updatedPresets : state.circuitPresets,
+      activeCircuitPresetId:
+          state.circuitPresets.isNotEmpty ? activeId : state.activeCircuitPresetId,
     );
     saveAll();
   }
 
+  bool selectCircuitPreset(String presetId) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final presets = state.effectiveCircuitPresets;
+    final target = presets.where((p) => p.id == presetId).firstOrNull;
+    if (target == null) return false;
+    state = state.copyWith(
+      activeCircuitPresetId: target.id,
+      circuitPresets: presets,
+      customCircuit: List<CustomInterval>.unmodifiable(target.exercises),
+      customLaps: target.laps.clamp(1, 20),
+    );
+    saveAll();
+    return true;
+  }
+
+  bool createCircuitPreset({
+    required String name,
+    List<CustomInterval>? exercises,
+    int laps = 1,
+  }) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    final presets = state.effectiveCircuitPresets;
+    final hasProAccess = ref.read(hasProAccessProvider);
+    final maxPresets = hasProAccess
+        ? CustomCircuitPreset.maxProPresets
+        : CustomCircuitPreset.maxFreePresets;
+    if (presets.length >= maxPresets) return false;
+
+    final safeName = trimmed.length > CustomCircuitPreset.maxNameLength
+        ? trimmed.substring(0, CustomCircuitPreset.maxNameLength)
+        : trimmed;
+    final safeExercises = (exercises == null || exercises.isEmpty)
+        ? CustomInterval.defaults
+        : List<CustomInterval>.unmodifiable(exercises);
+    final safeLaps = laps.clamp(1, 20);
+    final newId = 'preset_${clock.now().microsecondsSinceEpoch}_${presets.length}';
+    final created = CustomCircuitPreset(
+      id: newId,
+      name: safeName,
+      exercises: safeExercises,
+      laps: safeLaps,
+    );
+    state = state.copyWith(
+      circuitPresets: [...presets, created],
+      activeCircuitPresetId: newId,
+      customCircuit: safeExercises,
+      customLaps: safeLaps,
+    );
+    saveAll();
+    return true;
+  }
+
+  bool renameCircuitPreset(String presetId, String name) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return false;
+    final safeName = trimmed.length > CustomCircuitPreset.maxNameLength
+        ? trimmed.substring(0, CustomCircuitPreset.maxNameLength)
+        : trimmed;
+    final presets = state.effectiveCircuitPresets;
+    final exists = presets.any((p) => p.id == presetId);
+    if (!exists) return false;
+    final updated = presets
+        .map((p) => p.id == presetId ? p.copyWith(name: safeName) : p)
+        .toList();
+    state = state.copyWith(
+      circuitPresets: updated,
+      activeCircuitPresetId: state.activeCircuitPreset.id,
+    );
+    saveAll();
+    return true;
+  }
+
+  bool deleteCircuitPreset(String presetId) {
+    if (!_guardSyncWriteAllowed()) return false;
+    final presets = state.effectiveCircuitPresets;
+    if (presets.length <= 1) return false;
+    final nextPresets = presets.where((p) => p.id != presetId).toList();
+    if (nextPresets.length == presets.length) return false;
+    final activeId = state.activeCircuitPreset.id;
+    final nextActive = activeId == presetId
+        ? nextPresets.first
+        : nextPresets.firstWhere(
+            (p) => p.id == activeId,
+            orElse: () => nextPresets.first,
+          );
+    state = state.copyWith(
+      circuitPresets: nextPresets,
+      activeCircuitPresetId: nextActive.id,
+      customCircuit: List<CustomInterval>.unmodifiable(nextActive.exercises),
+      customLaps: nextActive.laps.clamp(1, 20),
+    );
+    saveAll();
+    return true;
+  }
+
   void selectWorkoutType(String type) {
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(selectedWorkoutType: type);
     saveAll(cloud: false);
   }
 
   void planWorkout(int dayIndex, String? type) {
+    if (!_guardSyncWriteAllowed()) return;
     final newMap = Map<int, String>.from(state.plannedWorkouts);
     if (type == null) {
       newMap.remove(dayIndex);
@@ -679,6 +1562,7 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void addCustomWorkoutType(String type) {
+    if (!_guardSyncWriteAllowed()) return;
     if (type.isEmpty || workoutTypes.contains(type)) return;
     final newSet = Set<String>.from(state.customWorkoutTypes)..add(type);
     final counts = Map<String, int>.from(state.workoutTypeCounts)..[type] = 0;
@@ -691,6 +1575,7 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void removeCustomWorkoutType(String type) {
+    if (!_guardSyncWriteAllowed()) return;
     if (!state.customWorkoutTypes.contains(type)) return;
     final newSet = Set<String>.from(state.customWorkoutTypes)..remove(type);
     final counts = Map<String, int>.from(state.workoutTypeCounts);
@@ -709,23 +1594,27 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   void updateUserName(String name) {
+    if (!_guardSyncWriteAllowed()) return;
     if (name.trim().isEmpty) return;
     state = state.copyWith(userName: name.trim());
     saveAll();
   }
 
   void updateAvatar(int index) {
+    if (!_guardSyncWriteAllowed()) return;
     state = state.copyWith(avatarIndex: index);
     saveAll();
   }
 
   void setActiveCourse(String courseId) {
+    if (!_guardSyncWriteAllowed()) return;
     if (courseId.isEmpty || state.activeCourseId == courseId) return;
     state = state.copyWith(activeCourseId: courseId);
     saveAll();
   }
 
   void markLessonCompleted(String lessonId) {
+    if (!_guardSyncWriteAllowed()) return;
     if (lessonId.isEmpty || state.completedLessonIds.contains(lessonId)) return;
     state = state.copyWith(
       completedLessonIds: {...state.completedLessonIds, lessonId},
@@ -737,35 +1626,43 @@ class StreakNotifier extends Notifier<StreakState> {
     required UserProfile profile,
     required TimeOfDay reminderTime,
   }) async {
-    final completedProfile = profile.copyWith(onboardingCompleted: true);
-    final mode = StreakMode.fromId(completedProfile.streakMode);
-    final weeklyWorkouts = completedProfile.weeklyWorkoutsTarget.clamp(2, 7);
-    final suggestedMinutes =
-        (weeklyWorkouts *
-                (completedProfile.dailyMinutes < 10
-                    ? 15
-                    : completedProfile.dailyMinutes))
-            .clamp(30, 180);
-    final nextGoals = state.goalConfig.copyWith(
-      streakMode: mode,
-      weeklyWorkoutsTarget: weeklyWorkouts,
-      weeklyMinutesTarget: suggestedMinutes,
-      dailyStreakTarget: completedProfile.dailyStreakTarget,
-    );
-    state = state.copyWith(
-      userProfile: completedProfile,
-      goalConfig: nextGoals,
-      activeCourseId: completedProfile.recommendedCourseId,
-      reminderTimes: [reminderTime],
-    );
-    await saveAll();
-    unawaited(
-      AnalyticsService.setUserProperties(
-        goal: completedProfile.goal,
-        level: completedProfile.level,
-        streakMode: completedProfile.streakMode,
-      ),
-    );
+    if (_completingOnboarding) return;
+    _completingOnboarding = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return;
+      final completedProfile = profile.copyWith(onboardingCompleted: true);
+      final mode = StreakMode.fromId(completedProfile.streakMode);
+      final weeklyWorkouts = completedProfile.weeklyWorkoutsTarget.clamp(2, 7);
+      final suggestedMinutes =
+          (weeklyWorkouts *
+                  (completedProfile.dailyMinutes < 10
+                      ? 15
+                      : completedProfile.dailyMinutes))
+              .clamp(30, 180);
+      final nextGoals = state.goalConfig.copyWith(
+        streakMode: mode,
+        weeklyWorkoutsTarget: weeklyWorkouts,
+        weeklyMinutesTarget: suggestedMinutes,
+        dailyStreakTarget: completedProfile.dailyStreakTarget,
+      );
+      state = state.copyWith(
+        userProfile: completedProfile,
+        goalConfig: nextGoals,
+        activeCourseId: completedProfile.recommendedCourseId,
+        reminderTimes: [reminderTime],
+      );
+      await saveAll();
+      unawaited(
+        AnalyticsService.setUserProperties(
+          goal: completedProfile.goal,
+          level: completedProfile.level,
+          streakMode: completedProfile.streakMode,
+        ),
+      );
+    } finally {
+      _completingOnboarding = false;
+    }
   }
 
   // ============================================================
@@ -773,144 +1670,230 @@ class StreakNotifier extends Notifier<StreakState> {
   // ============================================================
 
   Future<void> updateGoalConfig(GoalConfig nextConfig) async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
     final prevMode = state.goalConfig.streakMode;
     final modeChanged = prevMode != nextConfig.streakMode;
     var nextStreak = state.streakCount;
+    final now = clock.now();
     if (modeChanged) {
-      final now = DateTime.now();
       nextStreak = nextConfig.streakMode == StreakMode.weekly
           ? goal_logic.computeWeeklyGoalStreak(state.sessions, nextConfig, now)
           : goal_logic.computeDailyStreakFromSessions(state.sessions, now);
     }
-    state = state.copyWith(
-      goalConfig: nextConfig,
-      streakCount: nextStreak,
-      clearLastGapProcessedDate: modeChanged,
-      maxStreak: modeChanged
-          ? state.maxStreak
-          : (nextStreak > state.maxStreak ? nextStreak : state.maxStreak),
-      userProfile: state.userProfile.copyWith(
-        streakMode: nextConfig.streakMode.id,
-        weeklyWorkoutsTarget: nextConfig.weeklyWorkoutsTarget,
+    state = streak_society_logic.syncStreakSocietyRewards(
+      state.copyWith(
+        goalConfig: nextConfig,
+        streakCount: nextStreak,
+        clearLastGapProcessedDate: modeChanged,
+        maxStreak: modeChanged
+            ? state.maxStreak
+            : (nextStreak > state.maxStreak ? nextStreak : state.maxStreak),
+        userProfile: state.userProfile.copyWith(
+          streakMode: nextConfig.streakMode.id,
+          weeklyWorkoutsTarget: nextConfig.weeklyWorkoutsTarget,
+        ),
       ),
+      now: now,
     );
     await saveAll();
   }
 
   Future<({int xp, int crystals, bool leveledUp})>
   claimWeeklyGoalReward() async {
-    final now = DateTime.now();
-    final progress = goal_logic.computeWeeklyProgress(
-      state.sessions,
-      state.goalConfig,
-      now,
-    );
-    if (!progress.canClaim) {
-      return (xp: 0, crystals: 0, leveledUp: false);
+    const empty = (xp: 0, crystals: 0, leveledUp: false);
+    if (_claimingWeeklyGoal) return empty;
+    _claimingWeeklyGoal = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      final now = clock.now();
+      final progress = goal_logic.computeWeeklyProgress(
+        state.sessions,
+        state.goalConfig,
+        now,
+      );
+      if (!progress.canClaim) return empty;
+      final oldLevel = level;
+      final nextConfig = state.goalConfig.copyWith(
+        claimedWeeklyKeys: {...state.goalConfig.claimedWeeklyKeys, progress.key},
+      );
+      state = state.copyWith(
+        goalConfig: nextConfig,
+        xp: state.xp + progress.rewardXp,
+        weeklyXp: state.weeklyXp + progress.rewardXp,
+        crystals: state.crystals + progress.rewardCrystals,
+      );
+      await saveAll();
+      unawaited(BackendService.claimGoalReward(kind: 'weekly', key: progress.key));
+      return (
+        xp: progress.rewardXp,
+        crystals: progress.rewardCrystals,
+        leveledUp: level > oldLevel,
+      );
+    } finally {
+      _claimingWeeklyGoal = false;
     }
-    final oldLevel = level;
-    final nextConfig = state.goalConfig.copyWith(
-      claimedWeeklyKeys: {...state.goalConfig.claimedWeeklyKeys, progress.key},
-    );
-    state = state.copyWith(
-      goalConfig: nextConfig,
-      xp: state.xp + progress.rewardXp,
-      weeklyXp: state.weeklyXp + progress.rewardXp,
-      crystals: state.crystals + progress.rewardCrystals,
-    );
-    await saveAll();
-    unawaited(BackendService.claimGoalReward(kind: 'weekly', key: progress.key));
-    return (
-      xp: progress.rewardXp,
-      crystals: progress.rewardCrystals,
-      leveledUp: level > oldLevel,
-    );
+  }
+
+  /// Разово выдаёт кристаллы за следующий достигнутый уровень [trackId].
+  /// Защищено синхронным re-entrancy guard и проверкой [_loadFailed].
+  Future<({int crystals, int claimedTier})> claimAchievementTier(
+    String trackId,
+  ) async {
+    const empty = (crystals: 0, claimedTier: 0);
+    if (_claimingAchievementTier) return empty;
+    _claimingAchievementTier = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      final outcome = achievement_tier_logic.claimAchievementTier(
+        state: state,
+        trackId: trackId,
+      );
+      if (outcome.crystals <= 0) return empty;
+      state = outcome.state;
+      await saveAll();
+      unawaited(
+        BackendService.claimAchievementTier(
+          trackId: trackId,
+          tier: outcome.claimedTier,
+        ),
+      );
+      return (crystals: outcome.crystals, claimedTier: outcome.claimedTier);
+    } finally {
+      _claimingAchievementTier = false;
+    }
   }
 
   Future<({int xp, int crystals, bool leveledUp})>
   claimMonthlyGoalReward() async {
-    final now = DateTime.now();
-    final progress = goal_logic.computeMonthlyProgress(
-      state.sessions,
-      state.goalConfig,
-      now,
-    );
-    if (!progress.canClaim) {
-      return (xp: 0, crystals: 0, leveledUp: false);
+    const empty = (xp: 0, crystals: 0, leveledUp: false);
+    if (_claimingMonthlyGoal) return empty;
+    _claimingMonthlyGoal = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      final now = clock.now();
+      final progress = goal_logic.computeMonthlyProgress(
+        state.sessions,
+        state.goalConfig,
+        now,
+      );
+      if (!progress.canClaim) return empty;
+      final oldLevel = level;
+      final nextConfig = state.goalConfig.copyWith(
+        claimedMonthlyKeys: {
+          ...state.goalConfig.claimedMonthlyKeys,
+          progress.key,
+        },
+      );
+      state = state.copyWith(
+        goalConfig: nextConfig,
+        xp: state.xp + progress.rewardXp,
+        weeklyXp: state.weeklyXp + progress.rewardXp,
+        crystals: state.crystals + progress.rewardCrystals,
+        regularUnlocked: {...state.regularUnlocked, 'monthly_goal_champ'},
+      );
+      await saveAll();
+      unawaited(
+        BackendService.claimGoalReward(kind: 'monthly', key: progress.key),
+      );
+      return (
+        xp: progress.rewardXp,
+        crystals: progress.rewardCrystals,
+        leveledUp: level > oldLevel,
+      );
+    } finally {
+      _claimingMonthlyGoal = false;
     }
-    final oldLevel = level;
-    final nextConfig = state.goalConfig.copyWith(
-      claimedMonthlyKeys: {
-        ...state.goalConfig.claimedMonthlyKeys,
-        progress.key,
-      },
-    );
-    state = state.copyWith(
-      goalConfig: nextConfig,
-      xp: state.xp + progress.rewardXp,
-      weeklyXp: state.weeklyXp + progress.rewardXp,
-      crystals: state.crystals + progress.rewardCrystals,
-      regularUnlocked: {...state.regularUnlocked, 'monthly_goal_champ'},
-    );
-    await saveAll();
-    unawaited(
-      BackendService.claimGoalReward(kind: 'monthly', key: progress.key),
-    );
-    return (
-      xp: progress.rewardXp,
-      crystals: progress.rewardCrystals,
-      leveledUp: level > oldLevel,
-    );
+  }
+
+  /// Единоразово забирает награду Месячного вызова (`+100` кристаллов и
+  /// постоянный коллекционный SVG-бейдж `YYYY-MM`) с синхронной защитой от двойного клика.
+  Future<({int crystals, String? badgeMonthKey})>
+  claimMonthlyChallengeReward() async {
+    const empty = (crystals: 0, badgeMonthKey: null);
+    if (_claimingMonthlyChallenge) return empty;
+    _claimingMonthlyChallenge = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      final res = monthly_logic.claimMonthlyChallenge(state, clock.now());
+      if (res.crystalsEarned <= 0 || res.unlockedBadgeMonthKey == null) {
+        return empty;
+      }
+      state = res.state;
+      await saveAll();
+      unawaited(
+        BackendService.claimMonthlyChallenge(
+          monthKey: res.unlockedBadgeMonthKey!,
+        ),
+      );
+      return (
+        crystals: res.crystalsEarned,
+        badgeMonthKey: res.unlockedBadgeMonthKey,
+      );
+    } finally {
+      _claimingMonthlyChallenge = false;
+    }
   }
 
   Future<({int xp, int crystals, bool leveledUp})> claimDailyMilestoneReward(
     int milestoneDays,
   ) async {
-    if (state.goalConfig.streakMode != StreakMode.daily) {
-      return (xp: 0, crystals: 0, leveledUp: false);
+    const empty = (xp: 0, crystals: 0, leveledUp: false);
+    if (_claimingMilestone) return empty;
+    _claimingMilestone = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return empty;
+      if (state.goalConfig.streakMode != StreakMode.daily) return empty;
+      final milestone = goal_logic.dailyStreakMilestones
+          .where((m) => m.days == milestoneDays)
+          .firstOrNull;
+      if (milestone == null) return empty;
+      if (state.streakCount < milestone.days ||
+          state.goalConfig.claimedDailyMilestones.contains(milestone.days)) {
+        return empty;
+      }
+      final oldLevel = level;
+      final nextConfig = state.goalConfig.copyWith(
+        claimedDailyMilestones: {
+          ...state.goalConfig.claimedDailyMilestones,
+          milestone.days,
+        },
+      );
+      state = state.copyWith(
+        goalConfig: nextConfig,
+        xp: state.xp + milestone.rewardXp,
+        weeklyXp: state.weeklyXp + milestone.rewardXp,
+        crystals: state.crystals + milestone.rewardCrystals,
+      );
+      await saveAll();
+      unawaited(
+        BackendService.claimGoalReward(
+          kind: 'daily_milestone',
+          key: 'daily_${milestone.days}',
+          milestoneDays: milestone.days,
+        ),
+      );
+      return (
+        xp: milestone.rewardXp,
+        crystals: milestone.rewardCrystals,
+        leveledUp: level > oldLevel,
+      );
+    } finally {
+      _claimingMilestone = false;
     }
-    final milestone = goal_logic.dailyStreakMilestones
-        .where((m) => m.days == milestoneDays)
-        .firstOrNull;
-    if (milestone == null) {
-      return (xp: 0, crystals: 0, leveledUp: false);
-    }
-    if (state.streakCount < milestone.days ||
-        state.goalConfig.claimedDailyMilestones.contains(milestone.days)) {
-      return (xp: 0, crystals: 0, leveledUp: false);
-    }
-    final oldLevel = level;
-    final nextConfig = state.goalConfig.copyWith(
-      claimedDailyMilestones: {
-        ...state.goalConfig.claimedDailyMilestones,
-        milestone.days,
-      },
-    );
-    state = state.copyWith(
-      goalConfig: nextConfig,
-      xp: state.xp + milestone.rewardXp,
-      weeklyXp: state.weeklyXp + milestone.rewardXp,
-      crystals: state.crystals + milestone.rewardCrystals,
-    );
-    await saveAll();
-    unawaited(
-      BackendService.claimGoalReward(
-        kind: 'daily_milestone',
-        key: 'daily_${milestone.days}',
-        milestoneDays: milestone.days,
-      ),
-    );
-    return (
-      xp: milestone.rewardXp,
-      crystals: milestone.rewardCrystals,
-      leveledUp: level > oldLevel,
-    );
   }
 
   Future<void> acceptGoalAdaptation(
     goal_logic.GoalAdaptationSuggestion suggestion,
   ) async {
-    final curKey = goal_logic.weekKey(DateTime.now());
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final curKey = goal_logic.weekKey(clock.now());
     final next = state.goalConfig.copyWith(
       weeklyWorkoutsTarget: suggestion.suggestedWorkouts,
       weeklyMinutesTarget: suggestion.suggestedMinutes,
@@ -920,7 +1903,9 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   Future<void> dismissGoalAdaptation() async {
-    final curKey = goal_logic.weekKey(DateTime.now());
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    final curKey = goal_logic.weekKey(clock.now());
     state = state.copyWith(
       goalConfig: state.goalConfig.copyWith(dismissedAdaptationWeekKey: curKey),
     );
@@ -928,14 +1913,99 @@ class StreakNotifier extends Notifier<StreakState> {
   }
 
   // ============================================================
+  // ПАРИ НА СТРИК И СУНДУКИ УТРА И ВЕЧЕРА
+  // ============================================================
+
+  Future<bool> startWager() async {
+    if (_startingWager) return false;
+    _startingWager = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      final res = wager_logic.startStreakWager(state, clock.now());
+      if (!res.started) return false;
+      state = res.state;
+      await saveAll();
+      unawaited(
+        BackendService.startStreakWager(mode: state.activeWager!.mode.id),
+      );
+      return true;
+    } finally {
+      _startingWager = false;
+    }
+  }
+
+  Future<int> claimWagerReward() async {
+    if (_claimingWager) return 0;
+    _claimingWager = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return 0;
+      final res = wager_logic.claimStreakWagerReward(state);
+      if (res.crystalsEarned == 0) return 0;
+      state = res.state;
+      await saveAll();
+      unawaited(BackendService.claimStreakWager());
+      return res.crystalsEarned;
+    } finally {
+      _claimingWager = false;
+    }
+  }
+
+  Future<void> dismissFailedWager() async {
+    await _awaitReadyIfLoading();
+    if (!_guardWriteAllowed()) return;
+    if (state.activeWager?.isFailed != true) return;
+    state = state.copyWith(clearActiveWager: true);
+    await saveAll();
+  }
+
+  Future<bool> claimTimedChest(TimedChestKind kind) async {
+    if (_claimingTimedChest) return false;
+    _claimingTimedChest = true;
+    try {
+      await _awaitReadyIfLoading();
+      if (!_guardWriteAllowed()) return false;
+      final res = wager_logic.claimTimedChest(
+        state: state,
+        kind: kind,
+        now: clock.now(),
+      );
+      if (!res.claimed) return false;
+      state = res.state;
+      await saveAll();
+      unawaited(BackendService.claimTimedChest(kind: kind.id));
+      return true;
+    } finally {
+      _claimingTimedChest = false;
+    }
+  }
+
+  // ============================================================
   // СБРОС ЛОКАЛЬНЫХ ДАННЫХ И ЭКСПОРТ / ИМПОРТ
   // ============================================================
 
   /// Очищает локальный прогресс и привязку к аккаунту без отправки в облако.
-  Future<void> resetLocalData({bool clearOwner = true}) async {
+  Future<void> resetLocalData({
+    bool clearOwner = true,
+    bool resetCorruptedBox = false,
+  }) async {
     _cloudTimer?.cancel();
     _pendingAutoClaim = null;
+    _lastGrantedProFreezesMonth = null;
     _setLoadFailed(false);
+
+    if (resetCorruptedBox) {
+      try {
+        await ref.read(storageServiceProvider).resetSecureBox();
+      } catch (e, stack) {
+        ErrorReporter.record(
+          e,
+          stack,
+          reason: 'StreakNotifier.resetLocalData.resetSecureBox',
+        );
+      }
+    }
 
     try {
       await _repo.clearAll(clearOwner: clearOwner);
@@ -978,7 +2048,7 @@ class StreakNotifier extends Notifier<StreakState> {
 
   Future<bool> importJson(String jsonString) async {
     await ready;
-    if (_loadFailed) return false;
+    if (!_guardWriteAllowed()) return false;
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final imported = StreakState.fromJson(data);
     state = mergeSafeImport(state, imported);

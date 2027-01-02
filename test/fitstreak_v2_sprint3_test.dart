@@ -15,6 +15,8 @@ import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/muscle_map_widget.dart';
 import 'package:fitstreak/widgets/victory_story_card.dart';
 
+import 'helpers/in_memory_secure_key_store.dart';
+
 class _Sprint3Notifier extends StreakNotifier {
   final StreakState _initial;
   _Sprint3Notifier(this._initial);
@@ -28,8 +30,12 @@ void main() {
     test('сохраняет историю оценок и советует облегчить темп после 2 «Тяжело» подряд', () async {
       final dir = await Directory.systemTemp.createTemp('fitstreak_effort_');
       Hive.init(dir.path);
+      StorageService.setInstanceForTesting(
+        StorageService(keyStore: InMemorySecureKeyStore(), retryDelay: Duration.zero),
+      );
       await StorageService.open();
       addTearDown(() async {
+        StorageService.resetInstanceForTesting();
         await Hive.close();
         await dir.delete(recursive: true);
       });

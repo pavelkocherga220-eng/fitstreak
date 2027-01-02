@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +13,8 @@ import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/achievements_screen.dart';
 import 'package:fitstreak/screens/shop_screen.dart';
 import 'package:fitstreak/screens/workout_summary_screen.dart';
+import 'package:fitstreak/services/home_widget_sync_service.dart';
 import 'package:fitstreak/theme/app_theme.dart';
-import 'package:fitstreak/widgets/widget_ui.dart';
 
 class _FixedStreakNotifier extends StreakNotifier {
   final StreakState _initial;
@@ -65,8 +67,8 @@ void main() {
   });
 
   group('Виджеты и экраны в понедельном режиме', () {
-    testWidgets('FitStreakWidgetUI показывает "нед. стрик" и прогресс плана недели', (tester) async {
-      final now = DateTime.now();
+    test('widget_state_v2 передаёт weekly режим и прогресс плана недели', () {
+      final now = DateTime(2026, 12, 29, 12, 0);
       final weeklyState = StreakState(
         streakCount: 3,
         weeklyXp: 240,
@@ -81,29 +83,15 @@ void main() {
         ],
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('ru'),
-          supportedLocales: const [Locale('ru'), Locale('en')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: Scaffold(
-            body: FittedBox(
-              child: FitStreakWidgetUI(
-                state: weeklyState,
-                primaryColor: AppColors.primary,
-              ),
-            ),
-          ),
-        ),
-      );
+      final map = jsonDecode(
+        buildWidgetStateV2Json(weeklyState, localeCode: 'ru', now: now),
+      ) as Map<String, dynamic>;
 
-      expect(find.text('3 нед. стрик'), findsOneWidget);
-      expect(find.textContaining('План недели: 2/4'), findsOneWidget);
-      expect(find.textContaining('дн. стрик'), findsNothing);
+      expect(map['streakMode'], 'weekly');
+      expect(map['streakCount'], 3);
+      expect(map['weeklyWorkoutsDone'], 2);
+      expect(map['weeklyWorkoutsTarget'], 4);
+      expect(map['weeklyXp'], 240);
     });
 
     testWidgets('ShopScreen показывает восстановление в неделях и защиту 1 недели', (tester) async {
@@ -163,8 +151,8 @@ void main() {
       await tester.pumpWidget(_wrap(state, const AchievementsScreen()));
       await tester.pump();
 
-      expect(find.text('Стрик в 7 нед. подряд'), findsOneWidget);
-      expect(find.text('Стрик в 14 нед. подряд'), findsOneWidget);
+      expect(find.text('Стрик в 3 нед. подряд'), findsOneWidget);
+      expect(find.textContaining('дн. подряд'), findsNothing);
     });
   });
 }

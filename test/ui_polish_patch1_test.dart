@@ -97,8 +97,8 @@ void main() {
       await tester.pumpWidget(_wrapRu(state, const GoalsScreen(showBackButton: false)));
       await tester.pumpAndSettle();
 
-      // Кристалл присутствует, кавычки типографические, нет «Бронзового сундука» и замков
-      expect(find.byIcon(Icons.diamond_rounded), findsOneWidget);
+      // Кристалл присутствует (веха + недельный челлендж), кавычки типографические, нет «Бронзового сундука» и замков
+      expect(find.byIcon(Icons.diamond_rounded), findsAtLeastNWidgets(1));
       expect(find.text('Попробуй тип «Кардио»'), findsOneWidget);
       expect(find.text('Бронзовый'), findsOneWidget);
       expect(find.textContaining('Бронзовый сундук'), findsNothing);

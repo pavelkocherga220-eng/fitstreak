@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fitstreak/config/store_config.dart';
 import 'package:fitstreak/logic/streak_logic.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/providers/streak_provider.dart';
@@ -64,6 +65,9 @@ void main() {
         ProviderScope(
           key: const ValueKey('free'),
           overrides: [
+            storeConfigProvider.overrideWithValue(
+              const StoreConfig(channel: 'google_play', billingEnabled: true),
+            ),
             streakProvider.overrideWith(_FakeStreakNotifier.new),
           ],
           child: const MaterialApp(
@@ -88,6 +92,9 @@ void main() {
         ProviderScope(
           key: const ValueKey('pro'),
           overrides: [
+            storeConfigProvider.overrideWithValue(
+              const StoreConfig(channel: 'google_play', billingEnabled: true),
+            ),
             streakProvider.overrideWith(_FakeStreakNotifier.new),
             subscriptionProvider.overrideWith(_ProSubNotifier.new),
           ],

@@ -12,20 +12,23 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
 import 'config/legal_config.dart';
+import 'config/store_config.dart';
 import 'l10n/app_strings.dart';
-import 'models/app_theme.dart';
 import 'models/user_profile.dart';
+import 'providers/auth_provider.dart';
 import 'providers/streak_provider.dart';
 import 'providers/theme_provider.dart';
-import 'screens/disclaimer_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/app_check_service.dart';
+import 'services/error_reporter.dart';
 import 'services/notification_service.dart';
+import 'services/pro_cache_service.dart';
 import 'services/remote_config_service.dart';
+import 'services/secure_key_store.dart';
 import 'services/storage_service.dart';
 import 'services/subscription_service.dart';
 import 'services/voice_service.dart';
-import 'sound/sound_player.dart';
 import 'theme/app_theme.dart';
 import 'widgets/exercise_visual.dart';
 
@@ -93,10 +96,19 @@ void main() async {
     );
   };
   await Hive.initFlutter();
+  final storeConfig = StoreConfig.fromEnvironment();
+  const keyStore = FlutterSecureKeyStore();
+  final proCache = ProCacheService(keyStore: keyStore);
   try {
-    await StorageService.open();
-  } catch (e) {
-    debugPrint('Hive open failed: $e');
+    await StorageService.init(
+      onMigrateLegacyPro: (ownerUid, isPro) => proCache.write(
+        isPro: isPro,
+        uid: ownerUid,
+        storeChannel: storeConfig.channel,
+      ),
+    );
+  } catch (e, stack) {
+    ErrorReporter.record(e, stack, reason: 'main.storageInit');
   }
 
   if (!kIsWeb) {
@@ -108,64 +120,91 @@ void main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: kDebugMode
-            ? AndroidProvider.debug
-            : AndroidProvider.playIntegrity,
+      unawaited(
+        activateAppCheckIfSupported(
+          storeConfig: storeConfig,
+          activate: () => FirebaseAppCheck.instance.activate(
+            androidProvider: kDebugMode
+                ? AndroidProvider.debug
+                : AndroidProvider.playIntegrity,
+          ),
+        ).catchError((Object e, StackTrace stack) {
+          ErrorReporter.record(e, stack, reason: 'main.appCheckInit');
+        }),
       );
-      await RemoteConfigService.init();
-    } catch (e) {
-      debugPrint('Firebase init failed: $e');
+      unawaited(
+        RemoteConfigService.init().catchError((Object e, StackTrace stack) {
+          ErrorReporter.record(e, stack, reason: 'main.remoteConfigInit');
+        }),
+      );
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'main.firebaseInit');
     }
-    try {
-      await initNotifications(requestPermission: false);
-    } catch (e) {
-      debugPrint('Notifications init failed: $e');
-    }
-    preloadSounds();
+    unawaited(
+      initNotifications(requestPermission: false).catchError(
+        (Object e, StackTrace stack) {
+          ErrorReporter.record(e, stack, reason: 'main.notificationsInit');
+        },
+      ),
+    );
+  }
+
+  final initialUid = (!kIsWeb && Firebase.apps.isNotEmpty)
+      ? FirebaseAuth.instance.currentUser?.uid
+      : null;
+  final preloadedIsPro = await proCache.preload(
+    uid: initialUid,
+    storeChannel: storeConfig.channel,
+  );
+  bool? initialOnboardingCompleted;
+  if (Hive.isBoxOpen(StorageService.prefsBoxName)) {
+    initialOnboardingCompleted =
+        (Hive.box<dynamic>(StorageService.prefsBoxName)
+                .get('onboarding_completed') as bool?) ??
+        false;
   }
 
   ExerciseVisual.preloadManifest();
-  runApp(const ProviderScope(child: FitStreakApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        secureKeyStoreProvider.overrideWithValue(keyStore),
+        proCacheServiceProvider.overrideWithValue(proCache),
+        preloadedProStatusProvider.overrideWithValue(preloadedIsPro),
+      ],
+      child: FitStreakApp(
+        initialOnboardingCompleted: initialOnboardingCompleted,
+      ),
+    ),
+  );
 }
 
 class FitStreakApp extends ConsumerStatefulWidget {
-  const FitStreakApp({super.key});
+  final bool? initialOnboardingCompleted;
+
+  const FitStreakApp({super.key, this.initialOnboardingCompleted});
 
   @override
   ConsumerState<FitStreakApp> createState() => _FitStreakAppState();
 }
 
 class _FitStreakAppState extends ConsumerState<FitStreakApp> {
-  static const String _disclaimerKey = 'disclaimer_accepted';
   static const String _onboardingKey = 'onboarding_completed';
 
-  bool _disclaimerAccepted = false;
   bool _onboardingCompleted = false;
   bool _autoStartIntro = false;
   bool _prefsLoaded = false;
   StreamSubscription<User?>? _authSub;
 
-  // Обратная совместимость для экранов, которые переводятся на AppTheme пошагово.
-  static const List<AppThemeData> _legacyThemes = [
-    AppThemeData(
-      name: 'Dark',
-      primary: AppColors.primary,
-      secondary: AppColors.success,
-      background: AppColors.darkBg,
-    ),
-    AppThemeData(
-      name: 'Light',
-      primary: AppColors.primary,
-      secondary: AppColors.success,
-      background: AppColors.lightBg,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
-    _loadAppPrefs();
+    if (widget.initialOnboardingCompleted != null) {
+      _onboardingCompleted = widget.initialOnboardingCompleted!;
+      _prefsLoaded = true;
+    } else {
+      _loadAppPrefs();
+    }
     final initialLocale = ref.read(localeProvider);
     VoiceService.instance.setLanguageCode(
       initialLocale?.languageCode ??
@@ -175,7 +214,10 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       final subNotifier = ref.read(subscriptionProvider.notifier);
       await subNotifier.init();
       if (!kIsWeb && Firebase.apps.isNotEmpty) {
-        await subNotifier.syncUser(FirebaseAuth.instance.currentUser?.uid);
+        final guest = await ref.read(authServiceProvider).ensureGuestProfile();
+        await subNotifier.syncUser(
+          guest?.uid ?? FirebaseAuth.instance.currentUser?.uid,
+        );
       }
     });
     if (!kIsWeb && Firebase.apps.isNotEmpty) {
@@ -195,28 +237,16 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
 
   Future<void> _loadAppPrefs() async {
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       if (!mounted) return;
-      final accepted = (box.get(_disclaimerKey) as bool?) ?? false;
       final onboarded = (box.get(_onboardingKey) as bool?) ?? false;
       setState(() {
-        _disclaimerAccepted = accepted;
         _onboardingCompleted = onboarded;
         _prefsLoaded = true;
       });
-    } catch (e) {
-      debugPrint('app prefs load error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'FitStreakApp._loadAppPrefs');
       if (mounted) setState(() => _prefsLoaded = true);
-    }
-  }
-
-  Future<void> _acceptDisclaimer() async {
-    setState(() => _disclaimerAccepted = true);
-    try {
-      final box = await StorageService.open();
-      await box.put(_disclaimerKey, true);
-    } catch (e) {
-      debugPrint('disclaimer save error: $e');
     }
   }
 
@@ -241,25 +271,28 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         streakCount: 0,
         enableEveningRescue: true,
       );
-    } catch (e) {
-      debugPrint('scheduleReminders onboarding error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'FitStreakApp._completeOnboarding.scheduleReminders',
+      );
     }
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put(_onboardingKey, true);
-    } catch (e) {
-      debugPrint('onboarding save error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(
+        e,
+        stack,
+        reason: 'FitStreakApp._completeOnboarding.savePref',
+      );
     }
     if (!mounted) return;
     setState(() {
       _autoStartIntro = startIntroWorkout;
       _onboardingCompleted = true;
     });
-  }
-
-  void _onThemeIndexChanged(int index) {
-    final mode = index == 1 ? ThemeMode.light : ThemeMode.dark;
-    ref.read(themeModeProvider.notifier).setThemeMode(mode);
   }
 
   @override
@@ -270,18 +303,19 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
           next?.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
       VoiceService.instance.setLanguageCode(activeLang);
     });
+    ref.listen<int>(onboardingResetSignalProvider, (_, _) {
+      if (!mounted) return;
+      setState(() {
+        _onboardingCompleted = false;
+        _autoStartIntro = false;
+      });
+    });
     final themeMode = ref.watch(themeModeProvider);
-    final selectedIndex = themeMode == ThemeMode.light ? 1 : 0;
-    final currentTheme = _legacyThemes[selectedIndex];
+    final accentThemeId = ref.watch(effectiveAccentThemeIdProvider);
 
     Widget home;
     if (!_prefsLoaded) {
       home = const Scaffold(body: Center(child: CircularProgressIndicator()));
-    } else if (!_disclaimerAccepted) {
-      home = DisclaimerScreen(
-        primaryColor: AppColors.primary,
-        onAccepted: _acceptDisclaimer,
-      );
     } else if (!_onboardingCompleted) {
       home = OnboardingScreen(
         primaryColor: AppColors.primary,
@@ -289,10 +323,6 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
       );
     } else {
       home = MainShell(
-        currentTheme: currentTheme,
-        themes: _legacyThemes,
-        selectedThemeIndex: selectedIndex,
-        onThemeChanged: _onThemeIndexChanged,
         autoStartIntroWorkout: _autoStartIntro,
       );
     }
@@ -307,8 +337,8 @@ class _FitStreakAppState extends ConsumerState<FitStreakApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(accentThemeId: accentThemeId),
+      darkTheme: AppTheme.dark(accentThemeId: accentThemeId),
       themeMode: themeMode,
       home: home,
     );

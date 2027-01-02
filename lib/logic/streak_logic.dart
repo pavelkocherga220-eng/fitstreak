@@ -102,14 +102,21 @@ DateTime nextReminderDate(
 }
 
 /// Стоимость восстановления сгоревшего стрика в кристаллах.
-const int streakRepairCost = 200;
+const int streakRepairCost = 500;
 
 /// Окно восстановления сгоревшего стрика (48 часов).
 const Duration streakRepairWindow = Duration(hours: 48);
 
 /// Награда за просмотр одного Rewarded-видео и дневной лимит.
-const int rewardedAdCrystals = 25;
+const int rewardedAdCrystals = 10;
 const int maxRewardedAdsPerDay = 2;
+
+/// Кап запаса заморозок стрика (Free / FitStreak Pro).
+const int maxFreeFreezes = 2;
+const int maxProFreezes = 4;
+
+/// Длительность буста 2x XP.
+const Duration xpBoostDuration = Duration(minutes: 30);
 
 /// Можно ли восстановить недавно сгоревший стрик.
 bool canRepairStreak({

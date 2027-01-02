@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_compact_label">FitStreak 2×2</string>
+    <string name="widget_compact_description">Стрик, маскот и быстрый старт тренировки</string>
+    <string name="widget_wide_label">FitStreak 4×2</string>
+    <string name="widget_wide_description">Стрик, прогресс недели, маскот и кнопка спасения</string>
+</resources>

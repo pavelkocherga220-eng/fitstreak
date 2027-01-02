@@ -1,13 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/cosmetic_item.dart';
+import '../services/error_reporter.dart';
 import '../services/storage_service.dart';
+import '../services/subscription_service.dart';
+import 'streak_provider.dart';
 
 /// Провайдер темы приложения: Тёмная (по умолчанию) или Светлая.
 final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((
   ref,
 ) {
   return ThemeModeNotifier();
+});
+
+/// Эффективный ID акцентной темы (с учётом владения предметом и Pro-доступа).
+/// Безопасно откатывается к `coral` при отсутствии прав.
+final effectiveAccentThemeIdProvider = Provider<String>((ref) {
+  final state = ref.watch(streakProvider);
+  final hasPro = ref.watch(hasProAccessProvider);
+  return resolveEffectiveAccentThemeId(state, hasProAccess: hasPro);
 });
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
@@ -19,15 +31,15 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
 
   Future<void> _load() async {
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       final saved = box.get(_storageKey) as String?;
       if (saved == 'light') {
         state = ThemeMode.light;
       } else if (saved == 'dark') {
         state = ThemeMode.dark;
       }
-    } catch (e) {
-      debugPrint('ThemeModeNotifier load error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'ThemeModeNotifier._load');
     }
   }
 
@@ -35,10 +47,10 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
     if (state == mode) return;
     state = mode;
     try {
-      final box = await StorageService.open();
+      final box = await StorageService.openPrefsBox();
       await box.put(_storageKey, mode == ThemeMode.light ? 'light' : 'dark');
-    } catch (e) {
-      debugPrint('ThemeModeNotifier save error: $e');
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: 'ThemeModeNotifier.setThemeMode');
     }
   }
 
