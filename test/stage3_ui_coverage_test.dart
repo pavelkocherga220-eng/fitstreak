@@ -344,13 +344,25 @@ void main() {
         tester.element(find.byType(ProfileScreen)),
       );
       expect(container.read(themeModeProvider), ThemeMode.dark);
+      await tester.ensureVisible(find.text('Тема'));
+      await tester.pump();
       await tester.tap(find.byType(Switch).first);
       await tester.pump();
       expect(container.read(themeModeProvider), ThemeMode.light);
 
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      await tester.scrollUntilVisible(
+        find.text('Войти через Google'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
       expect(find.text('Войти через Google'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Сбросить локальные данные'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
       expect(find.text('Сбросить локальные данные'), findsOneWidget);
     });
   });

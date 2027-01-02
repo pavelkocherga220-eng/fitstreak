@@ -10,10 +10,12 @@ import 'package:fitstreak/l10n/app_strings.dart';
 import 'package:fitstreak/main.dart';
 import 'package:fitstreak/models/streak_state.dart';
 import 'package:fitstreak/models/user_profile.dart';
+import 'package:fitstreak/providers/streak_provider.dart';
 import 'package:fitstreak/screens/disclaimer_screen.dart';
 import 'package:fitstreak/screens/onboarding_screen.dart';
 import 'package:fitstreak/services/storage_service.dart';
 
+import 'helpers/hive_test_cleanup.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 
 void main() {
@@ -197,9 +199,7 @@ void main() {
     tearDown(() async {
       StorageService.resetInstanceForTesting();
       await Hive.close();
-      if (tempDir.existsSync()) {
-        await tempDir.delete(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     testWidgets(
@@ -209,6 +209,7 @@ void main() {
           ProviderScope(
             overrides: [
               localeProvider.overrideWith(_FixedRuLocaleNotifier.new),
+              streakProvider.overrideWith(() => _TestStreakNotifier()),
             ],
             child: const FitStreakApp(),
           ),
@@ -227,4 +228,12 @@ void main() {
 class _FixedRuLocaleNotifier extends LocaleNotifier {
   @override
   Locale? build() => const Locale('ru');
+}
+
+class _TestStreakNotifier extends StreakNotifier {
+  @override
+  StreakState build() => const StreakState();
+
+  @override
+  Future<void> saveAll({bool cloud = true}) async {}
 }

@@ -730,6 +730,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final monday = find.text('Пн');
+      await tester.scrollUntilVisible(
+        monday,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.ensureVisible(monday);
       await tester.pumpAndSettle();
 

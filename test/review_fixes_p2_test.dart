@@ -364,18 +364,27 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
+      final cosmeticsScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
       await tester.scrollUntilVisible(
         find.text('Рамка «Пламя»'),
         200,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: cosmeticsScrollable,
       );
       expect(find.text('Рамка «Пламя»'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Титул «Стальная воля»'),
+        find.text('Рамка «Северное сияние»'),
         200,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: cosmeticsScrollable,
       );
       expect(find.text('Рамка «Северное сияние»'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Титул «Стальная воля»'),
+        200,
+        scrollable: cosmeticsScrollable,
+      );
       expect(find.text('Титул «Стальная воля»'), findsOneWidget);
     });
 
