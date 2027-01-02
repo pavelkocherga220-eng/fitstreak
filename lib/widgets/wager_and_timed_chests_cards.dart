@@ -449,7 +449,7 @@ class TimedChestsCard extends StatelessWidget {
                 child: Text(
                   s.t(
                     'Сундуки утра и вечера',
-                    'Early Bird & Night Owl Chests',
+                    'Morning & Evening Chests',
                   ),
                   style: TextStyle(
                     color: c.textPrimary,
@@ -524,8 +524,8 @@ class _TimedChestSlot extends StatelessWidget {
     final isMorning = kind == TimedChestKind.earlyBird;
 
     final title = isMorning
-        ? s.t('Утренний сундук (06:00–12:00)', 'Early Bird Chest (06:00–12:00)')
-        : s.t('Вечерний сундук (18:00–23:59)', 'Night Owl Chest (18:00–23:59)');
+        ? s.t('Утренний сундук (06:00–12:00)', 'Morning Chest (06:00–12:00)')
+        : s.t('Вечерний сундук (18:00–23:59)', 'Evening Chest (18:00–23:59)');
 
     final icon = isMorning
         ? Icons.wb_sunny_outlined

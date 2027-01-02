@@ -31,6 +31,7 @@ import 'package:fitstreak/theme/app_theme.dart';
 import 'package:fitstreak/widgets/cosmetic_backgrounds.dart';
 import 'package:fitstreak/widgets/mascot_companion.dart';
 import 'package:fitstreak/widgets/victory_story_card.dart';
+import 'package:fitstreak/widgets/wager_and_timed_chests_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -690,5 +691,123 @@ void main() {
         expect(flameIcon.color, const Color(0xFFF5B731));
       });
     });
+  });
+
+  group('HV-2: GLOSSARY.md EN timed-chest and league terminology', () {
+    test('EN timed-chest notification phrases contain no "early bird" or "night owl"', () {
+      const timedChestScenarios = [
+        NotificationScenario.timedChestEarlyBird,
+        NotificationScenario.timedChestNightOwl,
+      ];
+
+      for (final scenario in timedChestScenarios) {
+        for (final tone in NotificationTone.values) {
+          final bank = notificationPhraseBank(
+            scenario: scenario,
+            tone: tone,
+            isEn: true,
+          );
+          for (final copy in bank) {
+            final combined =
+                '${copy.title} ${copy.body} ${copy.bigText}'.toLowerCase();
+            expect(
+              combined.contains('early bird'),
+              isFalse,
+              reason:
+                  '$scenario/$tone should not contain "early bird": $combined',
+            );
+            expect(
+              combined.contains('night owl'),
+              isFalse,
+              reason:
+                  '$scenario/$tone should not contain "night owl": $combined',
+            );
+          }
+        }
+      }
+    });
+
+    test('EN league notification phrases contain no "leaderboard"', () {
+      const leagueScenarios = [
+        NotificationScenario.leagueFinale,
+        NotificationScenario.leaguePromotion,
+      ];
+
+      for (final scenario in leagueScenarios) {
+        for (final tone in NotificationTone.values) {
+          final bank = notificationPhraseBank(
+            scenario: scenario,
+            tone: tone,
+            isEn: true,
+            xpToPromotion: 50,
+          );
+          for (final copy in bank) {
+            final combined =
+                '${copy.title} ${copy.body} ${copy.bigText}'.toLowerCase();
+            expect(
+              combined.contains('leaderboard'),
+              isFalse,
+              reason:
+                  '$scenario/$tone should not contain "leaderboard": $combined',
+            );
+          }
+        }
+      }
+    });
+
+    test('EN league promotion notification phrases contain no "shield"', () {
+      for (final tone in NotificationTone.values) {
+        final bank = notificationPhraseBank(
+          scenario: NotificationScenario.leaguePromotion,
+          tone: tone,
+          isEn: true,
+          xpToPromotion: 50,
+        );
+        for (final copy in bank) {
+          final combined =
+              '${copy.title} ${copy.body} ${copy.bigText}'.toLowerCase();
+          expect(
+            combined.contains('shield'),
+            isFalse,
+            reason:
+                'leaguePromotion/$tone should not contain "shield": $combined',
+          );
+        }
+      }
+    });
+
+    testWidgets(
+      'TimedChestsCard renders Morning & Evening Chests copy in EN without Early Bird / Night Owl',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [Locale('ru'), Locale('en')],
+            locale: const Locale('en'),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: TimedChestsCard(
+                  state: const StreakState(),
+                  now: DateTime(2026, 4, 1, 10, 0),
+                  onClaimChest: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Morning & Evening Chests'), findsOneWidget);
+        expect(find.text('Morning Chest (06:00–12:00)'), findsOneWidget);
+        expect(find.text('Evening Chest (18:00–23:59)'), findsOneWidget);
+        expect(find.textContaining('Early Bird'), findsNothing);
+        expect(find.textContaining('Night Owl'), findsNothing);
+      },
+    );
   });
 }
