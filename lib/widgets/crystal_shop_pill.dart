@@ -21,6 +21,7 @@ final extraUnclaimedChestProvider = Provider<bool>((ref) {
   final now = clock.now();
   if (hasOpenTimedChest(state, now)) return true;
   if (hasClaimableMonthlyChallenge(state, now)) return true;
+  if (state.completedLessonIds.isEmpty) return false;
   final catalog = ref.watch(courseCatalogProvider).valueOrNull;
   if (catalog == null) return false;
   return hasUnclaimedCourseChest(catalog, state);
@@ -91,58 +92,65 @@ class CrystalShopPill extends ConsumerWidget {
               ),
             );
           },
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 8 : 10,
-                  vertical: compact ? 5 : 6,
-                ),
-                decoration: BoxDecoration(
-                  color: iceSky.withValues(alpha: isDark ? 0.12 : 0.10),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: iceSky.withValues(alpha: isDark ? 0.35 : 0.42),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.diamond_rounded,
-                      color: iconColor,
-                      size: compact ? 13 : 15,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(
+              widthFactor: 1.0,
+              heightFactor: 1.0,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 8 : 10,
+                      vertical: compact ? 5 : 6,
                     ),
-                    SizedBox(width: compact ? 3 : 5),
-                    Text(
-                      '$crystals',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: compact ? 12 : 13,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    decoration: BoxDecoration(
+                      color: iceSky.withValues(alpha: isDark ? 0.12 : 0.10),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: iceSky.withValues(alpha: isDark ? 0.35 : 0.42),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              if (showDot)
-                Positioned(
-                  right: -2,
-                  top: -2,
-                  child: Container(
-                    key: const Key('crystal_shop_indicator_dot'),
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: c.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: c.bg, width: 1.5),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.diamond_rounded,
+                          color: iconColor,
+                          size: compact ? 13 : 15,
+                        ),
+                        SizedBox(width: compact ? 3 : 5),
+                        Text(
+                          '$crystals',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: compact ? 12 : 13,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-            ],
+                  if (showDot)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        key: const Key('crystal_shop_indicator_dot'),
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: c.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.bg, width: 1.5),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

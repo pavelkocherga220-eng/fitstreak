@@ -21,6 +21,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'helpers/hive_test_cleanup.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 
 class _InMemoryRepo implements StreakRepository {
@@ -273,9 +274,7 @@ void main() {
     tearDown(() async {
       StorageService.resetInstanceForTesting();
       await Hive.close();
-      if (hiveDir.existsSync()) {
-        await hiveDir.delete(recursive: true);
-      }
+      await safeDeleteTempDir(hiveDir);
     });
 
     test('loads legacy JSON, migrates idempotently, and blocks double-tap claim via guard', () async {
@@ -511,9 +510,7 @@ void main() {
     tearDown(() async {
       StorageService.resetInstanceForTesting();
       await Hive.close();
-      if (hiveDir.existsSync()) {
-        await hiveDir.delete(recursive: true);
-      }
+      await safeDeleteTempDir(hiveDir);
     });
 
     Future<void> pumpAchievements(

@@ -7,8 +7,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../logic/notification_phrases.dart';
 import '../logic/notification_plan.dart';
-import '../logic/wager_and_timed_chests_logic.dart' as wager_logic;
-import '../models/cosmetic_item.dart' show resolveAccentPalette;
+import '../models/cosmetic_item.dart'
+    show resolveAccentPalette, resolveEffectiveAccentThemeId;
 import '../models/streak_state.dart';
 import '../models/streak_wager.dart';
 import '../theme/app_theme.dart';
@@ -413,45 +413,57 @@ Future<void> scheduleReminders(
   }
 }
 
-/// Планирует полный набор напоминаний из [StreakState], включая тон уведомлений,
-/// сработавшую вчера заморозку, зону повышения в лиге, сундуки утра/вечера и цвет акцента.
-Future<void> scheduleRemindersForState(
+/// Чистая проекция параметров и плана уведомлений из [StreakState]
+/// (используется [scheduleRemindersForState] и тестами).
+({
+  bool skipToday,
+  bool hasUnclaimedChest,
+  int? xpToLeaguePromotion,
+  String effectiveAccentThemeId,
+  Color accentColor,
+  List<PlannedNotification> plan,
+}) resolveStateNotificationSchedule(
   StreakState state, {
+  required DateTime now,
   required bool isEn,
   bool? skipToday,
   List<TimeOfDay>? overrideTimes,
   bool? overrideRescue,
   NotificationTone? overrideTone,
+  bool hasProAccess = false,
+  String? accentThemeId,
   Color? accentColor,
   int? overrideXpToLeaguePromotion,
+  bool allowWinBack = true,
 }) {
-  final now = clock.now();
   final last = state.lastCompletionDate;
   final doneToday = skipToday ??
       (last != null &&
           last.year == now.year &&
           last.month == now.month &&
           last.day == now.day);
-  final hasUnclaimedChest =
-      state.dailyQuests.any(
-        (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
-      ) ||
-      wager_logic.hasOpenTimedChest(state, now);
+  // Только неоткрытые сундуки дневных квестов; сундуки утра/вечера идут отдельным триггером.
+  final hasUnclaimedChest = state.dailyQuests.any(
+    (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
+  );
   final xpToPromotion = overrideXpToLeaguePromotion ??
       computeXpToLeaguePromotion(state: state, nowUtc: now.toUtc());
+  final effectiveAccentId = accentThemeId ??
+      resolveEffectiveAccentThemeId(state, hasProAccess: hasProAccess);
   final resolvedAccent = accentColor ??
       resolveAccentPalette(
-        state.equippedAccentThemeId,
+        effectiveAccentId,
         brightness: Brightness.dark,
       ).primary;
-
-  return scheduleReminders(
-    overrideTimes ?? state.reminderTimes,
+  final plan = buildNotificationPlan(
+    now: now,
+    dailyTimes: overrideTimes ?? state.reminderTimes,
     skipToday: doneToday,
     isEn: isEn,
     streakCount: state.streakCount,
     enableEveningRescue:
         overrideRescue ?? state.streakRescueNotificationsEnabled,
+    enableWinBack: allowWinBack,
     streakFreezes: state.streakFreezes,
     isWeeklyStreak: state.isWeeklyStreak,
     plannedWorkouts: state.plannedWorkouts,
@@ -462,7 +474,64 @@ Future<void> scheduleRemindersForState(
     xpToLeaguePromotion: xpToPromotion,
     earlyBirdChest: state.earlyBirdChest,
     nightOwlChest: state.nightOwlChest,
+  );
+  return (
+    skipToday: doneToday,
+    hasUnclaimedChest: hasUnclaimedChest,
+    xpToLeaguePromotion: xpToPromotion,
+    effectiveAccentThemeId: effectiveAccentId,
     accentColor: resolvedAccent,
+    plan: plan,
+  );
+}
+
+/// Планирует полный набор напоминаний из [StreakState], включая тон уведомлений,
+/// сработавшую вчера заморозку, зону повышения в лиге, сундуки утра/вечера и цвет акцента.
+Future<void> scheduleRemindersForState(
+  StreakState state, {
+  required bool isEn,
+  bool? skipToday,
+  List<TimeOfDay>? overrideTimes,
+  bool? overrideRescue,
+  NotificationTone? overrideTone,
+  bool hasProAccess = false,
+  String? accentThemeId,
+  Color? accentColor,
+  int? overrideXpToLeaguePromotion,
+}) {
+  final now = clock.now();
+  final resolved = resolveStateNotificationSchedule(
+    state,
+    now: now,
+    isEn: isEn,
+    skipToday: skipToday,
+    overrideTimes: overrideTimes,
+    overrideRescue: overrideRescue,
+    overrideTone: overrideTone,
+    hasProAccess: hasProAccess,
+    accentThemeId: accentThemeId,
+    accentColor: accentColor,
+    overrideXpToLeaguePromotion: overrideXpToLeaguePromotion,
+  );
+
+  return scheduleReminders(
+    overrideTimes ?? state.reminderTimes,
+    skipToday: resolved.skipToday,
+    isEn: isEn,
+    streakCount: state.streakCount,
+    enableEveningRescue:
+        overrideRescue ?? state.streakRescueNotificationsEnabled,
+    streakFreezes: state.streakFreezes,
+    isWeeklyStreak: state.isWeeklyStreak,
+    plannedWorkouts: state.plannedWorkouts,
+    hasUnclaimedChest: resolved.hasUnclaimedChest,
+    weeklyXp: state.weeklyXp,
+    notificationTone: overrideTone ?? state.notificationTone,
+    lastFreezeUsedDate: state.lastFreezeUsedDate,
+    xpToLeaguePromotion: resolved.xpToLeaguePromotion,
+    earlyBirdChest: state.earlyBirdChest,
+    nightOwlChest: state.nightOwlChest,
+    accentColor: resolved.accentColor,
   );
 }
 

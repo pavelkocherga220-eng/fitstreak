@@ -153,7 +153,8 @@ void main() {
           catalog: catalog,
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Сегодня'), findsOneWidget);
       expect(find.text('УРОК НА СЕГОДНЯ'), findsOneWidget);
@@ -163,7 +164,8 @@ void main() {
 
       // Переходим в экран «Программа урока» по тапу на чип «2 упражнения»
       await tester.tap(find.text('2 упражнения'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Программа урока'), findsOneWidget);
       expect(find.text('ФОКУС НАГРУЗКИ'), findsOneWidget);
@@ -173,13 +175,15 @@ void main() {
 
       // Раскрываем анатомическую SVG-карту всего урока
       await tester.tap(find.text('Карта мышц'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(AnatomicalMuscleMap), findsOneWidget);
       expect(find.byType(SvgPicture), findsNWidgets(2));
 
       // Прокручиваем к кнопке «Упростить» (карта мышц раскрыта выше) и упрощаем планку
       await tester.ensureVisible(find.text('Упростить'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Упростить'));
       await tester.pump();
       expect(find.text('Планка с колен'), findsOneWidget);

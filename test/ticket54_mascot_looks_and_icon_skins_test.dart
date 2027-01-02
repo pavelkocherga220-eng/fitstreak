@@ -27,6 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'helpers/hive_test_cleanup.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 
 CourseCatalog _minimalCatalog() {
@@ -187,9 +188,7 @@ void main() {
     CoverAssetResolver.setCachedAssetsForTest(null);
     StorageService.resetInstanceForTesting();
     await Hive.close();
-    if (hiveDir.existsSync()) {
-      await hiveDir.delete(recursive: true);
-    }
+    await safeDeleteTempDir(hiveDir);
   });
 
   group('MascotAssetResolver & CoverAssetResolver showcase fallback', () {

@@ -677,7 +677,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Открыть с Pro'), findsNothing);
       expect(find.text('Начать урок'), findsOneWidget);
 
@@ -711,10 +712,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Открыть с Pro'), findsOneWidget);
       await tester.tap(find.text('Открыть с Pro'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(PaywallScreen), findsOneWidget);
       expect(find.text('Открой курс «Здоровая спина»'), findsOneWidget);

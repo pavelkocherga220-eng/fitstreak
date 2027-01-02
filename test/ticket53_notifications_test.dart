@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
+import 'helpers/hive_test_cleanup.dart';
 import 'helpers/in_memory_secure_key_store.dart';
 
 class _InMemoryRepo implements StreakRepository {
@@ -541,9 +542,7 @@ void main() {
     tearDown(() async {
       await Hive.close();
       StorageService.resetInstanceForTesting();
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
+      await safeDeleteTempDir(tempDir);
     });
 
     test('StreakState persists notification_tone with backward-compatible energetic default', () {

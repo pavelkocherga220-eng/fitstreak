@@ -248,7 +248,9 @@ class _EditorialHeroCardState extends State<_EditorialHeroCard> {
                         child: MascotCompanion(
                           pose: 'bear_icon',
                           size: 32,
-                          animate: false,
+                          animate: true,
+                          interactive: true,
+                          showFloatingBubble: true,
                           fit: BoxFit.cover,
                           fallback: Icon(
                             Icons.pets_rounded,

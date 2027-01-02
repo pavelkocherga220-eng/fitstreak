@@ -120,7 +120,7 @@ void main() {
       expect(ci, contains('validate_no_emoji.dart'));
       expect(ci, contains('validate.mjs'));
       expect(ci, contains('validate_manifest.dart'));
-      expect(ci, contains('--expected-aliases=4'));
+      expect(ci, contains('--expected-aliases=8'));
       expect(ci, contains('--expected-aliases=0'));
       expect(ci, contains('rustoreDebug'));
       expect(ci, contains('appGalleryDebug'));

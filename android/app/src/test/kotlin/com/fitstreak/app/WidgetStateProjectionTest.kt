@@ -2,6 +2,7 @@ package com.fitstreak.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -485,6 +486,66 @@ class WidgetStateProjectionTest {
         val (m3, e3) = WidgetRefreshSchedule.nextRefreshTargets(2026, 12, 29, 19, 0)
         assertEquals(LocalDateTimeTarget(2026, 12, 30, 0, 1), m3)
         assertEquals(LocalDateTimeTarget(2026, 12, 30, 19, 0), e3)
+    }
+
+    @Test
+    fun rotatesMascotPhraseAcrossMidnightWhenQuestDateIsNull() {
+        val day1Morning = localNow(2026, 12, 29, 10, 0)
+        val day1Afternoon = localNow(2026, 12, 29, 15, 0)
+        val day2Midnight = localNow(2026, 12, 30, 0, 1)
+
+        val day1Epoch = EpochDay.fromCivil(2026, 12, 29)
+        val day2Epoch = EpochDay.fromCivil(2026, 12, 30)
+        val (day1Key, day1Text) = WidgetMascotPhraseTable.select(
+            pose = WidgetMascotPose.WELCOME,
+            locale = "ru",
+            epochDay = day1Epoch,
+        )
+        val (day2Key, day2Text) = WidgetMascotPhraseTable.select(
+            pose = WidgetMascotPose.WELCOME,
+            locale = "ru",
+            epochDay = day2Epoch,
+        )
+        assertNotEquals(day1Key, day2Key)
+
+        val snapshot = WidgetStateV2(
+            locale = "ru",
+            streakCount = 0,
+            totalWorkoutsCompleted = 0,
+            dailyQuestsDone = 0,
+            dailyQuestsTotal = 0,
+            questDate = null,
+            mascotPhraseKey = day1Key,
+            mascotPhrase = day1Text,
+            updatedAtMs = day1Morning.nowEpochMs,
+        )
+
+        // Same day with questDate == null: keeps cached phrase.
+        val sameDay = WidgetStateProjection.project(snapshot, day1Afternoon)
+        assertEquals(day1Key, sameDay.mascotPhraseKey)
+        assertEquals(day1Text, sameDay.mascotPhrase)
+
+        // After midnight with questDate == null: updatedAtMs triggers day rollover rotation.
+        val nextDay = WidgetStateProjection.project(snapshot, day2Midnight)
+        assertEquals(day2Key, nextDay.mascotPhraseKey)
+        assertEquals(day2Text, nextDay.mascotPhrase)
+    }
+
+    @Test
+    fun freezePhrasesUseGlossaryApprovedTermsWithoutShield() {
+        for (locale in listOf("ru", "en")) {
+            for (day in 0L..7L) {
+                val (_, text) = WidgetMascotPhraseTable.select(
+                    pose = WidgetMascotPose.FREEZE,
+                    locale = locale,
+                    epochDay = day,
+                )
+                assertFalse(
+                    "Forbidden freeze term in $locale: $text",
+                    text.lowercase().contains("shield") || text.lowercase().contains("щит"),
+                )
+            }
+        }
     }
 
     @Test
