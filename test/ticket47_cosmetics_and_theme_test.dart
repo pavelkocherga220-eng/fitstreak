@@ -624,4 +624,53 @@ void main() {
       }
     });
   });
+
+  group('applyCosmeticEquip helper', () {
+    test('equips and toggles non-accent slots, resets free default accent theme', () {
+      const base = StreakState();
+      final frame = cosmeticById('frame_ember')!;
+      final badge = cosmeticById('badge_first_spark')!;
+      final profBg = cosmeticById('profile_bg_graphite')!;
+      final vicBg = cosmeticById('victory_bg_neon_grid')!;
+      final look = cosmeticById('mascot_fire_warrior')!;
+      final emerald = cosmeticById('emerald')!;
+      final coral = cosmeticById(kDefaultAccentThemeId)!;
+
+      // Equip with toggle: false (purchase path) never clears.
+      var st = applyCosmeticEquip(base, frame, toggle: false);
+      expect(st.equippedFrameId, frame.id);
+      st = applyCosmeticEquip(st, frame, toggle: false);
+      expect(st.equippedFrameId, frame.id);
+      // Toggle: true un-equips when already equipped.
+      st = applyCosmeticEquip(st, frame, toggle: true);
+      expect(st.equippedFrameId, isNull);
+
+      st = applyCosmeticEquip(st, badge, toggle: true);
+      expect(st.equippedBadgeId, badge.id);
+      st = applyCosmeticEquip(st, badge, toggle: true);
+      expect(st.equippedBadgeId, isNull);
+
+      st = applyCosmeticEquip(st, profBg, toggle: true);
+      expect(st.equippedProfileBgId, profBg.id);
+      st = applyCosmeticEquip(st, profBg, toggle: true);
+      expect(st.equippedProfileBgId, isNull);
+
+      st = applyCosmeticEquip(st, vicBg, toggle: true);
+      expect(st.equippedVictoryBgId, vicBg.id);
+      st = applyCosmeticEquip(st, vicBg, toggle: true);
+      expect(st.equippedVictoryBgId, isNull);
+
+      st = applyCosmeticEquip(st, look, toggle: true);
+      expect(st.equippedMascotLookId, look.id);
+      st = applyCosmeticEquip(st, look, toggle: true);
+      expect(st.equippedMascotLookId, isNull);
+
+      st = applyCosmeticEquip(st, emerald, toggle: true);
+      expect(st.equippedAccentThemeId, emerald.id);
+      st = applyCosmeticEquip(st, emerald, toggle: true);
+      expect(st.equippedAccentThemeId, emerald.id);
+      st = applyCosmeticEquip(st, coral, toggle: true);
+      expect(st.equippedAccentThemeId, isNull);
+    });
+  });
 }

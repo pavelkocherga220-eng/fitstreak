@@ -37,6 +37,7 @@ import '../services/avatar_service.dart';
 import '../services/backend_service.dart';
 import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/remote_config_service.dart';
 import '../services/review_service.dart';
@@ -394,6 +395,25 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
+  ({StreakState state, bool didMigrate}) _applyLoadMigrations(
+    StreakState loaded,
+  ) {
+    final migrated = streak_society_logic.syncStreakSocietyRewards(
+      achievement_tier_logic.migrateAchievementState(loaded),
+      now: clock.now(),
+    );
+    final didMigrateAchievements = !achievement_tier_logic
+        .hasSameAchievementMigrationState(loaded, migrated);
+    final didMigrateStreakSociety =
+        loaded.streakSocietyUnlocked != migrated.streakSocietyUnlocked ||
+        loaded.ownedCosmetics.length != migrated.ownedCosmetics.length ||
+        loaded.ownedIconSkinIds.length != migrated.ownedIconSkinIds.length;
+    return (
+      state: migrated,
+      didMigrate: didMigrateAchievements || didMigrateStreakSociety,
+    );
+  }
+
   Future<void> _loadDataImpl() async {
     final raw = await _repo.readRawState();
     if (raw == null) {
@@ -407,18 +427,9 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
-      final migrated = streak_society_logic.syncStreakSocietyRewards(
-        achievement_tier_logic.migrateAchievementState(loaded),
-        now: clock.now(),
-      );
-      final didMigrateAchievements = !achievement_tier_logic
-          .hasSameAchievementMigrationState(loaded, migrated);
-      final didMigrateStreakSociety =
-          loaded.streakSocietyUnlocked != migrated.streakSocietyUnlocked ||
-          loaded.ownedCosmetics.length != migrated.ownedCosmetics.length ||
-          loaded.ownedIconSkinIds.length != migrated.ownedIconSkinIds.length;
-      didMigrateOnLoad = didMigrateAchievements || didMigrateStreakSociety;
-      state = migrated;
+      final res = _applyLoadMigrations(loaded);
+      didMigrateOnLoad = res.didMigrate;
+      state = res.state;
       _setLoadFailed(false);
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'StreakNotifier._loadDataImpl');
@@ -456,19 +467,10 @@ class StreakNotifier extends Notifier<StreakState> {
     try {
       final data = Map<String, dynamic>.from(raw);
       final loaded = StreakState.fromJson(data);
-      final migrated = streak_society_logic.syncStreakSocietyRewards(
-        achievement_tier_logic.migrateAchievementState(loaded),
-        now: clock.now(),
-      );
-      final didMigrateAchievements = !achievement_tier_logic
-          .hasSameAchievementMigrationState(loaded, migrated);
-      final didMigrateStreakSociety =
-          loaded.streakSocietyUnlocked != migrated.streakSocietyUnlocked ||
-          loaded.ownedCosmetics.length != migrated.ownedCosmetics.length ||
-          loaded.ownedIconSkinIds.length != migrated.ownedIconSkinIds.length;
-      state = migrated;
+      final res = _applyLoadMigrations(loaded);
+      state = res.state;
       _checkWeekReset();
-      if (didMigrateAchievements || didMigrateStreakSociety) {
+      if (res.didMigrate) {
         await _saveAllUnlocked(cloud: false);
       }
       await _processGapIfNeeded();
@@ -873,31 +875,15 @@ class StreakNotifier extends Notifier<StreakState> {
           lessonId: lessonId,
         ),
       );
-      unawaited(
-        ReviewService.maybeRequestReview(
-          state.totalWorkoutsCompleted,
-          storeConfig: ref.read(storeConfigProvider),
-        ),
+      await ReviewService.maybeRequestReview(
+        state.totalWorkoutsCompleted,
+        storeConfig: ref.read(storeConfigProvider),
       );
       if (!kIsWeb) {
-        try {
-          final isEn =
-              (ref.read(localeProvider)?.languageCode ??
-                  PlatformDispatcher.instance.locale.languageCode) ==
-              'en';
-          await scheduleRemindersForState(
-            state,
-            isEn: isEn,
-            skipToday: true,
-            hasProAccess: ref.read(hasProAccessProvider),
-          );
-        } catch (e, stack) {
-          ErrorReporter.record(
-            e,
-            stack,
-            reason: 'StreakNotifier.finishWorkout.scheduleReminders',
-          );
-        }
+        await _rescheduleNotificationsForState(
+          skipToday: true,
+          reason: 'StreakNotifier.finishWorkout.scheduleReminders',
+        );
       }
       return (
         leveledUp: level > oldLevel,
@@ -1042,9 +1028,7 @@ class StreakNotifier extends Notifier<StreakState> {
     if (_claimingCourseChest) return empty;
     _claimingCourseChest = true;
     try {
-      if (_loadStarted && !_ready.isCompleted) {
-        await ready;
-      }
+      await _awaitReadyIfLoading();
       if (!_guardWriteAllowed()) return empty;
       if (chest.milestoneIndex < 1) return empty;
       if (chest.id != buildCourseChestId(chest.courseId, chest.milestoneIndex)) {
@@ -1136,33 +1120,22 @@ class StreakNotifier extends Notifier<StreakState> {
                 !state.ownedIconSkinIds.contains(cosmetic.iconSkinId)
             ? [...state.ownedIconSkinIds, cosmetic.iconSkinId!]
             : state.ownedIconSkinIds;
-        state = state.copyWith(
-          crystals: state.crystals - cosmetic.price,
-          ownedCosmetics: nextOwned,
-          ownedIconSkinIds: nextOwnedIconSkins,
-          equippedFrameId: cosmetic.slot == CosmeticSlot.frame
-              ? cosmetic.id
-              : state.equippedFrameId,
-          equippedBadgeId: cosmetic.slot == CosmeticSlot.badge
-              ? cosmetic.id
-              : state.equippedBadgeId,
-          equippedAccentThemeId: cosmetic.slot == CosmeticSlot.accentTheme
-              ? cosmetic.id
-              : state.equippedAccentThemeId,
-          equippedProfileBgId: cosmetic.slot == CosmeticSlot.profileBackground
-              ? cosmetic.id
-              : state.equippedProfileBgId,
-          equippedVictoryBgId: cosmetic.slot == CosmeticSlot.victoryBackground
-              ? cosmetic.id
-              : state.equippedVictoryBgId,
-          equippedMascotLookId: cosmetic.slot == CosmeticSlot.mascotLook
-              ? cosmetic.id
-              : state.equippedMascotLookId,
+        state = applyCosmeticEquip(
+          state.copyWith(
+            crystals: state.crystals - cosmetic.price,
+            ownedCosmetics: nextOwned,
+            ownedIconSkinIds: nextOwnedIconSkins,
+          ),
+          cosmetic,
+          toggle: false,
         );
         await saveAll();
         if (cosmetic.slot == CosmeticSlot.accentTheme ||
             cosmetic.slot == CosmeticSlot.mascotLook) {
           _syncHomeWidgetAppearance();
+        }
+        if (cosmetic.slot == CosmeticSlot.accentTheme) {
+          _rescheduleNotificationsForAccentChange();
         }
         unawaited(BackendService.purchaseShopItem(itemId: itemId));
         return true;
@@ -1174,16 +1147,54 @@ class StreakNotifier extends Notifier<StreakState> {
     }
   }
 
-  void _syncHomeWidgetAppearance() {
-    if (kIsWeb || _disposed) return;
+  bool _isEnLocale() {
     final explicitCode = ref.exists(localeProvider)
         ? ref.read(localeProvider)?.languageCode
         : null;
-    final localeCode =
-        (explicitCode ?? PlatformDispatcher.instance.locale.languageCode) ==
-                'en'
-            ? 'en'
-            : 'ru';
+    return (explicitCode ?? PlatformDispatcher.instance.locale.languageCode) ==
+        'en';
+  }
+
+  Future<void> _rescheduleNotificationsForState({
+    bool? skipToday,
+    required String reason,
+  }) async {
+    if (kIsWeb || _disposed) return;
+    try {
+      final cachedRoom = ref.exists(lastLeagueRoomProvider)
+          ? ref.read(lastLeagueRoomProvider)
+          : null;
+      final seasonWeek = state.seasonWeek.isNotEmpty
+          ? state.seasonWeek
+          : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+      final useCached = cachedRoom != null &&
+          cachedRoom.division == state.leagueDivision &&
+          cachedRoom.seasonWeek == seasonWeek;
+      await scheduleRemindersForState(
+        state,
+        isEn: _isEnLocale(),
+        skipToday: skipToday,
+        hasProAccess: ref.read(hasProAccessProvider),
+        leagueRealMembers: useCached ? cachedRoom.members : const [],
+        currentUserUid: useCached ? cachedRoom.userUid : null,
+      );
+    } catch (e, stack) {
+      ErrorReporter.record(e, stack, reason: reason);
+    }
+  }
+
+  void _rescheduleNotificationsForAccentChange() {
+    if (kIsWeb || _disposed) return;
+    unawaited(
+      _rescheduleNotificationsForState(
+        reason: 'StreakNotifier.accentTheme.scheduleReminders',
+      ),
+    );
+  }
+
+  void _syncHomeWidgetAppearance() {
+    if (kIsWeb || _disposed) return;
+    final localeCode = _isEnLocale() ? 'en' : 'ru';
     final effectiveAccent = resolveEffectiveAccentThemeId(
       state,
       hasProAccess: ref.read(hasProAccessProvider),
@@ -1210,50 +1221,15 @@ class StreakNotifier extends Notifier<StreakState> {
         state.ownedCosmetics.contains(cosmetic.id);
     if (!unlocked) return;
 
-    switch (cosmetic.slot) {
-      case CosmeticSlot.frame:
-        final already = state.equippedFrameId == cosmetic.id;
-        state = state.copyWith(
-          equippedFrameId: already ? null : cosmetic.id,
-          clearEquippedFrameId: already,
-        );
-      case CosmeticSlot.badge:
-        final already = state.equippedBadgeId == cosmetic.id;
-        state = state.copyWith(
-          equippedBadgeId: already ? null : cosmetic.id,
-          clearEquippedBadgeId: already,
-        );
-      case CosmeticSlot.accentTheme:
-        if (cosmetic.isFreeDefault) {
-          state = state.copyWith(clearEquippedAccentThemeId: true);
-        } else {
-          state = state.copyWith(equippedAccentThemeId: cosmetic.id);
-        }
-      case CosmeticSlot.profileBackground:
-        final already = state.equippedProfileBgId == cosmetic.id;
-        state = state.copyWith(
-          equippedProfileBgId: already ? null : cosmetic.id,
-          clearEquippedProfileBgId: already,
-        );
-      case CosmeticSlot.victoryBackground:
-        final already = state.equippedVictoryBgId == cosmetic.id;
-        state = state.copyWith(
-          equippedVictoryBgId: already ? null : cosmetic.id,
-          clearEquippedVictoryBgId: already,
-        );
-      case CosmeticSlot.mascotLook:
-        final already = state.equippedMascotLookId == cosmetic.id;
-        state = state.copyWith(
-          equippedMascotLookId: already ? null : cosmetic.id,
-          clearEquippedMascotLookId: already,
-        );
-      case CosmeticSlot.iconSkin:
-        return;
-    }
+    if (cosmetic.slot == CosmeticSlot.iconSkin) return;
+    state = applyCosmeticEquip(state, cosmetic, toggle: true);
     saveAll();
     if (cosmetic.slot == CosmeticSlot.accentTheme ||
         cosmetic.slot == CosmeticSlot.mascotLook) {
       _syncHomeWidgetAppearance();
+    }
+    if (cosmetic.slot == CosmeticSlot.accentTheme) {
+      _rescheduleNotificationsForAccentChange();
     }
   }
 

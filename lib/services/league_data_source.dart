@@ -222,3 +222,14 @@ class FirestoreLeagueDataSource implements LeagueDataSource {
 final leagueDataSourceProvider = Provider<LeagueDataSource>(
   (ref) => const FirestoreLeagueDataSource(),
 );
+
+typedef CachedLeagueRoom = ({
+  String division,
+  String seasonWeek,
+  String? userUid,
+  List<LeagueMember> members,
+});
+
+/// Последняя загруженная комната Гибридной лиги для точного расчёта
+/// расстояния до зоны повышения в локальных уведомлениях.
+final lastLeagueRoomProvider = StateProvider<CachedLeagueRoom?>((ref) => null);

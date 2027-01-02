@@ -207,7 +207,7 @@ object FitStreakWidgetRenderer {
         )
 
         val dayLabels = if (isEn) weekLabelsEn else weekLabelsRu
-        val accentColor = ContextCompat.getColor(context, accentColorRes(p.accentThemeId))
+        val accentColor = ContextCompat.getColor(context, accentResources(p.accentThemeId).colorRes)
         val mutedColor = ContextCompat.getColor(context, R.color.widget_text_muted)
 
         for (i in 0..6) {
@@ -317,7 +317,7 @@ object FitStreakWidgetRenderer {
             )
             WidgetCtaAction.START -> Pair(
                 if (isEn) "Start" else "Старт",
-                startButtonBgRes(p.accentThemeId),
+                accentResources(p.accentThemeId).startButtonBgRes,
             )
         }
 
@@ -341,22 +341,18 @@ object FitStreakWidgetRenderer {
         WidgetBackgroundStyle.ACCENT_GOLD_CHAMPION -> R.drawable.widget_bg_accent_gold_champion
     }
 
-    private fun accentColorRes(accentThemeId: String): Int = when (accentThemeId) {
-        "emerald" -> R.color.widget_accent_emerald
-        "neon_indigo" -> R.color.widget_accent_neon_indigo
-        "ultraviolet" -> R.color.widget_accent_ultraviolet
-        "arctic_ice" -> R.color.widget_accent_arctic_ice
-        "gold_champion" -> R.color.widget_accent_gold_champion
-        else -> R.color.widget_accent_coral
-    }
+    private data class AccentWidgetResources(
+        val colorRes: Int,
+        val startButtonBgRes: Int,
+    )
 
-    private fun startButtonBgRes(accentThemeId: String): Int = when (accentThemeId) {
-        "emerald" -> R.drawable.widget_btn_accent_emerald
-        "neon_indigo" -> R.drawable.widget_btn_accent_neon_indigo
-        "ultraviolet" -> R.drawable.widget_btn_accent_ultraviolet
-        "arctic_ice" -> R.drawable.widget_btn_accent_arctic_ice
-        "gold_champion" -> R.drawable.widget_btn_accent_gold_champion
-        else -> R.drawable.widget_btn_primary
+    private fun accentResources(accentThemeId: String): AccentWidgetResources = when (accentThemeId) {
+        "emerald" -> AccentWidgetResources(R.color.widget_accent_emerald, R.drawable.widget_btn_accent_emerald)
+        "neon_indigo" -> AccentWidgetResources(R.color.widget_accent_neon_indigo, R.drawable.widget_btn_accent_neon_indigo)
+        "ultraviolet" -> AccentWidgetResources(R.color.widget_accent_ultraviolet, R.drawable.widget_btn_accent_ultraviolet)
+        "arctic_ice" -> AccentWidgetResources(R.color.widget_accent_arctic_ice, R.drawable.widget_btn_accent_arctic_ice)
+        "gold_champion" -> AccentWidgetResources(R.color.widget_accent_gold_champion, R.drawable.widget_btn_accent_gold_champion)
+        else -> AccentWidgetResources(R.color.widget_accent_coral, R.drawable.widget_btn_primary)
     }
 
     private fun mascotDrawableRes(drawableName: String, fallbackPose: WidgetMascotPose): Int =

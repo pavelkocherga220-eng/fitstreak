@@ -176,26 +176,17 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     CosmeticItem item, {
     required bool hasProAccess,
   }) {
-    switch (item.slot) {
-      case CosmeticSlot.frame:
-        return state.equippedFrameId == item.id;
-      case CosmeticSlot.badge:
-        return state.equippedBadgeId == item.id;
-      case CosmeticSlot.accentTheme:
-        final active = resolveEffectiveAccentThemeId(
-          state,
-          hasProAccess: hasProAccess,
-        );
-        return active == item.id;
-      case CosmeticSlot.profileBackground:
-        return state.equippedProfileBgId == item.id;
-      case CosmeticSlot.victoryBackground:
-        return state.equippedVictoryBgId == item.id;
-      case CosmeticSlot.mascotLook:
-        return state.equippedMascotLookId == item.id;
-      case CosmeticSlot.iconSkin:
-        return item.iconSkinId != null && _activeIconSkin.id == item.iconSkinId;
+    if (item.slot == CosmeticSlot.accentTheme) {
+      return resolveEffectiveAccentThemeId(
+            state,
+            hasProAccess: hasProAccess,
+          ) ==
+          item.id;
     }
+    if (item.slot == CosmeticSlot.iconSkin) {
+      return item.iconSkinId != null && _activeIconSkin.id == item.iconSkinId;
+    }
+    return equippedIdForSlot(state, item.slot) == item.id;
   }
 
   bool _isItemUnlocked(

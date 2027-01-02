@@ -697,6 +697,55 @@ String? equippedIdForSlot(StreakState state, CosmeticSlot slot) {
   }
 }
 
+/// Применяет экипировку [cosmetic] к [state].
+/// При `toggle: true` повторная экипировка уже надетого предмета снимает его
+/// (кроме [CosmeticSlot.accentTheme], который откатывается к теме по умолчанию).
+StreakState applyCosmeticEquip(
+  StreakState state,
+  CosmeticItem cosmetic, {
+  required bool toggle,
+}) {
+  switch (cosmetic.slot) {
+    case CosmeticSlot.frame:
+      final clear = toggle && state.equippedFrameId == cosmetic.id;
+      return state.copyWith(
+        equippedFrameId: clear ? null : cosmetic.id,
+        clearEquippedFrameId: clear,
+      );
+    case CosmeticSlot.badge:
+      final clear = toggle && state.equippedBadgeId == cosmetic.id;
+      return state.copyWith(
+        equippedBadgeId: clear ? null : cosmetic.id,
+        clearEquippedBadgeId: clear,
+      );
+    case CosmeticSlot.accentTheme:
+      if (cosmetic.isFreeDefault) {
+        return state.copyWith(clearEquippedAccentThemeId: true);
+      }
+      return state.copyWith(equippedAccentThemeId: cosmetic.id);
+    case CosmeticSlot.profileBackground:
+      final clear = toggle && state.equippedProfileBgId == cosmetic.id;
+      return state.copyWith(
+        equippedProfileBgId: clear ? null : cosmetic.id,
+        clearEquippedProfileBgId: clear,
+      );
+    case CosmeticSlot.victoryBackground:
+      final clear = toggle && state.equippedVictoryBgId == cosmetic.id;
+      return state.copyWith(
+        equippedVictoryBgId: clear ? null : cosmetic.id,
+        clearEquippedVictoryBgId: clear,
+      );
+    case CosmeticSlot.mascotLook:
+      final clear = toggle && state.equippedMascotLookId == cosmetic.id;
+      return state.copyWith(
+        equippedMascotLookId: clear ? null : cosmetic.id,
+        clearEquippedMascotLookId: clear,
+      );
+    case CosmeticSlot.iconSkin:
+      return state;
+  }
+}
+
 /// Нормализует ID акцентной темы, безопасно откатывая неизвестные/пустые к `coral`.
 String normalizeAccentThemeId(String? themeId) {
   if (themeId == null || themeId.isEmpty) return kDefaultAccentThemeId;

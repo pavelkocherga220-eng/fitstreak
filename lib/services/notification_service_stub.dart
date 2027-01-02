@@ -5,6 +5,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../logic/league_engine.dart' show LeagueMember;
 import '../logic/notification_phrases.dart';
 import '../logic/notification_plan.dart';
 import '../models/cosmetic_item.dart'
@@ -234,7 +235,10 @@ Future<bool> areNotificationsEnabled() async {
   }
 }
 
-Future<bool> sendTestNotification({bool isEn = false}) async {
+Future<bool> sendTestNotification({
+  bool isEn = false,
+  Color accentColor = AppColors.primary,
+}) async {
   try {
     var enabled = await areNotificationsEnabled();
     if (!enabled) {
@@ -256,7 +260,7 @@ Future<bool> sendTestNotification({bool isEn = false}) async {
       channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
-      color: AppColors.primary,
+      color: accentColor,
       largeIcon: const DrawableResourceAndroidBitmap(kMascotDrawableReady),
       styleInformation: BigTextStyleInformation(
         body,
@@ -435,6 +439,8 @@ Future<void> scheduleReminders(
   Color? accentColor,
   int? overrideXpToLeaguePromotion,
   bool allowWinBack = true,
+  List<LeagueMember> leagueRealMembers = const [],
+  String? currentUserUid,
 }) {
   final last = state.lastCompletionDate;
   final doneToday = skipToday ??
@@ -447,7 +453,12 @@ Future<void> scheduleReminders(
     (q) => q.isCompleted && !q.isRewardClaimed && q.chestRarity != null,
   );
   final xpToPromotion = overrideXpToLeaguePromotion ??
-      computeXpToLeaguePromotion(state: state, nowUtc: now.toUtc());
+      computeXpToLeaguePromotion(
+        state: state,
+        nowUtc: now.toUtc(),
+        realMembers: leagueRealMembers,
+        currentUserUid: currentUserUid,
+      );
   final effectiveAccentId = accentThemeId ??
       resolveEffectiveAccentThemeId(state, hasProAccess: hasProAccess);
   final resolvedAccent = accentColor ??
@@ -498,6 +509,8 @@ Future<void> scheduleRemindersForState(
   String? accentThemeId,
   Color? accentColor,
   int? overrideXpToLeaguePromotion,
+  List<LeagueMember> leagueRealMembers = const [],
+  String? currentUserUid,
 }) {
   final now = clock.now();
   final resolved = resolveStateNotificationSchedule(
@@ -512,6 +525,8 @@ Future<void> scheduleRemindersForState(
     accentThemeId: accentThemeId,
     accentColor: accentColor,
     overrideXpToLeaguePromotion: overrideXpToLeaguePromotion,
+    leagueRealMembers: leagueRealMembers,
+    currentUserUid: currentUserUid,
   );
 
   return scheduleReminders(
@@ -539,6 +554,7 @@ Future<void> scheduleRemindersForState(
 Future<void> scheduleTrialReminder({
   bool isEn = false,
   int trialDays = 7,
+  Color accentColor = AppColors.primary,
 }) async {
   if (trialDays < 3) return;
   try {
@@ -573,7 +589,7 @@ Future<void> scheduleTrialReminder({
       channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
-      color: AppColors.primary,
+      color: accentColor,
       largeIcon: DrawableResourceAndroidBitmap(item.mascotDrawable),
       styleInformation: BigTextStyleInformation(
         item.bigText,

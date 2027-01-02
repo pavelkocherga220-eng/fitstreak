@@ -66,7 +66,7 @@ jobs:
         run: |
           MANIFEST=$(find build/app/intermediates/merged_manifests/rustoreRelease -name AndroidManifest.xml | head -n 1)
           test -n "$MANIFEST"
-          dart run tools/validate_manifest.dart --flavor rustore --release --manifest "$MANIFEST" --expected-aliases=4
+          dart run tools/validate_manifest.dart --flavor rustore --release --manifest "$MANIFEST" --expected-aliases=8
 
       - name: Build appGallery Release APK
         env:
@@ -108,7 +108,7 @@ jobs:
             --dart-define=ADMOB_APP_ID="$ADMOB_APP_ID"
           MANIFEST=$(find build/app/intermediates/merged_manifests/googlePlayRelease -name AndroidManifest.xml | head -n 1)
           test -n "$MANIFEST"
-          dart run tools/validate_manifest.dart --flavor googlePlay --release --manifest "$MANIFEST" --expected-aliases=4
+          dart run tools/validate_manifest.dart --flavor googlePlay --release --manifest "$MANIFEST" --expected-aliases=8
 
       - name: Upload rustore AAB
         uses: actions/upload-artifact@v4

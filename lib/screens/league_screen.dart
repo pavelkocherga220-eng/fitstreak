@@ -60,10 +60,24 @@ class _LeagueScreenState extends ConsumerState<LeagueScreen> {
       _cachedDivision = division;
       _cachedSeasonWeek = seasonWeek;
       _lastReportedError = null;
-      _leaderboardStream = dataSource.watchDivision(
-        division: division,
-        seasonWeek: seasonWeek,
-      );
+      _leaderboardStream = dataSource
+          .watchDivision(
+            division: division,
+            seasonWeek: seasonWeek,
+          )
+          .map((members) {
+            if (mounted) {
+              final uid = ref.read(authUserStreamProvider).valueOrNull?.uid ??
+                  ref.read(authServiceProvider).currentUser?.uid;
+              ref.read(lastLeagueRoomProvider.notifier).state = (
+                division: division,
+                seasonWeek: seasonWeek,
+                userUid: uid,
+                members: members,
+              );
+            }
+            return members;
+          });
     }
     return _leaderboardStream!;
   }

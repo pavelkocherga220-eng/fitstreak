@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -39,7 +40,7 @@ class PendingSyncOp {
   factory PendingSyncOp.fromJson(JsonMap json) {
     final fn = json['fn'] as String;
     final createdAt = DateTime.tryParse(json['created_at'] as String? ?? '') ??
-        DateTime.now();
+        clock.now();
     final rawOpId = json['op_id'] as String?;
     return PendingSyncOp(
       opId: (rawOpId != null && rawOpId.isNotEmpty)
@@ -60,7 +61,7 @@ class BackendService {
   static int _callSeq = 0;
 
   static String _generateOpId(String fn) =>
-      '${DateTime.now().microsecondsSinceEpoch}_${++_callSeq}_$fn';
+      '${clock.now().microsecondsSinceEpoch}_${++_callSeq}_$fn';
 
   /// true только на тарифе Firebase Blaze (--dart-define=ENABLE_CLOUD_FUNCTIONS=true).
   static const bool useCloudFunctions = bool.fromEnvironment(
@@ -101,7 +102,7 @@ class BackendService {
             uid: currentUid,
             functionName: name,
             payload: payload,
-            createdAt: DateTime.now(),
+            createdAt: clock.now(),
           ),
         );
       }
@@ -134,7 +135,7 @@ class BackendService {
             uid: currentUid,
             functionName: name,
             payload: payload,
-            createdAt: DateTime.now(),
+            createdAt: clock.now(),
           ),
         );
       }
@@ -148,7 +149,7 @@ class BackendService {
             uid: currentUid,
             functionName: name,
             payload: payload,
-            createdAt: DateTime.now(),
+            createdAt: clock.now(),
           ),
         );
       }
@@ -181,7 +182,7 @@ class BackendService {
         'seconds': seconds,
         'type': type,
         'lessonId': ?lessonId,
-        'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        'tzOffsetMinutes': tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
       });
 
   static Future<JsonMap?> verifyRuStorePurchase({
@@ -207,7 +208,7 @@ class BackendService {
         'questId': questId,
         'rarity': rarity,
         'xpReward': xpReward,
-        'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        'tzOffsetMinutes': tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
       });
 
   static Future<JsonMap?> claimGoalReward({
@@ -220,7 +221,7 @@ class BackendService {
         'kind': kind,
         'key': key,
         'milestoneDays': ?milestoneDays,
-        'tzOffsetMinutes': tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+        'tzOffsetMinutes': tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
       });
 
   static Future<JsonMap?> claimAchievementTier({
@@ -270,7 +271,7 @@ class BackendService {
         'claimAdReward',
         {
           'tzOffsetMinutes':
-              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+              tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
         },
         enqueueOnError: false,
       );
@@ -279,7 +280,7 @@ class BackendService {
         'grantProFreezes',
         {
           'tzOffsetMinutes':
-              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+              tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
         },
         enqueueOnError: false,
       );
@@ -293,7 +294,7 @@ class BackendService {
         {
           'mode': mode,
           'tzOffsetMinutes':
-              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+              tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
         },
         enqueueOnError: false,
       );
@@ -313,7 +314,7 @@ class BackendService {
         {
           'kind': kind,
           'tzOffsetMinutes':
-              tzOffsetMinutes ?? DateTime.now().timeZoneOffset.inMinutes,
+              tzOffsetMinutes ?? clock.now().timeZoneOffset.inMinutes,
         },
         enqueueOnError: false,
       );

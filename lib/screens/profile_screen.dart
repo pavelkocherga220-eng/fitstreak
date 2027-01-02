@@ -12,6 +12,7 @@ import '../providers/app_info_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/ad_service.dart';
 import '../l10n/app_strings.dart';
+import '../logic/league_engine.dart' as league_engine;
 import '../logic/monthly_challenge_logic.dart' as monthly_logic;
 import '../logic/streak_society_logic.dart' as streak_society_logic;
 import '../models/cosmetic_item.dart';
@@ -22,6 +23,7 @@ import '../services/auth_service.dart';
 import '../services/avatar_service.dart';
 import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_navigator.dart';
 import '../services/remote_config_service.dart';
@@ -99,6 +101,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }) async {
     final st = ref.read(streakProvider);
     final hasProAccess = ref.read(hasProAccessProvider);
+    final cachedRoom = ref.read(lastLeagueRoomProvider);
+    final seasonWeek = st.seasonWeek.isNotEmpty
+        ? st.seasonWeek
+        : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+    final useCached = cachedRoom != null &&
+        cachedRoom.division == st.leagueDivision &&
+        cachedRoom.seasonWeek == seasonWeek;
     await scheduleRemindersForState(
       st,
       isEn: isEn,
@@ -106,6 +115,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       overrideRescue: overrideRescue,
       overrideTone: overrideTone,
       hasProAccess: hasProAccess,
+      leagueRealMembers: useCached ? cachedRoom.members : const [],
+      currentUserUid: useCached ? cachedRoom.userUid : null,
     );
   }
 
@@ -144,7 +155,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _onTestNotification() async {
     final s = AppStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final sent = await sendTestNotification(isEn: s.isEn);
+    final accentThemeId = ref.read(effectiveAccentThemeIdProvider);
+    final accentColor = resolveAccentPalette(
+      accentThemeId,
+      brightness: Brightness.dark,
+    ).primary;
+    final sent = await sendTestNotification(
+      isEn: s.isEn,
+      accentColor: accentColor,
+    );
     if (!mounted) return;
     await _refreshNotificationStatus();
     if (!mounted) return;
@@ -1179,8 +1198,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   'Evening streak rescue',
                 ),
                 subtitle: s.t(
-                  'Пуш в 21:00 и 22:30, если тренировка не завершена',
-                  'Smart nudge at 21:00 & 22:30 if unfinished',
+                  'Напоминания в 20:00 и 22:00, если тренировка не завершена',
+                  'Smart nudges at 20:00 & 22:00 if unfinished',
                 ),
                 trailing: Switch(
                   value: state.streakRescueNotificationsEnabled,

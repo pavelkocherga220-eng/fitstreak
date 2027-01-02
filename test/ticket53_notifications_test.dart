@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:clock/clock.dart';
+import 'package:fitstreak/logic/league_engine.dart' as league_engine;
 import 'package:fitstreak/logic/notification_phrases.dart';
 import 'package:fitstreak/logic/notification_plan.dart';
 import 'package:fitstreak/models/streak_state.dart';
@@ -725,6 +726,80 @@ void main() {
         }
         expect(tester.takeException(), isNull);
       }
+    });
+  });
+
+  group('PR #57 review fixes — real league room in promotion calc', () {
+    test('computeXpToLeaguePromotion uses realMembers and deduplicates currentUserUid', () {
+      final nowUtc = DateTime.utc(2026, 12, 16, 12, 0);
+      final state = const StreakState(
+        leagueDivision: 'silver',
+        seasonWeek: '2026-W51',
+        weeklyXp: 100,
+        userName: 'Me',
+      );
+      final realMembers = [
+        for (var i = 1; i <= 5; i++)
+          league_engine.LeagueMember(
+            uid: 'real_$i',
+            userName: 'Athlete $i',
+            weeklyXp: 1000 + i * 100, // 1100, 1200, 1300, 1400, 1500
+            isBot: false,
+          ),
+        // Current user also present in Firestore snapshot with lower stale XP
+        const league_engine.LeagueMember(
+          uid: 'my_uid',
+          userName: 'Me',
+          weeklyXp: 50,
+          isBot: false,
+        ),
+      ];
+
+      final diff = computeXpToLeaguePromotion(
+        state: state,
+        nowUtc: nowUtc,
+        realMembers: realMembers,
+        currentUserUid: 'my_uid',
+      );
+      // 5th place cutoff is 1100 XP; need (1100 - 100) + 1 = 1001 XP.
+      expect(diff, 1001);
+
+      final alreadyTop5 = computeXpToLeaguePromotion(
+        state: state.copyWith(weeklyXp: 1250),
+        nowUtc: nowUtc,
+        realMembers: realMembers,
+        currentUserUid: 'my_uid',
+      );
+      expect(alreadyTop5, 0);
+    });
+
+    test('resolveStateNotificationSchedule forwards leagueRealMembers and currentUserUid', () {
+      final now = DateTime(2026, 12, 16, 12, 0);
+      final state = const StreakState(
+        leagueDivision: 'silver',
+        seasonWeek: '2026-W51',
+        weeklyXp: 200,
+        userName: 'Me',
+      );
+      final realMembers = [
+        for (var i = 1; i <= 5; i++)
+          league_engine.LeagueMember(
+            uid: 'p_$i',
+            userName: 'P$i',
+            weeklyXp: 900 + i * 50, // 950..1150
+            isBot: false,
+          ),
+      ];
+
+      final resolved = resolveStateNotificationSchedule(
+        state,
+        now: now,
+        isEn: false,
+        leagueRealMembers: realMembers,
+        currentUserUid: 'me_uid',
+      );
+      // 5th place is 950 XP -> (950 - 200) + 1 = 751 XP.
+      expect(resolved.xpToLeaguePromotion, 751);
     });
   });
 }

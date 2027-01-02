@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 import 'package:flutter/material.dart';
 
+import '../logic/league_engine.dart' show LeagueMember;
 import '../logic/notification_phrases.dart';
 import '../models/streak_state.dart';
 import '../models/streak_wager.dart';
@@ -60,7 +61,10 @@ Future<bool> areNotificationsEnabled() async {
   }
 }
 
-Future<bool> sendTestNotification({bool isEn = false}) async {
+Future<bool> sendTestNotification({
+  bool isEn = false,
+  Color accentColor = AppColors.primary,
+}) async {
   try {
     var enabled = await areNotificationsEnabled();
     if (!enabled) {
@@ -128,11 +132,14 @@ Future<void> scheduleRemindersForState(
   String? accentThemeId,
   Color? accentColor,
   int? overrideXpToLeaguePromotion,
+  List<LeagueMember> leagueRealMembers = const [],
+  String? currentUserUid,
 }) async {}
 
 Future<void> scheduleTrialReminder({
   bool isEn = false,
   int trialDays = 7,
+  Color accentColor = AppColors.primary,
 }) async {}
 
 Future<void> cancelTrialReminder() async {}

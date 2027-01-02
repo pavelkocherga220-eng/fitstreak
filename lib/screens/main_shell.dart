@@ -10,6 +10,7 @@ import 'package:home_widget/home_widget.dart';
 import '../config/store_config.dart';
 import '../l10n/app_strings.dart';
 import '../logic/goal_logic.dart' as goal_logic;
+import '../logic/league_engine.dart' as league_engine;
 import '../providers/course_provider.dart';
 import '../providers/streak_provider.dart';
 import '../providers/theme_provider.dart';
@@ -17,6 +18,7 @@ import '../services/analytics_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/error_reporter.dart';
 import '../services/home_widget_sync_service.dart';
+import '../services/league_data_source.dart';
 import '../services/notification_service.dart';
 import '../services/paywall_helper.dart';
 import '../services/review_service.dart';
@@ -119,6 +121,13 @@ class _MainShellState extends ConsumerState<MainShell>
     if (!mounted || kIsWeb) return;
     final state = ref.read(streakProvider);
     final accentThemeId = ref.read(effectiveAccentThemeIdProvider);
+    final cachedRoom = ref.read(lastLeagueRoomProvider);
+    final seasonWeek = state.seasonWeek.isNotEmpty
+        ? state.seasonWeek
+        : league_engine.utcSeasonWeekKey(clock.now().toUtc());
+    final useCached = cachedRoom != null &&
+        cachedRoom.division == state.leagueDivision &&
+        cachedRoom.seasonWeek == seasonWeek;
     final isEn =
         (ref.read(localeProvider)?.languageCode ??
             PlatformDispatcher.instance.locale.languageCode) ==
@@ -128,6 +137,8 @@ class _MainShellState extends ConsumerState<MainShell>
         state,
         isEn: isEn,
         accentThemeId: accentThemeId,
+        leagueRealMembers: useCached ? cachedRoom.members : const [],
+        currentUserUid: useCached ? cachedRoom.userUid : null,
       );
     } catch (e, stack) {
       ErrorReporter.record(e, stack, reason: 'MainShell._rescheduleReminders');

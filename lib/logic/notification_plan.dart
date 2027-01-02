@@ -93,6 +93,8 @@ bool wasFreezeTriggeredYesterday(
 int? computeXpToLeaguePromotion({
   required StreakState state,
   required DateTime nowUtc,
+  List<league_engine.LeagueMember> realMembers = const [],
+  String? currentUserUid,
 }) {
   if (state.weeklyXp <= 0) return null;
   final division = LeagueDivision.fromId(state.leagueDivision);
@@ -101,8 +103,12 @@ int? computeXpToLeaguePromotion({
   final seasonWeek = state.seasonWeek.isNotEmpty
       ? state.seasonWeek
       : league_engine.utcSeasonWeekKey(nowUtc);
+  final effectiveUid =
+      (currentUserUid != null && currentUserUid.isNotEmpty)
+          ? currentUserUid
+          : 'local_user';
   final me = league_engine.LeagueMember(
-    uid: 'local_user',
+    uid: effectiveUid,
     userName: state.userName,
     weeklyXp: state.weeklyXp,
     isMe: true,
@@ -110,7 +116,7 @@ int? computeXpToLeaguePromotion({
   final room = league_engine.buildHybridRoom(
     division: division.id,
     seasonWeek: seasonWeek,
-    realMembers: const [],
+    realMembers: realMembers,
     currentUser: me,
     nowUtc: nowUtc,
   );
